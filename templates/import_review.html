@@ -1,0 +1,122 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Import review</span>
+    <h1>Review this import</h1>
+    <p class="page-sub">{{ review.child_name }}{% if review.date_range %} · {{ review.date_range }}{% endif %}</p>
+  </div>
+</div>
+
+<p class="page-sub">Nothing has been saved yet. Check the counts and samples below, then confirm — or cancel and nothing changes. This review expires after 1 hour.</p>
+
+<section class="summary-grid" aria-label="Import summary">
+  <div class="summary-card">
+    <span class="today-label">To import</span>
+    <strong>{{ review.imported }}</strong>
+    <small>of {{ review.total_rows }} rows</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Already here</span>
+    <strong>{{ review.duplicates }}</strong>
+    <small>duplicates skipped</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Skipped</span>
+    <strong>{{ review.skipped }}</strong>
+    <small>rows not imported</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Kinds</span>
+    <strong>{{ review.kinds|length }}</strong>
+    <small>log types</small>
+  </div>
+</section>
+
+<div class="reports-grid">
+  <section class="card">
+    <div class="card-head">
+      <h2>What will be added</h2>
+      <span>{{ review.child_name }}</span>
+    </div>
+    {% if review.kinds %}
+    <ul class="review-list">
+      {% for kind in review.kinds %}
+      <li><span>{{ kind.label }}</span><strong>{{ kind.count }}</strong></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-note">Nothing new to import — every row in this file is already in {{ review.child_name }}&rsquo;s log or was skipped.</p>
+    {% endif %}
+
+    {% if review.skip_reasons %}
+    <div class="card-head review-subhead">
+      <h2>Rows that will be skipped</h2>
+      <span>{{ review.skipped }}</span>
+    </div>
+    <ul class="review-list">
+      {% for reason in review.skip_reasons %}
+      <li><span>{{ reason.reason }}</span><strong>{{ reason.count }}</strong></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="card logs-card">
+    <div class="card-head">
+      <h2>Sample entries</h2>
+      <span>earliest &amp; newest</span>
+    </div>
+    {% if review.first_rows %}
+    <ul class="log-list">
+      {% for event in review.first_rows %}
+      <li class="log-row">
+        <span class="log-badge badge-{{ event.icon }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.icon }}"></use></svg></span>
+        <div class="log-copy">
+          <strong>{{ event.title }}</strong>
+          <span>{{ event.summary }}</span>
+          <small>{{ event.when_label }}</small>
+          {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if review.omitted_count > 0 %}
+    <p class="empty-note">…and {{ review.omitted_count }} more entries in between…</p>
+    <ul class="log-list">
+      {% for event in review.last_rows %}
+      <li class="log-row">
+        <span class="log-badge badge-{{ event.icon }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.icon }}"></use></svg></span>
+        <div class="log-copy">
+          <strong>{{ event.title }}</strong>
+          <span>{{ event.summary }}</span>
+          <small>{{ event.when_label }}</small>
+          {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% else %}
+    <p class="empty-note">No entries would be added from this file.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card review-actions-card">
+  <div class="review-actions">
+    <form method="post" action="/settings/import/cancel">
+      <input type="hidden" name="token" value="{{ review.token }}">
+      <button type="submit" class="btn btn-ghost">Cancel import</button>
+    </form>
+    {% if review.imported > 0 %}
+    <form method="post" action="/settings/import/confirm">
+      <input type="hidden" name="token" value="{{ review.token }}">
+      <button type="submit" class="btn btn-primary">Import {{ review.imported }} {% if review.imported == 1 %}entry{% else %}entries{% endif %} for {{ review.child_name }}</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="field-hint">Times were read in this browser&rsquo;s time zone, as logged in Huckleberry. After confirming, spot-check a day in Reports against the original app.</p>
+</section>
+{% endblock %}

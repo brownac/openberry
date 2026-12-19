@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block body_class %}error-body{% endblock %}
+
+{% block body %}
+<main class="error-shell">
+  <div class="error-card">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
+    </span>
+    <span class="eyebrow">Error {{ code }}</span>
+    <h1>{{ message }}</h1>
+    <p class="page-sub">The page you were looking for is not here. Head back to your day.</p>
+    <a class="btn btn-primary" href="/app">Back to the app</a>
+  </div>
+</main>
+{% endblock %}

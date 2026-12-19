@@ -1,0 +1,150 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Settings</span>
+    <h1>Your family &amp; app</h1>
+    <p class="page-sub">{{ user.name }} · {{ user.email }}</p>
+  </div>
+</div>
+
+{% if settings.error %}<div class="alert alert-error" role="alert">{{ settings.error }}</div>{% endif %}
+{% if settings.notice %}<div class="alert alert-success" role="status">{{ settings.notice }}</div>{% endif %}
+
+<div class="settings-grid">
+  <section class="card family-card">
+    <div class="card-head">
+      <h2>Family</h2>
+      <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
+    </div>
+    <form class="inline-form" method="post" action="/settings/family">
+      <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
+      <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+
+    <div class="invite-box">
+      <span class="eyebrow">Caregiver invite code</span>
+      <div class="invite-code">
+        <code id="invite-code">{{ user.invite_code }}</code>
+        <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code">Copy code</button>
+      </div>
+      <p class="field-hint">Share this code with another caregiver. They can enter it when they sign up, or join from this page.</p>
+    </div>
+
+    <ul class="member-list">
+      {% for member in settings.members %}
+      <li>
+        <span class="avatar avatar-small">{{ member.initial }}</span>
+        <div>
+          <strong>{{ member.name }}{% if member.is_you %} <em>you</em>{% endif %}</strong>
+          <small>{{ member.email }}</small>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <details class="join-details">
+      <summary>Use an invite code to join another family</summary>
+      <form class="inline-form" method="post" action="/settings/join">
+        <label>Invite code <input type="text" name="invite_code" placeholder="ABCD-EFGH" required minlength="8" maxlength="12" autocomplete="off"></label>
+        <button type="submit" class="btn btn-secondary">Join family</button>
+      </form>
+      <p class="field-hint">Joining moves your account to the other family. Your children and logs stay with your current family.</p>
+    </details>
+  </section>
+
+  <section class="card children-settings-card">
+    <div class="card-head">
+      <h2>Children</h2>
+      <span>{{ settings.children|length }}</span>
+    </div>
+    {% if settings.children %}
+    <ul class="child-list">
+      {% for child in settings.children %}
+      <li>
+        <span class="child-avatar">{{ child.initial }}</span>
+        <div>
+          <strong>{{ child.name }}</strong>
+          <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <form class="form-card compact" method="post" action="/children">
+      <input type="hidden" name="next" value="/settings">
+      <span class="eyebrow">Add a child</span>
+      <div class="field-row">
+        <label>Name <input type="text" name="name" required maxlength="40" placeholder="e.g. Berry"></label>
+        <label>Birth date <input type="date" name="birth_date" required max="{{ today_date }}"></label>
+      </div>
+      <button type="submit" class="btn btn-secondary">Add child</button>
+    </form>
+  </section>
+
+  <section class="card import-card">
+    <div class="card-head">
+      <h2>Import from Huckleberry</h2>
+      <span>CSV export</span>
+    </div>
+    <p>Moving from the real Huckleberry app? In Huckleberry, open the child profile and choose <strong>Export tracking data as CSV</strong>, then download the file from the email it sends you (one file per child). Upload that file here to review it first — you&rsquo;ll see counts by log type, sample entries, duplicates and skipped rows before anything is saved. Confirming adds its history — sleep, nursing (per side), bottles, diapers, pumping, solids, growth, medicine, temperature and activities — to this child&rsquo;s log. File times have no time zone in the export, so they are read in this browser&rsquo;s time zone. Uploading the same file again skips entries that are already here.</p>
+    {% if settings.children %}
+    <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
+      <div class="field-row">
+        <label>Child this file belongs to
+          <select name="child_id" required>
+            {% for child in settings.children %}
+            <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Huckleberry CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+      </div>
+      <button type="submit" class="btn btn-secondary">Review import</button>
+    </form>
+    {% else %}
+    <p class="field-hint">Add a child above first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+    {% endif %}
+  </section>
+
+  <section class="card units-card">
+    <div class="card-head">
+      <h2>Units</h2>
+      <span>Used for all logs</span>
+    </div>
+    <form method="post" action="/settings/units" class="unit-form">
+      <label class="segment">
+        <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
+        <span>Imperial (oz, lb, in, °F)</span>
+      </label>
+      <label class="segment">
+        <input type="radio" name="units" value="metric" {% if settings.is_metric %}checked{% endif %}>
+        <span>Metric (ml, kg, cm, °C)</span>
+      </label>
+      <button type="submit" class="btn btn-secondary">Save units</button>
+    </form>
+  </section>
+
+  <section class="card install-card">
+    <div class="card-head">
+      <h2>Install the app</h2>
+      <span>PWA</span>
+    </div>
+    <p>Add AugustBerry to your home screen for a full-screen app feel. The app shell works offline; new logs need a connection.</p>
+    <button type="button" class="btn btn-primary" id="install-btn" hidden>Install AugustBerry</button>
+    <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
+  </section>
+
+  <section class="card account-card">
+    <div class="card-head">
+      <h2>Account</h2>
+    </div>
+    <p><strong>{{ user.name }}</strong><br><small>{{ user.email }}</small></p>
+    <form method="post" action="/logout">
+      <button type="submit" class="btn btn-ghost">Sign out</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

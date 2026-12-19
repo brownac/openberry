@@ -1,0 +1,25 @@
+[package]
+name = "augustberry"
+version = "0.1.0"
+edition = "2021"
+description = "A baby tracker PWA built with Rust, htmx and Turso/libSQL"
+publish = false
+
+[dependencies]
+argon2 = "0.5"
+axum = { version = "0.8", features = ["multipart"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+libsql = { version = "0.10", default-features = false, features = ["core", "remote", "tls"] }
+minijinja = { version = "3", features = ["serde"] }
+rand_core = { version = "0.6.4", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.7", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

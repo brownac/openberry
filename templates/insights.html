@@ -1,0 +1,111 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+{% if selected_child and insights %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Insights</span>
+    <h1>Patterns &amp; little wins</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · last 7 days</p>
+  </div>
+</div>
+
+<section class="stat-grid" aria-label="Weekly averages">
+  {% for card in insights.cards %}
+  <div class="stat-card">
+    <span class="today-label">{{ card.label }}</span>
+    <strong>{{ card.value }}</strong>
+    <small>{{ card.hint }}</small>
+  </div>
+  {% endfor %}
+</section>
+
+<div class="insights-grid">
+  <section class="card week-card">
+    <div class="card-head">
+      <h2>Sleep rhythm</h2>
+      <span>hours per day</span>
+    </div>
+    <div class="bars">
+      {% for bar in insights.week %}
+      <div class="bar-col">
+        <span class="bar-hours">{{ bar.hours_label }}h</span>
+        <div class="bar-track">
+          <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="height: {{ bar.pct }}%"></div>
+        </div>
+        <span class="bar-label" title="{{ bar.date_label }}">{{ bar.label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="field-hint">Taller bars mean more logged sleep. A few missing logs can make a day look short.</p>
+  </section>
+
+  <section class="card guidance-card">
+    <span class="eyebrow">{{ insights.guidance.title }}</span>
+    <h2>What to expect at {{ insights.age_label }}</h2>
+    <div class="guide-list">
+      <div class="guide-item">
+        <span class="guide-icon guide-sleep" aria-hidden="true"><svg><use href="/static/icons.svg#i-moon"></use></svg></span>
+        <div><strong>Sleep</strong><p>{{ insights.guidance.sleep }}</p></div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon guide-feed" aria-hidden="true"><svg><use href="/static/icons.svg#i-bottle"></use></svg></span>
+        <div><strong>Feeding</strong><p>{{ insights.guidance.feeding }}</p></div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon guide-play" aria-hidden="true"><svg><use href="/static/icons.svg#i-solids"></use></svg></span>
+        <div><strong>Play &amp; development</strong><p>{{ insights.guidance.play }}</p></div>
+      </div>
+    </div>
+    <p class="disclaimer">General guidance only, not medical advice. Ask your pediatrician about your child's health and development.</p>
+  </section>
+</div>
+
+<section class="card milestones-card" id="milestones-card">
+  <div class="card-head">
+    <h2>Milestones</h2>
+    <span>Little wins worth keeping</span>
+  </div>
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+  <form class="milestone-form" method="post" action="/events">
+    <input type="hidden" name="kind" value="milestone">
+    <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
+    <label>When <input type="datetime-local" name="at" value="{{ insights.now_local }}" data-now-input required></label>
+    <label>Note <input type="text" name="note" maxlength="500" placeholder="What happened?"></label>
+    <button type="submit" class="btn btn-primary">Save milestone</button>
+  </form>
+  {% if insights.milestones %}
+  <ul class="log-list milestone-list">
+    {% for event in insights.milestones %}
+    <li class="log-row">
+      <span class="log-badge badge-milestone" aria-hidden="true"><svg><use href="/static/icons.svg#i-milestone"></use></svg></span>
+      <div class="log-copy">
+        <strong>{{ event.title }}</strong>
+        <span>{{ event.summary }}</span>
+        <small>{{ event.when_label }} · {{ event.caregiver }}</small>
+        {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+      </div>
+      <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+        <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-note">No milestones yet. Save the first smile, step, or word.</p>
+  {% endif %}
+</section>
+{% elif selected_child %}
+<div class="empty-card card">
+  <h2>Insights are still settling in</h2>
+  <p>We could not load insights right now. Try refreshing the page.</p>
+</div>
+{% else %}
+<div class="empty-card card">
+  <span class="eyebrow">No child profile yet</span>
+  <h2>Add a child to see insights</h2>
+  <p>Age-based guidance, weekly averages, and milestones appear here once you add your little one.</p>
+  <a class="btn btn-primary" href="/app">Add a child</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,467 @@
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
+use argon2::Argon2;
+use axum::http::{header, HeaderMap};
+use libsql::{params, Connection};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::db::Db;
+
+pub const SESSION_COOKIE: &str = "session";
+pub const SESSION_TTL_SECS: i64 = 30 * 24 * 60 * 60;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CurrentUser {
+    pub id: i64,
+    pub family_id: i64,
+    pub name: String,
+    pub email: String,
+    pub family_name: String,
+    pub invite_code: String,
+    pub units: String,
+    pub initial: String,
+}
+
+impl CurrentUser {
+    pub fn is_metric(&self) -> bool {
+        self.units == "metric"
+    }
+}
+
+pub fn now_ts() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+pub fn hash_password(password: &str) -> Result<String, String> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|err| {
+            tracing::error!(error = %err, "password hashing failed");
+            "Could not create the account. Try again.".to_string()
+        })
+}
+
+pub fn verify_password(password_hash: &str, password: &str) -> bool {
+    PasswordHash::new(password_hash)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
+}
+
+pub fn validate_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Enter your name.".to_string());
+    }
+    if name.chars().count() > 60 {
+        return Err("Name must be 60 characters or fewer.".to_string());
+    }
+    Ok(name.to_string())
+}
+
+pub fn validate_email(email: &str) -> Result<String, String> {
+    let email = email.trim().to_lowercase();
+    if email.len() > 254 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
+        return Err("Enter a valid email address.".to_string());
+    }
+    let (local, domain) = email.split_once('@').unwrap();
+    if local.is_empty() || domain.is_empty() || !domain.contains('.') || domain.starts_with('.') || domain.ends_with('.') {
+        return Err("Enter a valid email address.".to_string());
+    }
+    Ok(email)
+}
+
+pub fn validate_password(password: &str) -> Result<(), String> {
+    if password.len() < 8 {
+        return Err("Password must be at least 8 characters.".to_string());
+    }
+    if password.len() > 128 {
+        return Err("Password must be 128 characters or fewer.".to_string());
+    }
+    Ok(())
+}
+
+pub fn social_initial(name: &str) -> String {
+    name.chars()
+        .find(|ch| ch.is_alphanumeric())
+        .map(|ch| ch.to_uppercase().to_string())
+        .unwrap_or_else(|| "?".to_string())
+}
+
+pub fn normalize_invite(input: &str) -> Option<String> {
+    let clean: String = input
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .map(|ch| ch.to_ascii_uppercase())
+        .collect();
+    if clean.len() != 8 {
+        return None;
+    }
+    Some(format!("{}-{}", &clean[..4], &clean[4..]))
+}
+
+fn generate_invite_code() -> String {
+    const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let bytes = *Uuid::new_v4().as_bytes();
+    let mut code = String::with_capacity(9);
+    for (index, byte) in bytes.iter().take(8).enumerate() {
+        if index == 4 {
+            code.push('-');
+        }
+        code.push(ALPHABET[(byte & 31) as usize] as char);
+    }
+    code
+}
+
+pub fn session_token(headers: &HeaderMap) -> Option<String> {
+    cookie_value(headers, SESSION_COOKIE)
+}
+
+pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|cookie| cookie.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub fn session_cookie(token: &str, secure: bool) -> String {
+    let secure_flag = if secure { "; Secure" } else { "" };
+    format!(
+        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SECS}{secure_flag}"
+    )
+}
+
+pub fn clear_session_cookie(secure: bool) -> String {
+    let secure_flag = if secure { "; Secure" } else { "" };
+    format!("{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure_flag}")
+}
+
+async fn family_id_by_code(conn: &Connection, code: &str) -> Result<Option<i64>, String> {
+    let mut rows = conn
+        .query("SELECT id FROM families WHERE invite_code = ?1 LIMIT 1", [code])
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "family lookup failed");
+            "Something went wrong. Try again.".to_string()
+        })?;
+    match rows.next().await.map_err(|err| {
+        tracing::error!(error = %err, "family lookup failed");
+        "Something went wrong. Try again.".to_string()
+    })? {
+        Some(row) => row.get::<i64>(0).map(Some).map_err(|err| {
+            tracing::error!(error = %err, "family lookup row failed");
+            "Something went wrong. Try again.".to_string()
+        }),
+        None => Ok(None),
+    }
+}
+
+async fn create_family(
+    conn: &Connection,
+    name: &str,
+    now: i64,
+) -> Result<(i64, String), String> {
+    for _ in 0..6 {
+        let code = generate_invite_code();
+        if family_id_by_code(conn, &code).await?.is_some() {
+            continue;
+        }
+        let result = conn
+            .execute(
+                "INSERT INTO families (name, invite_code, units, created_at)
+                 VALUES (?1, ?2, 'imperial', ?3)",
+                params![name, code.as_str(), now],
+            )
+            .await;
+        match result {
+            Ok(_) => return Ok((conn.last_insert_rowid(), code)),
+            Err(err) => {
+                tracing::warn!(error = %err, "family insert failed, retrying");
+            }
+        }
+    }
+    Err("Could not create a family. Try again.".to_string())
+}
+
+async fn load_user_by_id_conn(
+    conn: &Connection,
+    user_id: i64,
+) -> Result<Option<CurrentUser>, String> {
+    let mut rows = conn
+        .query(
+            "SELECT u.id, u.family_id, u.name, u.email, f.name, f.invite_code, f.units
+             FROM users u JOIN families f ON f.id = u.family_id
+             WHERE u.id = ?1 LIMIT 1",
+            [user_id],
+        )
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "user lookup failed");
+            "Something went wrong. Try again.".to_string()
+        })?;
+    let Some(row) = rows.next().await.map_err(|err| {
+        tracing::error!(error = %err, "user lookup failed");
+        "Something went wrong. Try again.".to_string()
+    })? else {
+        return Ok(None);
+    };
+    let name: String = row.get(2).map_err(internal_user_error)?;
+    Ok(Some(CurrentUser {
+        id: row.get(0).map_err(internal_user_error)?,
+        family_id: row.get(1).map_err(internal_user_error)?,
+        initial: social_initial(&name),
+        name,
+        email: row.get(3).map_err(internal_user_error)?,
+        family_name: row.get(4).map_err(internal_user_error)?,
+        invite_code: row.get(5).map_err(internal_user_error)?,
+        units: row.get(6).map_err(internal_user_error)?,
+    }))
+}
+
+fn internal_user_error(err: libsql::Error) -> String {
+    tracing::error!(error = %err, "user row read failed");
+    "Something went wrong. Try again.".to_string()
+}
+
+pub async fn signup(
+    db: &Db,
+    name: &str,
+    email: &str,
+    password: &str,
+    invite_input: &str,
+) -> Result<CurrentUser, String> {
+    let name = validate_name(name)?;
+    let email = validate_email(email)?;
+    validate_password(password)?;
+
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+
+    let mut existing = conn
+        .query("SELECT id FROM users WHERE email = ?1 COLLATE NOCASE LIMIT 1", [email.as_str()])
+        .await
+        .map_err(internal_user_error)?;
+    if existing.next().await.map_err(internal_user_error)?.is_some() {
+        return Err("An account with that email already exists.".to_string());
+    }
+
+    let now = now_ts();
+    let invite_trimmed = invite_input.trim();
+    let family_id = if invite_trimmed.is_empty() {
+        let family_name = format!("{name}'s family");
+        create_family(&conn, &family_name, now).await?.0
+    } else {
+        let code = normalize_invite(invite_trimmed)
+            .ok_or_else(|| "Enter a valid invite code, like ABCD-EFGH.".to_string())?;
+        family_id_by_code(&conn, &code)
+            .await?
+            .ok_or_else(|| "That invite code was not found.".to_string())?
+    };
+
+    let password_hash = hash_password(password)?;
+    let inserted = conn
+        .execute(
+            "INSERT INTO users (family_id, name, email, password_hash, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![family_id, name.as_str(), email.as_str(), password_hash.as_str(), now],
+        )
+        .await;
+    if let Err(err) = inserted {
+        let text = err.to_string().to_lowercase();
+        tracing::warn!(error = %err, "user insert failed");
+        if text.contains("unique") {
+            return Err("An account with that email already exists.".to_string());
+        }
+        return Err("Could not create the account. Try again.".to_string());
+    }
+
+    let user_id = conn.last_insert_rowid();
+    load_user_by_id_conn(&conn, user_id)
+        .await?
+        .ok_or_else(|| "Could not load the new account.".to_string())
+}
+
+pub async fn login(db: &Db, email: &str, password: &str) -> Result<CurrentUser, String> {
+    let email = validate_email(email).map_err(|_| "Email or password is incorrect.".to_string())?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+
+    let mut rows = conn
+        .query(
+            "SELECT id, password_hash FROM users WHERE email = ?1 COLLATE NOCASE LIMIT 1",
+            [email.as_str()],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    let Some(row) = rows.next().await.map_err(internal_user_error)? else {
+        return Err("Email or password is incorrect.".to_string());
+    };
+    let user_id: i64 = row.get(0).map_err(internal_user_error)?;
+    let password_hash: String = row.get(1).map_err(internal_user_error)?;
+
+    if !verify_password(&password_hash, password) {
+        return Err("Email or password is incorrect.".to_string());
+    }
+
+    load_user_by_id_conn(&conn, user_id)
+        .await?
+        .ok_or_else(|| "Email or password is incorrect.".to_string())
+}
+
+pub async fn create_session(db: &Db, user_id: i64) -> Result<String, String> {
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let token = format!(
+        "{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let now = now_ts();
+    let expires_at = now + SESSION_TTL_SECS;
+    conn.execute(
+        "INSERT INTO sessions (token, user_id, created_at, expires_at)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![token.as_str(), user_id, now, expires_at],
+    )
+    .await
+    .map_err(|err| {
+        tracing::error!(error = %err, "session insert failed");
+        "Could not sign you in. Try again.".to_string()
+    })?;
+    let _ = conn
+        .execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])
+        .await;
+    Ok(token)
+}
+
+pub async fn delete_session(db: &Db, token: &str) -> Result<(), String> {
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    conn.execute("DELETE FROM sessions WHERE token = ?1", [token])
+        .await
+        .map_err(internal_user_error)?;
+    Ok(())
+}
+
+pub async fn current_user_from_headers(
+    db: &Db,
+    headers: &HeaderMap,
+) -> Result<Option<CurrentUser>, String> {
+    let Some(token) = session_token(headers) else {
+        return Ok(None);
+    };
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let mut rows = conn
+        .query(
+            "SELECT u.id FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token = ?1 AND s.expires_at > ?2 LIMIT 1",
+            params![token.as_str(), now_ts()],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    let Some(row) = rows.next().await.map_err(internal_user_error)? else {
+        return Ok(None);
+    };
+    let user_id: i64 = row.get(0).map_err(internal_user_error)?;
+    load_user_by_id_conn(&conn, user_id).await
+}
+
+pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Result<(), String> {
+    let code = normalize_invite(invite_input.trim())
+        .ok_or_else(|| "Enter a valid invite code, like ABCD-EFGH.".to_string())?;
+    if code == user.invite_code {
+        return Err("You are already in that family.".to_string());
+    }
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let family_id = family_id_by_code(&conn, &code)
+        .await?
+        .ok_or_else(|| "That invite code was not found.".to_string())?;
+    conn.execute(
+        "UPDATE users SET family_id = ?1 WHERE id = ?2",
+        [family_id, user.id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(())
+}
+
+pub async fn update_family_name(db: &Db, user: &CurrentUser, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err("Family name must be 1-60 characters.".to_string());
+    }
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    conn.execute(
+        "UPDATE families SET name = ?1 WHERE id = ?2",
+        params![name, user.family_id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(())
+}
+
+pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<(), String> {
+    let units = match units {
+        "metric" | "imperial" => units,
+        _ => return Err("Choose a valid unit system.".to_string()),
+    };
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    conn.execute(
+        "UPDATE families SET units = ?1 WHERE id = ?2",
+        params![units, user.family_id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invite_codes_are_normalized() {
+        assert_eq!(normalize_invite("abcd-efgh"), Some("ABCD-EFGH".to_string()));
+        assert_eq!(normalize_invite(" ABCD EFGH "), Some("ABCD-EFGH".to_string()));
+        assert_eq!(normalize_invite("short"), None);
+    }
+
+    #[test]
+    fn passwords_verify() {
+        let hash = hash_password("correct horse").unwrap();
+        assert!(verify_password(&hash, "correct horse"));
+        assert!(!verify_password(&hash, "wrong horse"));
+    }
+}

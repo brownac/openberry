@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{ title }} · AugustBerry</title>
+    <meta name="description" content="A gentle baby tracker for sleep, feeds, diapers, growth and milestones.">
+    <meta name="theme-color" content="#241a38">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="AugustBerry">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="/static/style.css">
+    <script>
+      (function () {
+        try {
+          var offset = new Date().getTimezoneOffset();
+          var match = document.cookie.match(/(?:^|; )tz_offset=(-?\d+)/);
+          if (!match || Number(match[1]) !== offset) {
+            document.cookie = "tz_offset=" + offset + "; path=/; max-age=31536000; SameSite=Lax";
+            if (!match && !sessionStorage.getItem("hb_tz_reloaded")) {
+              sessionStorage.setItem("hb_tz_reloaded", "1");
+              location.reload();
+            }
+          }
+        } catch (error) {}
+      })();
+    </script>
+  </head>
+  <body class="{% block body_class %}{% endblock %}">
+    <div id="offline-banner" class="offline-banner" hidden>You are offline. Reconnect to save new logs.</div>
+    {% block body %}{% endblock %}
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/static/htmx.min.js" defer></script>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

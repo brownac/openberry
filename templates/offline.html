@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block body_class %}offline-body{% endblock %}
+
+{% block body %}
+<main class="offline-shell">
+  <div class="offline-art" aria-hidden="true">
+    <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
+  </div>
+  <span class="eyebrow">No connection</span>
+  <h1>You're offline</h1>
+  <p class="page-sub">The AugustBerry app shell is ready, but new logs need a connection. Reconnect and try again — your logs are safe on the server.</p>
+  <div class="offline-actions">
+    <button type="button" class="btn btn-primary btn-large" onclick="location.reload()">Try again</button>
+    <a class="btn btn-secondary btn-large" href="/app">Open the app</a>
+  </div>
+  <a href="/" class="text-link">Go to the home page</a>
+</main>
+{% endblock %}

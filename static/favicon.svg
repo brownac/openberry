@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>AugustBerry</title>
+  <rect width="32" height="32" rx="8" fill="#7147ff"/>
+  <path d="M16.8 11.2C17.6 7.6 20.2 5 24 4.6c-.3 3.9-2.8 6.6-6.8 7.1l-.4-.5Z" fill="#c9f56b"/>
+  <circle cx="15.5" cy="19.5" r="8.5" fill="#ffffff"/>
+  <circle cx="15.5" cy="15.8" r="1.7" fill="#7147ff"/>
+</svg>

@@ -1,0 +1,749 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use libsql::{params, Builder, Connection, Database, Row};
+use serde::Serialize;
+
+pub const DEFAULT_URL: &str = "file:huckleberry.db";
+
+const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS families (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    invite_code TEXT NOT NULL UNIQUE,
+    units TEXT NOT NULL DEFAULT 'imperial',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS children (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    name TEXT NOT NULL,
+    birth_date TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    child_id INTEGER NOT NULL REFERENCES children(id),
+    kind TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    amount_ml INTEGER,
+    duration_minutes INTEGER,
+    left_minutes INTEGER,
+    right_minutes INTEGER,
+    label TEXT,
+    dose TEXT,
+    subtype TEXT,
+    note TEXT,
+    weight_g INTEGER,
+    height_mm INTEGER,
+    head_mm INTEGER,
+    temperature_c REAL,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_child_started ON events(child_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_family ON events(family_id, child_id);
+
+CREATE TABLE IF NOT EXISTS nursing_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    child_id INTEGER NOT NULL REFERENCES children(id),
+    started_at INTEGER NOT NULL,
+    left_seconds INTEGER NOT NULL DEFAULT 0,
+    right_seconds INTEGER NOT NULL DEFAULT 0,
+    active_side TEXT,
+    side_since INTEGER,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nursing_sessions_child ON nursing_sessions(child_id);
+
+CREATE TABLE IF NOT EXISTS import_previews (
+    token TEXT PRIMARY KEY,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    child_id INTEGER NOT NULL REFERENCES children(id),
+    csv_text TEXT NOT NULL,
+    tz_offset INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_import_previews_expires ON import_previews(expires_at);
+"#;
+
+#[derive(Clone)]
+pub struct Db {
+    inner: Arc<Database>,
+    pub remote: bool,
+    pub label: String,
+}
+
+impl Db {
+    pub async fn connect_from_env() -> Result<Self, String> {
+        let url = std::env::var("TURSO_DATABASE_URL")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_URL.to_string());
+        let token = std::env::var("TURSO_AUTH_TOKEN").unwrap_or_default();
+        // On Vercel the filesystem is ephemeral, so a local SQLite file would
+        // silently lose data between invocations. Require the remote database.
+        let remote = url.starts_with("libsql://")
+            || url.starts_with("https://")
+            || url.starts_with("http://");
+        if std::env::var_os("VERCEL").is_some() && !remote {
+            return Err(
+                "TURSO_DATABASE_URL must be a remote Turso URL (libsql://...) on Vercel; \
+                 local database files are not persistent there"
+                    .to_string(),
+            );
+        }
+        Self::connect(&url, &token).await
+    }
+
+    pub async fn connect(url: &str, token: &str) -> Result<Self, String> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err("TURSO_DATABASE_URL is empty".to_string());
+        }
+
+        let remote = url.starts_with("libsql://")
+            || url.starts_with("https://")
+            || url.starts_with("http://");
+
+        let database = if remote {
+            let token = token.trim();
+            if token.is_empty() {
+                return Err("TURSO_AUTH_TOKEN is required for a remote Turso database".to_string());
+            }
+            Builder::new_remote(url.to_string(), token.to_string())
+                .build()
+                .await
+                .map_err(|err| format!("could not open remote database: {err}"))?
+        } else {
+            let path = url.strip_prefix("file:").unwrap_or(url);
+            Builder::new_local(path)
+                .build()
+                .await
+                .map_err(|err| format!("could not open local database: {err}"))?
+        };
+
+        let db = Db {
+            inner: Arc::new(database),
+            remote,
+            label: redact(url),
+        };
+        db.migrate().await?;
+        Ok(db)
+    }
+
+    pub fn conn(&self) -> libsql::Result<Connection> {
+        let conn = self.inner.connect()?;
+        let _ = conn.busy_timeout(Duration::from_secs(5));
+        Ok(conn)
+    }
+
+    async fn migrate(&self) -> Result<(), String> {
+        let conn = self
+            .inner
+            .connect()
+            .map_err(|err| format!("could not connect for migration: {err}"))?;
+        conn.execute_batch(SCHEMA)
+            .await
+            .map_err(|err| format!("could not apply database schema: {err}"))?;
+        Ok(())
+    }
+}
+
+fn redact(url: &str) -> String {
+    match url.split_once("authToken=") {
+        Some((head, _)) => format!("{head}authToken=<redacted>"),
+        None => url.to_string(),
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Child {
+    pub id: i64,
+    pub family_id: i64,
+    pub name: String,
+    pub birth_date: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Member {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default)]
+pub struct Event {
+    pub id: i64,
+    pub family_id: i64,
+    pub child_id: i64,
+    pub kind: String,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub amount_ml: Option<i64>,
+    pub duration_minutes: Option<i64>,
+    pub left_minutes: Option<i64>,
+    pub right_minutes: Option<i64>,
+    pub label: Option<String>,
+    pub dose: Option<String>,
+    pub subtype: Option<String>,
+    pub note: Option<String>,
+    pub weight_g: Option<i64>,
+    pub height_mm: Option<i64>,
+    pub head_mm: Option<i64>,
+    pub temperature_c: Option<f64>,
+    pub created_by: i64,
+    pub created_at: i64,
+    pub created_by_name: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NewEvent {
+    pub family_id: i64,
+    pub child_id: i64,
+    pub kind: String,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub amount_ml: Option<i64>,
+    pub duration_minutes: Option<i64>,
+    pub left_minutes: Option<i64>,
+    pub right_minutes: Option<i64>,
+    pub label: Option<String>,
+    pub dose: Option<String>,
+    pub subtype: Option<String>,
+    pub note: Option<String>,
+    pub weight_g: Option<i64>,
+    pub height_mm: Option<i64>,
+    pub head_mm: Option<i64>,
+    pub temperature_c: Option<f64>,
+    pub created_by: i64,
+    pub created_at: i64,
+}
+
+const EVENT_SELECT: &str = "SELECT e.id, e.family_id, e.child_id, e.kind, e.started_at, e.ended_at,
+    e.amount_ml, e.duration_minutes, e.left_minutes, e.right_minutes, e.label, e.dose,
+    e.subtype, e.note, e.weight_g, e.height_mm, e.head_mm, e.temperature_c, e.created_by,
+    e.created_at, COALESCE(u.name, 'Caregiver')
+    FROM events e LEFT JOIN users u ON u.id = e.created_by";
+
+fn event_from_row(row: &Row) -> libsql::Result<Event> {
+    Ok(Event {
+        id: row.get(0)?,
+        family_id: row.get(1)?,
+        child_id: row.get(2)?,
+        kind: row.get(3)?,
+        started_at: row.get(4)?,
+        ended_at: row.get(5)?,
+        amount_ml: row.get(6)?,
+        duration_minutes: row.get(7)?,
+        left_minutes: row.get(8)?,
+        right_minutes: row.get(9)?,
+        label: row.get(10)?,
+        dose: row.get(11)?,
+        subtype: row.get(12)?,
+        note: row.get(13)?,
+        weight_g: row.get(14)?,
+        height_mm: row.get(15)?,
+        head_mm: row.get(16)?,
+        temperature_c: row.get(17)?,
+        created_by: row.get(18)?,
+        created_at: row.get(19)?,
+        created_by_name: row.get(20)?,
+    })
+}
+
+async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
+    let mut events = Vec::new();
+    while let Some(row) = rows.next().await? {
+        events.push(event_from_row(&row)?);
+    }
+    Ok(events)
+}
+
+pub async fn list_children(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<Child>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, name, birth_date FROM children
+             WHERE family_id = ?1 ORDER BY created_at ASC, id ASC",
+            [family_id],
+        )
+        .await?;
+    let mut children = Vec::new();
+    while let Some(row) = rows.next().await? {
+        children.push(Child {
+            id: row.get(0)?,
+            family_id: row.get(1)?,
+            name: row.get(2)?,
+            birth_date: row.get(3)?,
+        });
+    }
+    Ok(children)
+}
+
+pub async fn get_child(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Option<Child>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, name, birth_date FROM children
+             WHERE id = ?1 AND family_id = ?2 LIMIT 1",
+            [child_id, family_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(Child {
+            id: row.get(0)?,
+            family_id: row.get(1)?,
+            name: row.get(2)?,
+            birth_date: row.get(3)?,
+        })),
+        None => Ok(None),
+    }
+}
+
+pub async fn create_child(
+    conn: &Connection,
+    family_id: i64,
+    name: &str,
+    birth_date: &str,
+    created_at: i64,
+) -> libsql::Result<i64> {
+    conn.execute(
+        "INSERT INTO children (family_id, name, birth_date, created_at)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![family_id, name, birth_date, created_at],
+    )
+    .await?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub async fn list_members(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<Member>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, name, email FROM users WHERE family_id = ?1 ORDER BY created_at ASC, id ASC",
+            [family_id],
+        )
+        .await?;
+    let mut members = Vec::new();
+    while let Some(row) = rows.next().await? {
+        members.push(Member {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            email: row.get(2)?,
+        });
+    }
+    Ok(members)
+}
+
+pub async fn active_sleep(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Option<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         AND e.kind = 'sleep' AND e.ended_at IS NULL
+         ORDER BY e.started_at DESC, e.id DESC LIMIT 1"
+    );
+    let mut rows = conn.query(&sql, [family_id, child_id]).await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(event_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NursingSession {
+    pub id: i64,
+    pub started_at: i64,
+    pub left_seconds: i64,
+    pub right_seconds: i64,
+    pub active_side: Option<String>,
+    pub side_since: Option<i64>,
+}
+
+pub async fn active_nursing(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Option<NursingSession>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, started_at, left_seconds, right_seconds, active_side, side_since
+             FROM nursing_sessions
+             WHERE family_id = ?1 AND child_id = ?2
+             ORDER BY id DESC LIMIT 1",
+            [family_id, child_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(NursingSession {
+            id: row.get(0)?,
+            started_at: row.get(1)?,
+            left_seconds: row.get(2)?,
+            right_seconds: row.get(3)?,
+            active_side: row.get(4)?,
+            side_since: row.get(5)?,
+        })),
+        None => Ok(None),
+    }
+}
+
+pub async fn start_nursing(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    side: &str,
+    now: i64,
+    created_by: i64,
+) -> libsql::Result<i64> {
+    conn.execute(
+        "INSERT INTO nursing_sessions (
+            family_id, child_id, started_at, left_seconds, right_seconds,
+            active_side, side_since, created_by, created_at
+         ) VALUES (?1, ?2, ?3, 0, 0, ?4, ?3, ?5, ?3)",
+        params![family_id, child_id, now, side, created_by],
+    )
+    .await?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub async fn update_nursing(
+    conn: &Connection,
+    family_id: i64,
+    session_id: i64,
+    left_seconds: i64,
+    right_seconds: i64,
+    active_side: Option<&str>,
+    side_since: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE nursing_sessions
+             SET left_seconds = ?1, right_seconds = ?2, active_side = ?3, side_since = ?4
+             WHERE id = ?5 AND family_id = ?6",
+            params![
+                left_seconds,
+                right_seconds,
+                active_side,
+                side_since,
+                session_id,
+                family_id,
+            ],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn delete_nursing(
+    conn: &Connection,
+    family_id: i64,
+    session_id: i64,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "DELETE FROM nursing_sessions WHERE id = ?1 AND family_id = ?2",
+            [session_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn recent_sleeps(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    since_ts: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         AND e.kind = 'sleep' AND e.started_at >= ?3
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, since_ts])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn latest_by_kind(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    kind: &str,
+) -> libsql::Result<Option<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2 AND e.kind = ?3
+         ORDER BY e.started_at DESC, e.id DESC LIMIT 1"
+    );
+    let mut rows = conn
+        .query(&sql, params![family_id, child_id, kind])
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(event_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn recent_events(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    limit: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         ORDER BY e.started_at DESC, e.id DESC LIMIT ?3"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, limit])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn recent_by_kind(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    kind: &str,
+    limit: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2 AND e.kind = ?3
+         ORDER BY e.started_at DESC, e.id DESC LIMIT ?4"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, kind, limit])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn events_in_range(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    from_ts: i64,
+    to_ts: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         AND e.started_at >= ?3 AND e.started_at < ?4
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, from_ts, to_ts])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn events_for_child(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn.query(&sql, [family_id, child_id]).await?;
+    collect_events(rows).await
+}
+
+/// A staged Huckleberry import awaiting review by the user who uploaded it.
+/// The CSV text is held only until the preview expires or is confirmed.
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub struct ImportPreview {
+    pub token: String,
+    pub family_id: i64,
+    pub user_id: i64,
+    pub child_id: i64,
+    pub csv_text: String,
+    pub tz_offset: i32,
+    pub created_at: i64,
+    pub expires_at: i64,
+}
+
+pub async fn create_import_preview(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    child_id: i64,
+    csv_text: &str,
+    tz_offset: i32,
+    now: i64,
+    expires_at: i64,
+) -> libsql::Result<String> {
+    let _ = conn
+        .execute("DELETE FROM import_previews WHERE expires_at <= ?1", [now])
+        .await;
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    conn.execute(
+        "INSERT INTO import_previews (
+            token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            token.as_str(),
+            family_id,
+            user_id,
+            child_id,
+            csv_text,
+            tz_offset,
+            now,
+            expires_at,
+        ],
+    )
+    .await?;
+    Ok(token)
+}
+
+pub async fn get_import_preview(
+    conn: &Connection,
+    token: &str,
+    family_id: i64,
+    user_id: i64,
+    now: i64,
+) -> libsql::Result<Option<ImportPreview>> {
+    let mut rows = conn
+        .query(
+            "SELECT token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
+             FROM import_previews
+             WHERE token = ?1 AND family_id = ?2 AND user_id = ?3 AND expires_at > ?4
+             LIMIT 1",
+            params![token, family_id, user_id, now],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(ImportPreview {
+            token: row.get(0)?,
+            family_id: row.get(1)?,
+            user_id: row.get(2)?,
+            child_id: row.get(3)?,
+            csv_text: row.get(4)?,
+            tz_offset: row.get(5)?,
+            created_at: row.get(6)?,
+            expires_at: row.get(7)?,
+        })),
+        None => Ok(None),
+    }
+}
+
+pub async fn delete_import_preview(
+    conn: &Connection,
+    token: &str,
+    family_id: i64,
+    user_id: i64,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "DELETE FROM import_previews
+             WHERE token = ?1 AND family_id = ?2 AND user_id = ?3",
+            params![token, family_id, user_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn insert_event(conn: &Connection, event: &NewEvent) -> libsql::Result<i64> {
+    conn.execute(
+        "INSERT INTO events (
+            family_id, child_id, kind, started_at, ended_at, amount_ml, duration_minutes,
+            left_minutes, right_minutes, label, dose, subtype, note, weight_g, height_mm,
+            head_mm, temperature_c, created_by, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+        params![
+            event.family_id,
+            event.child_id,
+            event.kind.as_str(),
+            event.started_at,
+            event.ended_at,
+            event.amount_ml,
+            event.duration_minutes,
+            event.left_minutes,
+            event.right_minutes,
+            event.label.as_deref(),
+            event.dose.as_deref(),
+            event.subtype.as_deref(),
+            event.note.as_deref(),
+            event.weight_g,
+            event.height_mm,
+            event.head_mm,
+            event.temperature_c,
+            event.created_by,
+            event.created_at,
+        ],
+    )
+    .await?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub async fn stop_sleep(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+    ended_at: i64,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE events SET ended_at = ?1
+             WHERE id = ?2 AND family_id = ?3 AND kind = 'sleep' AND ended_at IS NULL",
+            params![ended_at, event_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn delete_event(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "DELETE FROM events WHERE id = ?1 AND family_id = ?2",
+            [event_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+

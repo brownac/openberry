@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block body_class %}auth-body{% endblock %}
+
+{% block body %}
+<main class="auth-shell">
+  <a href="/" class="brand brand-center">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
+    </span>
+    <span>AugustBerry</span>
+  </a>
+  <section class="auth-card card">
+    <span class="eyebrow">Start tracking</span>
+    <h1>Create your account</h1>
+    <p class="auth-sub">Set up your family, then add your little one.</p>
+    {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/signup" class="auth-form">
+      <label>Your name
+        <input type="text" name="name" value="{{ name }}" required maxlength="60" autocomplete="name" placeholder="e.g. Maya" autofocus>
+      </label>
+      <label>Email
+        <input type="email" name="email" value="{{ email }}" required autocomplete="email">
+      </label>
+      <label>Password
+        <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters">
+      </label>
+      <label>Caregiver invite code <small>(optional)</small>
+        <input type="text" name="invite_code" maxlength="12" autocomplete="off" placeholder="ABCD-EFGH">
+      </label>
+      <p class="field-hint">Have a code from your family? Enter it to share their children and logs. Leave it blank to start a new family.</p>
+      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+    </form>
+    <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+  </section>
+  <p class="fine auth-fine">Independent clone built with Rust, htmx and Turso.</p>
+</main>
+{% endblock %}

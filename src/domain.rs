@@ -1,0 +1,1417 @@
+use axum::http::HeaderMap;
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, Timelike, Utc};
+use serde::Serialize;
+
+use crate::auth::cookie_value;
+use crate::db::{Child, Event};
+
+pub fn tz_offset(headers: &HeaderMap) -> i32 {
+    cookie_value(headers, "tz_offset")
+        .and_then(|value| value.parse::<i32>().ok())
+        .filter(|value| (-840..=840).contains(value))
+        .unwrap_or(0)
+}
+
+pub fn local_dt(ts: i64, offset: i32) -> DateTime<FixedOffset> {
+    let tz = FixedOffset::east_opt(-offset * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+    DateTime::<Utc>::from_timestamp(ts, 0)
+        .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap())
+        .with_timezone(&tz)
+}
+
+pub fn local_date(ts: i64, offset: i32) -> NaiveDate {
+    local_dt(ts, offset).date_naive()
+}
+
+pub fn parse_date(raw: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()
+}
+
+pub fn parse_local_datetime(raw: &str, offset: i32) -> Option<i64> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let naive = NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M")
+        .or_else(|_| NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S"))
+        .ok()?;
+    Some(naive.and_utc().timestamp() + offset as i64 * 60)
+}
+
+pub fn format_local_input(ts: i64, offset: i32) -> String {
+    local_dt(ts, offset).format("%Y-%m-%dT%H:%M").to_string()
+}
+
+pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
+    let start_local = date.and_hms_opt(0, 0, 0).unwrap();
+    let end_local = (date + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap();
+    let shift = offset as i64 * 60;
+    (
+        start_local.and_utc().timestamp() + shift,
+        end_local.and_utc().timestamp() + shift,
+    )
+}
+
+pub fn format_time(ts: i64, offset: i32) -> String {
+    local_dt(ts, offset).format("%-I:%M %p").to_string()
+}
+
+pub fn format_date_long(date: NaiveDate) -> String {
+    date.format("%A, %B %-d").to_string()
+}
+
+pub fn format_duration_short(seconds: i64) -> String {
+    let seconds = seconds.max(0);
+    let minutes = seconds / 60;
+    if minutes < 1 {
+        return "<1m".to_string();
+    }
+    let hours = minutes / 60;
+    let rem_minutes = minutes % 60;
+    if hours > 0 && rem_minutes > 0 {
+        format!("{hours}h {rem_minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h")
+    } else {
+        format!("{rem_minutes}m")
+    }
+}
+
+pub fn clock_duration(seconds: i64) -> String {
+    let seconds = seconds.max(0);
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    format!("{hours:02}:{minutes:02}:{secs:02}")
+}
+
+pub fn time_ago(ts: i64, now: i64) -> String {
+    let diff = (now - ts).max(0);
+    if diff < 45 {
+        return "just now".to_string();
+    }
+    if diff < 3600 {
+        return format!("{}m ago", diff / 60);
+    }
+    if diff < 86400 {
+        let hours = diff / 3600;
+        let minutes = (diff % 3600) / 60;
+        if minutes > 0 {
+            format!("{hours}h {minutes}m ago")
+        } else {
+            format!("{hours}h ago")
+        }
+    } else if diff < 86400 * 7 {
+        format!("{}d ago", diff / 86400)
+    } else {
+        format!("{}w ago", diff / (86400 * 7))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+pub fn volume_ml_text(ml: i64, metric: bool) -> String {
+    if metric {
+        format!("{ml} ml")
+    } else {
+        let oz = ml as f64 / 29.573_529_562_5;
+        let rounded = oz.round();
+        if (oz - rounded).abs() < 0.06 {
+            format!("{} oz", rounded as i64)
+        } else {
+            format!("{oz:.1} oz")
+        }
+    }
+}
+
+pub fn weight_text(grams: i64, metric: bool) -> String {
+    if metric {
+        format!("{:.2} kg", grams as f64 / 1000.0)
+    } else {
+        format!("{:.1} lb", grams as f64 / 453.592_37)
+    }
+}
+
+pub fn length_text(mm: i64, metric: bool) -> String {
+    if metric {
+        format!("{:.1} cm", mm as f64 / 10.0)
+    } else {
+        format!("{:.1} in", mm as f64 / 25.4)
+    }
+}
+
+pub fn temperature_text(celsius: f64, metric: bool) -> String {
+    if metric {
+        format!("{celsius:.1}°C")
+    } else {
+        format!("{:.1}°F", celsius * 9.0 / 5.0 + 32.0)
+    }
+}
+
+pub fn input_volume_to_ml(value: f64, metric: bool) -> i64 {
+    if metric {
+        value.round() as i64
+    } else {
+        (value * 29.573_529_562_5).round() as i64
+    }
+}
+
+pub fn input_weight_to_g(value: f64, metric: bool) -> i64 {
+    if metric {
+        (value * 1000.0).round() as i64
+    } else {
+        (value * 453.592_37).round() as i64
+    }
+}
+
+pub fn input_length_to_mm(value: f64, metric: bool) -> i64 {
+    if metric {
+        (value * 10.0).round() as i64
+    } else {
+        (value * 25.4).round() as i64
+    }
+}
+
+pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
+    if metric {
+        value
+    } else {
+        (value - 32.0) * 5.0 / 9.0
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Age and child views
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ChildView {
+    pub id: i64,
+    pub name: String,
+    pub initial: String,
+    pub birth_date: String,
+    pub age_label: String,
+    pub selected: bool,
+}
+
+pub fn age_days(birth_date: &str, today: NaiveDate) -> i64 {
+    let Ok(birth) = NaiveDate::parse_from_str(birth_date, "%Y-%m-%d") else {
+        return 0;
+    };
+    (today - birth).num_days().max(0)
+}
+
+pub fn age_label(birth_date: &str, today: NaiveDate) -> String {
+    let days = age_days(birth_date, today);
+    if days == 0 {
+        return "Born today".to_string();
+    }
+    if days < 14 {
+        return format!("{days} days old");
+    }
+    if days < 60 {
+        let weeks = days / 7;
+        let rem = days % 7;
+        return if rem > 0 {
+            format!("{weeks} wk {rem} d old")
+        } else {
+            format!("{weeks} wk old")
+        };
+    }
+    if days < 730 {
+        let months = (days as f64 / 30.4375).floor() as i64;
+        let used = (months as f64 * 30.4375).round() as i64;
+        let rem_days = (days - used).max(0);
+        let weeks = rem_days / 7;
+        return if weeks > 0 {
+            format!("{months} mo {weeks} wk old")
+        } else {
+            format!("{months} mo old")
+        };
+    }
+    let years = days / 365;
+    let rem_days = days % 365;
+    let months = rem_days / 30;
+    if months > 0 {
+        format!("{years} yr {months} mo old")
+    } else {
+        format!("{years} yr old")
+    }
+}
+
+pub fn child_views(
+    children: &[Child],
+    selected_id: Option<i64>,
+    offset: i32,
+    now: i64,
+) -> Vec<ChildView> {
+    let today = local_date(now, offset);
+    children
+        .iter()
+        .map(|child| ChildView {
+            id: child.id,
+            name: child.name.clone(),
+            initial: child
+                .name
+                .chars()
+                .find(|ch| ch.is_alphanumeric())
+                .map(|ch| ch.to_uppercase().to_string())
+                .unwrap_or_else(|| "?".to_string()),
+            birth_date: child.birth_date.clone(),
+            age_label: age_label(&child.birth_date, today),
+            selected: Some(child.id) == selected_id,
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Sleep guidance and SweetSpot
+// ---------------------------------------------------------------------------
+
+pub fn wake_window_minutes(age_days: i64) -> i64 {
+    if age_days < 28 {
+        45
+    } else if age_days < 60 {
+        75
+    } else if age_days < 90 {
+        95
+    } else if age_days < 120 {
+        120
+    } else if age_days < 180 {
+        150
+    } else if age_days < 270 {
+        180
+    } else if age_days < 365 {
+        215
+    } else if age_days < 547 {
+        270
+    } else {
+        330
+    }
+}
+
+pub fn nap_guidance(age_days: i64) -> &'static str {
+    if age_days < 90 {
+        "4–5 naps a day"
+    } else if age_days < 180 {
+        "3–4 naps a day"
+    } else if age_days < 270 {
+        "2–3 naps a day"
+    } else if age_days < 547 {
+        "2 naps a day"
+    } else if age_days < 1095 {
+        "1 nap a day"
+    } else {
+        "1 quiet time a day"
+    }
+}
+
+pub fn typical_sleep_range(age_days: i64) -> &'static str {
+    if age_days < 90 {
+        "14–17 hours a day"
+    } else if age_days < 365 {
+        "12–16 hours a day"
+    } else if age_days < 547 {
+        "11–14 hours a day"
+    } else if age_days < 1095 {
+        "11–14 hours a day"
+    } else {
+        "10–13 hours a day"
+    }
+}
+
+fn expected_sleep_secs(start_ts: i64, age_days: i64, offset: i32) -> i64 {
+    let hour = local_dt(start_ts, offset).hour();
+    let minutes = if hour >= 19 || hour < 6 {
+        11 * 60
+    } else if age_days < 60 {
+        50
+    } else if age_days < 120 {
+        60
+    } else if age_days < 240 {
+        75
+    } else if age_days < 365 {
+        80
+    } else {
+        90
+    };
+    minutes * 60
+}
+
+fn observed_wake_window_secs(sleeps: &[Event]) -> Option<(i64, usize)> {
+    let mut ordered: Vec<&Event> = sleeps.iter().collect();
+    ordered.sort_by_key(|event| event.started_at);
+    let mut gaps: Vec<i64> = Vec::new();
+    for pair in ordered.windows(2) {
+        let Some(prev_end) = pair[0].ended_at else {
+            continue;
+        };
+        // Ignore accidental double-taps and other sub-minute sleep rows.
+        if prev_end - pair[0].started_at < 60 {
+            continue;
+        }
+        let next_start = pair[1].started_at;
+        if next_start <= prev_end {
+            continue;
+        }
+        let gap = next_start - prev_end;
+        if (15 * 60..=6 * 3600).contains(&gap) {
+            gaps.push(gap);
+        }
+    }
+    if gaps.is_empty() {
+        return None;
+    }
+    let recent = &gaps[gaps.len().saturating_sub(10)..];
+    let total: i64 = recent.iter().sum();
+    Some((total / recent.len() as i64, recent.len()))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SweetSpotView {
+    pub status: String,
+    pub headline: String,
+    pub subline: String,
+    pub detail: String,
+    pub ring_label: String,
+    pub progress: i64,
+    pub typical_window: String,
+    pub nap_guidance: String,
+    pub sleep_range: String,
+}
+
+pub fn sweetspot(
+    age_days: i64,
+    recent_sleeps: &[Event],
+    active: Option<&Event>,
+    now: i64,
+    offset: i32,
+) -> SweetSpotView {
+    let baseline = wake_window_minutes(age_days) * 60;
+    let typical_window = format_duration_short(baseline);
+    let observed = observed_wake_window_secs(recent_sleeps);
+    let adjusted = match observed {
+        Some((avg, count)) => {
+            let weight = if count >= 3 { 0.5 } else { 0.25 };
+            let blended = (baseline as f64 * (1.0 - weight) + avg as f64 * weight).round() as i64;
+            blended.clamp(baseline * 65 / 100, baseline * 135 / 100)
+        }
+        None => baseline,
+    };
+    let source = match observed {
+        Some((_, count)) => format!(
+            "Age guidance + {count} recent wake window{}",
+            if count == 1 { "" } else { "s" }
+        ),
+        None => "Age-based wake-window guidance".to_string(),
+    };
+
+    let mut view = SweetSpotView {
+        status: "none".to_string(),
+        headline: "Find the next sleepy window".to_string(),
+        subline: "Log one sleep to start SweetSpot predictions.".to_string(),
+        detail: format!("Typical wake window at this age: {typical_window}."),
+        ring_label: format_duration_short(baseline),
+        progress: 0,
+        typical_window: typical_window.clone(),
+        nap_guidance: nap_guidance(age_days).to_string(),
+        sleep_range: typical_sleep_range(age_days).to_string(),
+    };
+
+    if let Some(active) = active {
+        let start = active.started_at;
+        let elapsed = (now - start).max(0);
+        let expected = expected_sleep_secs(start, age_days, offset);
+        let wake_at = start + expected;
+        let remaining = wake_at - now;
+        let progress = if expected > 0 {
+            ((elapsed as f64 / expected as f64) * 100.0).clamp(0.0, 100.0) as i64
+        } else {
+            0
+        };
+        view.status = "asleep".to_string();
+        view.headline = format!("Asleep for {}", format_duration_short(elapsed));
+        view.subline = if remaining > 0 {
+            format!("Typical wake around {}", format_time(wake_at, offset))
+        } else {
+            format!("Typical wake passed at {}", format_time(wake_at, offset))
+        };
+        view.detail = format!("Fell asleep at {} · {source}.", format_time(start, offset));
+        view.ring_label = if remaining > 0 {
+            format_duration_short(remaining)
+        } else {
+            "wake".to_string()
+        };
+        view.progress = progress;
+        return view;
+    }
+
+    let last_completed = recent_sleeps
+        .iter()
+        .filter_map(|event| event.ended_at.map(|end| (event, end)))
+        .filter(|(event, end)| *end - event.started_at >= 60)
+        .max_by_key(|(_, end)| *end);
+
+    let Some((last, last_wake)) = last_completed else {
+        return view;
+    };
+
+    let target = last_wake + adjusted;
+    let remaining = target - now;
+    let progress = if adjusted > 0 {
+        (((now - last_wake) as f64 / adjusted as f64) * 100.0).clamp(0.0, 100.0) as i64
+    } else {
+        100
+    };
+    let last_sleep_len = last
+        .ended_at
+        .map(|end| end - last.started_at)
+        .unwrap_or(0);
+    view.progress = progress;
+    view.detail = format!(
+        "Last sleep: {} · Last wake at {} · {source}.",
+        format_duration_short(last_sleep_len),
+        format_time(last_wake, offset)
+    );
+
+    if remaining > 0 {
+        let minutes = ((remaining + 59) / 60).max(1);
+        view.status = "waiting".to_string();
+        view.headline = if remaining < 3600 {
+            format!("In {minutes} min")
+        } else {
+            format!("In {}", format_duration_short(remaining))
+        };
+        let target_hour = local_dt(target, offset).hour();
+        let label = if target_hour >= 19 || target_hour < 5 {
+            "Bedtime near"
+        } else {
+            "Nap time near"
+        };
+        view.subline = format!("{label} {}", format_time(target, offset));
+        view.ring_label = format_duration_short(remaining);
+    } else {
+        view.status = "open".to_string();
+        view.headline = "Sleep window is open".to_string();
+        view.subline = format!(
+            "It opened {} — watch for sleepy cues.",
+            time_ago(target, now)
+        );
+        view.ring_label = "now".to_string();
+    }
+    view
+}
+
+// ---------------------------------------------------------------------------
+// Event display
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct EventText {
+    pub title: String,
+    pub summary: String,
+}
+
+fn diaper_label(subtype: Option<&str>) -> String {
+    match subtype.unwrap_or("") {
+        "wet" => "Wet".to_string(),
+        "dirty" => "Dirty".to_string(),
+        "both" => "Wet + dirty".to_string(),
+        _ => "Diaper".to_string(),
+    }
+}
+
+fn bottle_label(subtype: Option<&str>) -> Option<&'static str> {
+    match subtype.unwrap_or("") {
+        "breast_milk" => Some("Breast milk"),
+        "formula" => Some("Formula"),
+        "mixed" => Some("Mixed"),
+        _ => None,
+    }
+}
+
+fn nursing_parts(event: &Event) -> String {
+    let left = event.left_minutes.unwrap_or(0);
+    let right = event.right_minutes.unwrap_or(0);
+    match (left > 0, right > 0) {
+        (true, true) => format!("L {left}m · R {right}m"),
+        (true, false) => format!("L {left}m"),
+        (false, true) => format!("R {right}m"),
+        (false, false) => "Nursing".to_string(),
+    }
+}
+
+pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
+    match event.kind.as_str() {
+        "sleep" => {
+            let title = "Sleep".to_string();
+            let summary = match event.ended_at {
+                Some(end) => {
+                    let duration = format_duration_short(end - event.started_at);
+                    format!(
+                        "{} – {} · {}",
+                        format_time(event.started_at, offset),
+                        format_time(end, offset),
+                        duration
+                    )
+                }
+                None => format!("Asleep · started {}", format_time(event.started_at, offset)),
+            };
+            EventText { title, summary }
+        }
+        "nursing" => {
+            let total: i64 = event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
+            let parts = nursing_parts(event);
+            let summary = if total > 0 {
+                format!("{parts} · {total} min total")
+            } else {
+                parts
+            };
+            EventText {
+                title: "Nursing".to_string(),
+                summary,
+            }
+        }
+        "bottle" => {
+            let mut parts = Vec::new();
+            if let Some(subtype) = bottle_label(event.subtype.as_deref()) {
+                parts.push(subtype.to_string());
+            }
+            if let Some(ml) = event.amount_ml {
+                parts.push(volume_ml_text(ml, metric));
+            }
+            if parts.is_empty() {
+                parts.push("Bottle".to_string());
+            }
+            EventText {
+                title: "Bottle".to_string(),
+                summary: parts.join(" · "),
+            }
+        }
+        "diaper" => EventText {
+            title: "Diaper".to_string(),
+            summary: diaper_label(event.subtype.as_deref()),
+        },
+        "pumping" => {
+            let mut parts = Vec::new();
+            if let Some(ml) = event.amount_ml {
+                parts.push(volume_ml_text(ml, metric));
+            }
+            if let Some(minutes) = event.duration_minutes {
+                if minutes > 0 {
+                    parts.push(format!("{minutes} min"));
+                }
+            }
+            if parts.is_empty() {
+                parts.push("Pumping".to_string());
+            }
+            EventText {
+                title: "Pumping".to_string(),
+                summary: parts.join(" · "),
+            }
+        }
+        "solids" => EventText {
+            title: "Solids".to_string(),
+            summary: event
+                .label
+                .clone()
+                .filter(|label| !label.trim().is_empty())
+                .unwrap_or_else(|| "Meal".to_string()),
+        },
+        "growth" => {
+            let mut parts = Vec::new();
+            if let Some(grams) = event.weight_g {
+                parts.push(format!("Weight {}", weight_text(grams, metric)));
+            }
+            if let Some(mm) = event.height_mm {
+                parts.push(format!("Height {}", length_text(mm, metric)));
+            }
+            if let Some(mm) = event.head_mm {
+                parts.push(format!("Head {}", length_text(mm, metric)));
+            }
+            if parts.is_empty() {
+                parts.push("Growth check".to_string());
+            }
+            EventText {
+                title: "Growth".to_string(),
+                summary: parts.join(" · "),
+            }
+        }
+        "medicine" => {
+            let mut parts = Vec::new();
+            if let Some(label) = event.label.as_deref().filter(|value| !value.trim().is_empty()) {
+                parts.push(label.to_string());
+            }
+            if let Some(dose) = event.dose.as_deref().filter(|value| !value.trim().is_empty()) {
+                parts.push(dose.to_string());
+            }
+            if parts.is_empty() {
+                parts.push("Medicine".to_string());
+            }
+            EventText {
+                title: "Medicine".to_string(),
+                summary: parts.join(" · "),
+            }
+        }
+        "temperature" => EventText {
+            title: "Temperature".to_string(),
+            summary: event
+                .temperature_c
+                .map(|temp| temperature_text(temp, metric))
+                .unwrap_or_else(|| "Temperature".to_string()),
+        },
+        "milestone" => EventText {
+            title: "Milestone".to_string(),
+            summary: event
+                .label
+                .clone()
+                .filter(|label| !label.trim().is_empty())
+                .unwrap_or_else(|| "A new milestone".to_string()),
+        },
+        "activity" => EventText {
+            title: "Activity".to_string(),
+            summary: event
+                .label
+                .clone()
+                .filter(|label| !label.trim().is_empty())
+                .unwrap_or_else(|| "Activity".to_string()),
+        },
+        _ => EventText {
+            title: "Log".to_string(),
+            summary: event.label.clone().unwrap_or_default(),
+        },
+    }
+}
+
+pub fn when_label(event: &Event, offset: i32, now: i64) -> String {
+    let event_date = local_date(event.started_at, offset);
+    let today = local_date(now, offset);
+    let time = format_time(event.started_at, offset);
+    if event_date == today {
+        time
+    } else if Some(event_date) == today.pred_opt() {
+        format!("Yesterday {time}")
+    } else {
+        format!("{}, {time}", event_date.format("%b %-d"))
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EventView {
+    pub id: i64,
+    pub kind: String,
+    pub title: String,
+    pub summary: String,
+    pub when_label: String,
+    pub note: String,
+    pub caregiver: String,
+}
+
+pub fn event_view(event: &Event, offset: i32, now: i64, metric: bool) -> EventView {
+    let text = describe_event(event, metric, offset);
+    EventView {
+        id: event.id,
+        kind: event.kind.clone(),
+        title: text.title,
+        summary: text.summary,
+        when_label: when_label(event, offset, now),
+        note: event.note.clone().unwrap_or_default(),
+        caregiver: event.created_by_name.clone(),
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TileView {
+    pub kind: String,
+    pub title: String,
+    pub summary: String,
+}
+
+pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) -> String {
+    let Some(event) = latest else {
+        return "Tap to log".to_string();
+    };
+    let ago = time_ago(event.started_at, now);
+    match kind {
+        "nursing" => {
+            let left = event.left_minutes.unwrap_or(0);
+            let right = event.right_minutes.unwrap_or(0);
+            let parts = if left > 0 && right > 0 {
+                format!("L {left}m · R {right}m")
+            } else if left > 0 {
+                format!("L {left}m")
+            } else if right > 0 {
+                format!("R {right}m")
+            } else {
+                "Nursing".to_string()
+            };
+            format!("{parts} · {ago}")
+        }
+        "bottle" => {
+            let volume = event
+                .amount_ml
+                .map(|ml| volume_ml_text(ml, metric))
+                .unwrap_or_else(|| "Bottle".to_string());
+            format!("{volume} · {ago}")
+        }
+        "diaper" => format!("{} · {ago}", diaper_label(event.subtype.as_deref())),
+        "pumping" => {
+            let value = if let Some(ml) = event.amount_ml {
+                volume_ml_text(ml, metric)
+            } else if let Some(minutes) = event.duration_minutes {
+                format!("{minutes} min")
+            } else {
+                "Pumping".to_string()
+            };
+            format!("{value} · {ago}")
+        }
+        "solids" => {
+            let foods = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Meal");
+            format!("{foods} · {ago}")
+        }
+        "growth" => {
+            let measure = if let Some(grams) = event.weight_g {
+                weight_text(grams, metric)
+            } else if let Some(mm) = event.height_mm {
+                length_text(mm, metric)
+            } else if let Some(mm) = event.head_mm {
+                length_text(mm, metric)
+            } else {
+                "Growth check".to_string()
+            };
+            format!("{measure} · {ago}")
+        }
+        "medicine" => {
+            let name = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Medicine");
+            format!("{name} · {ago}")
+        }
+        "temperature" => {
+            let temp = event
+                .temperature_c
+                .map(|value| temperature_text(value, metric))
+                .unwrap_or_else(|| "Temperature".to_string());
+            format!("{temp} · {ago}")
+        }
+        "milestone" => {
+            let label = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Milestone");
+            format!("{label} · {ago}")
+        }
+        _ => ago,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Today / reports / timeline / week chart
+// ---------------------------------------------------------------------------
+
+fn overlap_secs(start: i64, end: i64, range_start: i64, range_end: i64) -> i64 {
+    let left = start.max(range_start);
+    let right = end.min(range_end);
+    (right - left).max(0)
+}
+
+pub fn sleep_secs_in_range(
+    events: &[Event],
+    range_start: i64,
+    range_end: i64,
+    now: i64,
+) -> i64 {
+    events
+        .iter()
+        .filter(|event| event.kind == "sleep")
+        .map(|event| {
+            let end = event.ended_at.unwrap_or(now).min(range_end);
+            overlap_secs(event.started_at, end, range_start, range_end)
+        })
+        .sum()
+}
+
+fn event_overlaps_day(event: &Event, day_start: i64, day_end: i64, now: i64) -> bool {
+    if event.kind == "sleep" {
+        let end = event.ended_at.unwrap_or(now);
+        event.started_at < day_end && end > day_start
+    } else if event.kind == "nursing" {
+        let end = event.ended_at.unwrap_or(event.started_at);
+        event.started_at < day_end && end > day_start
+    } else {
+        event.started_at >= day_start && event.started_at < day_end
+    }
+}
+
+pub fn events_for_day(
+    events: &[Event],
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+) -> Vec<Event> {
+    events
+        .iter()
+        .filter(|event| event_overlaps_day(event, day_start, day_end, now))
+        .cloned()
+        .collect()
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+pub struct TodaySummary {
+    pub sleep: String,
+    pub sleep_hint: String,
+    pub feeds: String,
+    pub feeds_hint: String,
+    pub diapers: String,
+    pub diapers_hint: String,
+    pub pumping: String,
+    pub pumping_hint: String,
+}
+
+pub fn today_summary(
+    events: &[Event],
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+    metric: bool,
+) -> TodaySummary {
+    let sleep_secs = sleep_secs_in_range(events, day_start, day_end, now);
+    let feed_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            matches!(event.kind.as_str(), "nursing" | "bottle")
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let bottle_ml: i64 = feed_events
+        .iter()
+        .filter(|event| event.kind == "bottle")
+        .filter_map(|event| event.amount_ml)
+        .sum();
+    let feeds_hint = if bottle_ml > 0 {
+        format!("{} in bottles", volume_ml_text(bottle_ml, metric))
+    } else if !feed_events.is_empty() {
+        "nursing + bottles".to_string()
+    } else {
+        "no feeds yet".to_string()
+    };
+
+    let diaper_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "diaper"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let wet = diaper_events
+        .iter()
+        .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+        .count();
+    let dirty = diaper_events
+        .iter()
+        .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+        .count();
+    let diapers_hint = if diaper_events.is_empty() {
+        "no changes yet".to_string()
+    } else {
+        format!("{wet} wet · {dirty} dirty")
+    };
+
+    let pump_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "pumping"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let pump_ml: i64 = pump_events.iter().filter_map(|event| event.amount_ml).sum();
+    let pumping_hint = if pump_events.is_empty() {
+        "no sessions yet".to_string()
+    } else {
+        format!(
+            "{} session{}",
+            pump_events.len(),
+            if pump_events.len() == 1 { "" } else { "s" }
+        )
+    };
+
+    TodaySummary {
+        sleep: if sleep_secs > 0 {
+            format_duration_short(sleep_secs)
+        } else {
+            "0m".to_string()
+        },
+        sleep_hint: "night + naps".to_string(),
+        feeds: feed_events.len().to_string(),
+        feeds_hint,
+        diapers: diaper_events.len().to_string(),
+        diapers_hint,
+        pumping: if pump_events.is_empty() {
+            "0".to_string()
+        } else if pump_ml > 0 {
+            volume_ml_text(pump_ml, metric)
+        } else {
+            format_duration_short(
+                pump_events
+                    .iter()
+                    .filter_map(|event| event.duration_minutes)
+                    .sum::<i64>()
+                    * 60,
+            )
+        },
+        pumping_hint,
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TimelineBlock {
+    pub left: String,
+    pub width: String,
+    pub kind: String,
+    pub tooltip: String,
+    pub label: String,
+    pub is_dot: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TimelineLane {
+    pub name: String,
+    pub blocks: Vec<TimelineBlock>,
+}
+
+fn pct_in_day(ts: i64, day_start: i64, day_end: i64) -> f64 {
+    let span = (day_end - day_start).max(1) as f64;
+    ((ts - day_start) as f64 / span * 100.0).clamp(0.0, 100.0)
+}
+
+fn make_block(
+    event: &Event,
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+    metric: bool,
+    offset: i32,
+    is_dot: bool,
+) -> TimelineBlock {
+    let (start, end) = if event.kind == "sleep" {
+        (event.started_at, event.ended_at.unwrap_or(now))
+    } else if event.kind == "nursing" {
+        (event.started_at, event.ended_at.unwrap_or(event.started_at))
+    } else {
+        (event.started_at, event.started_at)
+    };
+    let clipped_start = start.max(day_start);
+    let clipped_end = end.min(day_end).max(clipped_start);
+    let left_pct = pct_in_day(clipped_start, day_start, day_end);
+    let mut width_pct = (clipped_end - clipped_start) as f64 / (day_end - day_start).max(1) as f64 * 100.0;
+    if width_pct < 0.6 {
+        width_pct = 0.6;
+    }
+    width_pct = width_pct.min((100.0 - left_pct).max(0.6));
+    let text = describe_event(event, metric, offset);
+    let tooltip = format!("{} · {} · {}", text.title, text.summary, time_ago(event.started_at, now));
+    let label = if event.kind == "sleep" {
+        format_duration_short(clipped_end - clipped_start)
+    } else if event.kind == "nursing" {
+        format_duration_short((end - start).max(0))
+    } else {
+        String::new()
+    };
+    TimelineBlock {
+        left: format!("{left_pct:.2}"),
+        width: format!("{width_pct:.2}"),
+        kind: event.kind.clone(),
+        tooltip,
+        label,
+        is_dot,
+    }
+}
+
+pub fn build_timeline(
+    day_events: &[Event],
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+    metric: bool,
+    offset: i32,
+) -> Vec<TimelineLane> {
+    let mut sleep = Vec::new();
+    let mut feeds = Vec::new();
+    let mut diapers = Vec::new();
+    let mut other = Vec::new();
+
+    for event in day_events {
+        match event.kind.as_str() {
+            "sleep" => sleep.push(make_block(event, day_start, day_end, now, metric, offset, false)),
+            "nursing" => feeds.push(make_block(event, day_start, day_end, now, metric, offset, false)),
+            "bottle" | "solids" => {
+                feeds.push(make_block(event, day_start, day_end, now, metric, offset, true))
+            }
+            "diaper" => diapers.push(make_block(event, day_start, day_end, now, metric, offset, true)),
+            _ => other.push(make_block(event, day_start, day_end, now, metric, offset, true)),
+        }
+    }
+
+    vec![
+        TimelineLane {
+            name: "Sleep".to_string(),
+            blocks: sleep,
+        },
+        TimelineLane {
+            name: "Feeds".to_string(),
+            blocks: feeds,
+        },
+        TimelineLane {
+            name: "Diapers".to_string(),
+            blocks: diapers,
+        },
+        TimelineLane {
+            name: "Other".to_string(),
+            blocks: other,
+        },
+    ]
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DayBar {
+    pub date: String,
+    pub label: String,
+    pub date_label: String,
+    pub hours_label: String,
+    pub pct: i64,
+    pub is_today: bool,
+    pub is_selected: bool,
+}
+
+pub fn build_week_bars(
+    sleep_events: &[Event],
+    end_date: NaiveDate,
+    days: i64,
+    offset: i32,
+    now: i64,
+    selected: Option<NaiveDate>,
+) -> Vec<DayBar> {
+    let today = local_date(now, offset);
+    let start_date = end_date - Duration::days(days - 1);
+    let mut hours_per_day = Vec::new();
+    let mut max_hours: f64 = 14.0;
+    for index in 0..days {
+        let date = start_date + Duration::days(index);
+        let (start, end) = day_bounds(date, offset);
+        let secs = sleep_secs_in_range(sleep_events, start, end, now);
+        let hours = secs as f64 / 3600.0;
+        max_hours = max_hours.max(hours);
+        hours_per_day.push((date, hours));
+    }
+    hours_per_day
+        .into_iter()
+        .map(|(date, hours)| DayBar {
+            date: date.format("%Y-%m-%d").to_string(),
+            label: date.format("%a").to_string(),
+            date_label: format_date_long(date),
+            hours_label: format!("{hours:.1}"),
+            pct: ((hours / max_hours) * 100.0).round().clamp(0.0, 100.0) as i64,
+            is_today: date == today,
+            is_selected: Some(date) == selected,
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Insights
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize)]
+pub struct InsightCard {
+    pub label: String,
+    pub value: String,
+    pub hint: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Guidance {
+    pub title: String,
+    pub sleep: String,
+    pub feeding: String,
+    pub play: String,
+}
+
+pub fn guidance_for_age(age_days: i64) -> Guidance {
+    let (title, sleep, feeding, play) = if age_days < 90 {
+        (
+            "Newborn · 0–3 months",
+            "Most newborns sleep 14–17 hours a day in short stretches. Follow sleepy cues and keep wake windows short, often 45–90 minutes at first.",
+            "Expect about 8–12 feeds in 24 hours. Feed on demand and watch for hunger cues such as rooting and hand-to-mouth movements.",
+            "Use short, calm awake windows for talking, singing, skin-to-skin, and supervised tummy time while your baby is awake.",
+        )
+    } else if age_days < 180 {
+        (
+            "3–6 months",
+            "Many babies sleep 12–16 hours a day, including 3–4 naps. Wake windows are often around 1.5–2.5 hours.",
+            "Milk is still the main food. Around 6 months, ask your pediatrician about starting iron-rich solids and allergy guidance.",
+            "Practice reaching, batting, and rolling. Read together and narrate everyday moments.",
+        )
+    } else if age_days < 270 {
+        (
+            "6–9 months",
+            "Aim for 12–15 hours a day. Most babies take 2–3 naps and begin sleeping longer stretches at night.",
+            "Offer iron-rich foods alongside breast milk or formula. Try new textures and always supervise meals.",
+            "Practice sitting, reaching, and peekaboo. Keep floors safe for rolling, scooting, and early crawling.",
+        )
+    } else if age_days < 365 {
+        (
+            "9–12 months",
+            "Many babies sleep 12–15 hours a day with 2 naps. A consistent bedtime routine helps sleep settle.",
+            "Offer 2–3 meals plus snacks with a variety of textures. Let your baby practice self-feeding with safe finger foods.",
+            "Cruising, pulling up, and babbling are common. Name objects and respond to your baby's sounds.",
+        )
+    } else if age_days < 548 {
+        (
+            "12–18 months",
+            "Most toddlers need 11–14 hours a day. The shift from 2 naps to 1 often happens in this range.",
+            "Serve family meals with 3 meals and 2 snacks. Offer milk in an open cup and limit juice.",
+            "Walking, pointing, and first words grow fast. Give simple choices and name feelings.",
+        )
+    } else if age_days < 1096 {
+        (
+            "18–36 months",
+            "Toddlers typically sleep 11–14 hours a day. Many still take 1 nap; quiet time can replace a dropped nap.",
+            "Offer balanced meals and snacks, and let your child decide how much to eat from what you serve.",
+            "Big movement and pretend play help development. Expect big feelings and stay calm and consistent.",
+        )
+    } else {
+        (
+            "3+ years",
+            "Preschoolers need 10–13 hours a day, often with a 1-hour quiet time instead of a nap.",
+            "Keep regular meals and snacks with water as the usual drink. Involve kids in simple food choices.",
+            "Aim for active play every day. Play turn-taking games and read together.",
+        )
+    };
+    Guidance {
+        title: title.to_string(),
+        sleep: sleep.to_string(),
+        feeding: feeding.to_string(),
+        play: play.to_string(),
+    }
+}
+
+pub fn build_insight_cards(
+    events: &[Event],
+    end_date: NaiveDate,
+    offset: i32,
+    now: i64,
+    metric: bool,
+) -> Vec<InsightCard> {
+    let days = 7i64;
+    let start_date = end_date - Duration::days(days - 1);
+    let (_, week_end) = day_bounds(end_date, offset);
+    let (week_start, _) = day_bounds(start_date, offset);
+
+    let total_sleep: i64 = (0..days)
+        .map(|index| {
+            let date = start_date + Duration::days(index);
+            let (start, end) = day_bounds(date, offset);
+            sleep_secs_in_range(events, start, end, now)
+        })
+        .sum();
+    let avg_sleep_hours = total_sleep as f64 / 3600.0 / days as f64;
+
+    let mut nap_total = 0i64;
+    for index in 0..days {
+        let date = start_date + Duration::days(index);
+        let (start, end) = day_bounds(date, offset);
+        nap_total += events
+            .iter()
+            .filter(|event| {
+                event.kind == "sleep"
+                    && event.started_at >= start
+                    && event.started_at < end
+                    && local_dt(event.started_at, offset).hour() >= 6
+                    && local_dt(event.started_at, offset).hour() < 20
+            })
+            .count() as i64;
+    }
+    let avg_naps = nap_total as f64 / days as f64;
+
+    let week_sleeps: Vec<Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "sleep" && event.started_at < week_end && event.started_at >= week_start - Duration::days(2).num_seconds()
+        })
+        .cloned()
+        .collect();
+    let avg_wake = observed_wake_window_secs(&week_sleeps)
+        .map(|(secs, _)| format_duration_short(secs))
+        .unwrap_or_else(|| "—".to_string());
+
+    let week_bottles: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "bottle"
+                && event.started_at >= week_start
+                && event.started_at < week_end
+                && event.amount_ml.is_some()
+        })
+        .collect();
+    let avg_bottle = if week_bottles.is_empty() {
+        "—".to_string()
+    } else {
+        let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
+        volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric)
+    };
+    let bottle_hint = format!(
+        "{} bottle feed{}",
+        week_bottles.len(),
+        if week_bottles.len() == 1 { "" } else { "s" }
+    );
+
+    let diapers_week = events
+        .iter()
+        .filter(|event| {
+            event.kind == "diaper" && event.started_at >= week_start && event.started_at < week_end
+        })
+        .count() as f64;
+    let avg_diapers = diapers_week / days as f64;
+
+    let total_logs = events
+        .iter()
+        .filter(|event| event.started_at >= week_start && event.started_at < week_end)
+        .count();
+
+    vec![
+        InsightCard {
+            label: "Avg sleep / day".to_string(),
+            value: format!("{avg_sleep_hours:.1}h"),
+            hint: "Last 7 days".to_string(),
+        },
+        InsightCard {
+            label: "Avg naps / day".to_string(),
+            value: format!("{avg_naps:.1}"),
+            hint: "Starts 6am–8pm".to_string(),
+        },
+        InsightCard {
+            label: "Avg wake window".to_string(),
+            value: avg_wake,
+            hint: "From logged sleeps".to_string(),
+        },
+        InsightCard {
+            label: "Avg bottle".to_string(),
+            value: avg_bottle,
+            hint: bottle_hint,
+        },
+        InsightCard {
+            label: "Diapers / day".to_string(),
+            value: format!("{avg_diapers:.1}"),
+            hint: "Last 7 days".to_string(),
+        },
+        InsightCard {
+            label: "Logs this week".to_string(),
+            value: total_logs.to_string(),
+            hint: "Every log helps".to_string(),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sleep(id: i64, start: i64, end: Option<i64>) -> Event {
+        Event {
+            id,
+            kind: "sleep".to_string(),
+            started_at: start,
+            ended_at: end,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn local_datetime_round_trips_with_offset() {
+        // UTC-5: JS getTimezoneOffset() is +300.
+        let ts = parse_local_datetime("2026-12-17T09:30", 300).unwrap();
+        assert_eq!(format_local_input(ts, 300), "2026-12-17T09:30");
+        assert_eq!(format_time(ts, 300), "9:30 AM");
+        // UTC+2: JS offset is -120.
+        let ts = parse_local_datetime("2026-12-17T09:30", -120).unwrap();
+        assert_eq!(format_local_input(ts, -120), "2026-12-17T09:30");
+        assert_eq!(format_time(ts, -120), "9:30 AM");
+    }
+
+    #[test]
+    fn day_bounds_handle_offsets() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let (start, end) = day_bounds(date, 300);
+        assert_eq!(end - start, 86400);
+        assert_eq!(format_local_input(start, 300), "2026-12-17T00:00");
+        assert_eq!(format_local_input(end, 300), "2026-12-18T00:00");
+    }
+
+    #[test]
+    fn sweetspot_waits_after_a_completed_sleep() {
+        let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
+        let last = sleep(1, now - 2 * 3600, Some(now - 3600));
+        let view = sweetspot(150, &[last], None, now, 0);
+        assert_eq!(view.status, "waiting");
+        assert_eq!(view.headline, "In 1h 30m");
+        assert!(view.subline.contains("Nap time near"));
+    }
+
+    #[test]
+    fn sweetspot_opens_when_window_has_passed() {
+        let now = parse_local_datetime("2026-12-17T15:00", 0).unwrap();
+        let last = sleep(1, now - 4 * 3600, Some(now - 3 * 3600));
+        let view = sweetspot(150, &[last], None, now, 0);
+        assert_eq!(view.status, "open");
+        assert_eq!(view.progress, 100);
+    }
+
+    #[test]
+    fn sweetspot_shows_active_sleep() {
+        let now = parse_local_datetime("2026-12-17T10:30", 0).unwrap();
+        let active = sleep(1, now - 30 * 60, None);
+        let view = sweetspot(150, &[active.clone()], Some(&active), now, 0);
+        assert_eq!(view.status, "asleep");
+        assert_eq!(view.headline, "Asleep for 30m");
+    }
+
+    #[test]
+    fn sweetspot_needs_a_sleep() {
+        let now = parse_local_datetime("2026-12-17T10:30", 0).unwrap();
+        let view = sweetspot(150, &[], None, now, 0);
+        assert_eq!(view.status, "none");
+        assert!(view.subline.contains("Log one sleep"));
+    }
+
+    #[test]
+    fn units_convert_between_systems() {
+        assert_eq!(input_volume_to_ml(4.0, false), 118);
+        assert_eq!(volume_ml_text(118, false), "4 oz");
+        assert_eq!(volume_ml_text(120, true), "120 ml");
+        assert_eq!(weight_text(6350, true), "6.35 kg");
+        assert!(temperature_text(37.0, false).starts_with("98.6"));
+    }
+
+    #[test]
+    fn age_label_covers_stages() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        assert_eq!(age_label("2026-12-17", today), "Born today");
+        assert_eq!(age_label("2026-12-10", today), "7 days old");
+        assert_eq!(age_label("2026-12-03", today), "2 wk old");
+        assert_eq!(age_label("2026-08-17", today), "4 mo old");
+        assert!(age_label("2024-12-17", today).contains("2 yr"));
+    }
+}
+

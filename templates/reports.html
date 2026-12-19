@@ -1,0 +1,144 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+{% if selected_child and reports %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Reports</span>
+    <h1>Day timeline</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
+  </div>
+  <div class="date-nav">
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="Previous day">‹</a>
+    <span class="date-pill">{{ reports.date_label }}</span>
+    {% if reports.next_disabled %}
+    <span class="icon-btn is-disabled" aria-hidden="true">›</span>
+    {% else %}
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
+    {% endif %}
+  </div>
+</div>
+{% if not reports.is_today %}
+<div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
+{% endif %}
+
+<section class="summary-grid" aria-label="Day totals">
+  <div class="summary-card">
+    <span class="today-label">Sleep</span>
+    <strong>{{ reports.summary.sleep }}</strong>
+    <small>{{ reports.summary.sleep_hint }}</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Feeds</span>
+    <strong>{{ reports.summary.feeds }}</strong>
+    <small>{{ reports.summary.feeds_hint }}</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Diapers</span>
+    <strong>{{ reports.summary.diapers }}</strong>
+    <small>{{ reports.summary.diapers_hint }}</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Pumping</span>
+    <strong>{{ reports.summary.pumping }}</strong>
+    <small>{{ reports.summary.pumping_hint }}</small>
+  </div>
+</section>
+
+<section class="card timeline-card">
+  <div class="card-head">
+    <h2>24-hour timeline</h2>
+    <span class="legend"><i class="dot dot-sleep"></i>Sleep <i class="dot dot-nursing"></i>Feeds <i class="dot dot-diaper"></i>Diapers <i class="dot dot-growth"></i>Other</span>
+  </div>
+  {% if reports.has_events %}
+  <div class="timeline">
+    <div class="tl-lanes">
+      {% for lane in reports.lanes %}
+      <div class="tl-row">
+        <span class="tl-name">{{ lane.name }}</span>
+        <div class="tl-track">
+          {% for block in lane.blocks %}
+            {% if block.is_dot %}
+            <span class="tl-dot tl-{{ block.kind }}" style="left: {{ block.left }}%" title="{{ block.tooltip }}"></span>
+            {% else %}
+            <span class="tl-block tl-{{ block.kind }}" style="left: {{ block.left }}%; width: {{ block.width }}%" title="{{ block.tooltip }}">
+              {% if block.label %}<span>{{ block.label }}</span>{% endif %}
+            </span>
+            {% endif %}
+          {% endfor %}
+          {% if loop.first and reports.now_pct %}
+          <span class="tl-now" style="left: {{ reports.now_pct }}%" title="Now"></span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="tl-axis" aria-hidden="true">
+      <span>12a</span><span>3a</span><span>6a</span><span>9a</span><span>12p</span><span>3p</span><span>6p</span><span>9p</span><span>12a</span>
+    </div>
+  </div>
+  {% else %}
+  <p class="empty-note">No logs on this day yet. Pick another day or add a log from Today.</p>
+  {% endif %}
+</section>
+
+<div class="reports-grid">
+  <section class="card week-card">
+    <div class="card-head">
+      <h2>Sleep this week</h2>
+      <span>hours per day</span>
+    </div>
+    <div class="bars">
+      {% for bar in reports.week %}
+      <div class="bar-col {% if bar.is_selected %}selected{% endif %}">
+        <span class="bar-hours">{{ bar.hours_label }}h</span>
+        <div class="bar-track">
+          <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="height: {{ bar.pct }}%"></div>
+        </div>
+        <a class="bar-label" href="/reports?date={{ bar.date }}" title="{{ bar.date_label }}">{{ bar.label }}</a>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card logs-card">
+    <div class="card-head">
+      <h2>Logs</h2>
+      <span>{{ reports.logs|length }} entries</span>
+    </div>
+    {% if reports.logs %}
+    <ul class="log-list">
+      {% for event in reports.logs %}
+      <li class="log-row" id="log-{{ event.id }}">
+        <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
+        <div class="log-copy">
+          <strong>{{ event.title }}</strong>
+          <span>{{ event.summary }}</span>
+          <small>{{ event.when_label }} · {{ event.caregiver }}</small>
+          {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+        </div>
+        <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
+          <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-note">No logs for this day.</p>
+    {% endif %}
+  </section>
+</div>
+{% elif selected_child %}
+<div class="empty-card card">
+  <h2>Reports are taking a nap</h2>
+  <p>We could not load this day. Try refreshing the page.</p>
+</div>
+{% else %}
+<div class="empty-card card">
+  <span class="eyebrow">No child profile yet</span>
+  <h2>Add a child to see reports</h2>
+  <p>Once you log a sleep or a feed, the day timeline and weekly sleep chart appear here.</p>
+  <a class="btn btn-primary" href="/app">Add a child</a>
+</div>
+{% endif %}
+{% endblock %}
