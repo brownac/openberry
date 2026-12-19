@@ -20,13 +20,13 @@ use serde::{Deserialize, Serialize};
 use tower_http::trace::TraceLayer;
 
 use crate::auth::{self, cookie_value, CurrentUser};
-use crate::db::{self, Child, Db, Event, NewEvent, NursingSession};
+use crate::db::{self, Child, Db, Event, NewEvent};
 use crate::dev;
 use crate::importer;
 use crate::domain::{
     self, age_days, build_insight_cards, build_timeline, build_week_bars, child_views,
     day_bounds, event_view, events_for_day, format_date_long, format_duration_short,
-    format_local_input, format_time, guidance_for_age, input_length_to_mm, input_temperature_to_c,
+    format_local_input, guidance_for_age, input_length_to_mm, input_temperature_to_c,
     input_volume_to_ml, input_weight_to_g, local_date, parse_date, parse_local_datetime, sweetspot,
     tile_summary, time_ago, today_summary, tz_offset, DayBar, EventView, Guidance, InsightCard,
     SweetSpotView, TileView, TimelineLane, TodaySummary,
@@ -201,8 +201,7 @@ pub fn router(state: AppState) -> Router {
         .route("/children", post(create_child))
         .route("/children/select", post(select_child))
         .route("/events", post(create_event))
-        .route("/events/sleep/toggle", post(toggle_sleep))
-        .route("/nursing/side", post(nursing_side))
+        .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))
         .route("/nursing/discard", post(nursing_discard))
         .route("/events/{id}/delete", post(delete_event))
@@ -789,27 +788,29 @@ async fn not_found(State(state): State<AppState>, headers: HeaderMap) -> Respons
 
 #[derive(Clone, Debug, Serialize)]
 struct SleepTileView {
-    active: bool,
-    elapsed_seconds: i64,
-    timer_text: String,
     headline: String,
     summary: String,
-    button_text: String,
+    legacy_started_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct LegacyNursingView {
+    started_at: i64,
+    left_seconds: i64,
+    right_seconds: i64,
+    active_side: String,
+    side_since: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 struct NursingTileView {
-    active: bool,
-    active_side: String,
-    left_seconds: i64,
-    right_seconds: i64,
-    left_text: String,
-    right_text: String,
     summary: String,
+    legacy: Option<LegacyNursingView>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 struct HomeView {
+    child_id: i64,
     units: String,
     is_metric: bool,
     now_local: String,
@@ -822,20 +823,6 @@ struct HomeView {
     tiles: Vec<TileView>,
     today: TodaySummary,
     recent: Vec<EventView>,
-}
-
-fn nursing_totals(session: &NursingSession, now: i64) -> (i64, i64) {
-    let mut left = session.left_seconds.max(0);
-    let mut right = session.right_seconds.max(0);
-    if let (Some(side), Some(since)) = (session.active_side.as_deref(), session.side_since) {
-        let elapsed = (now - since).max(0);
-        match side {
-            "left" => left += elapsed,
-            "right" => right += elapsed,
-            _ => {}
-        }
-    }
-    (left, right)
 }
 
 fn seconds_to_minutes(seconds: i64) -> i64 {
@@ -869,64 +856,40 @@ async fn build_home_view(
         offset,
     );
 
-    let latest_sleep = db::latest_by_kind(conn, user.family_id, child.id, "sleep").await?;
-    let sleep_tile = if let Some(sleep) = active.as_ref() {
-        SleepTileView {
-            active: true,
-            elapsed_seconds: (now - sleep.started_at).max(0),
-            timer_text: domain::clock_duration(now - sleep.started_at),
-            headline: "Asleep now".to_string(),
-            summary: format!("Started {}", format_time(sleep.started_at, offset)),
-            button_text: "Wake up".to_string(),
-        }
-    } else if let Some(sleep) = latest_sleep.as_ref() {
+    let legacy_sleep_start = active.as_ref().map(|sleep| sleep.started_at);
+    let latest_sleep =
+        db::latest_completed_by_kind(conn, user.family_id, child.id, "sleep").await?;
+    let sleep_tile = if let Some(sleep) = latest_sleep.as_ref() {
         let end = sleep.ended_at.unwrap_or(sleep.started_at);
         SleepTileView {
-            active: false,
-            elapsed_seconds: 0,
-            timer_text: String::new(),
             headline: "Start sleep".to_string(),
             summary: format!(
                 "Woke {} · slept {}",
                 time_ago(end, now),
                 format_duration_short(end - sleep.started_at)
             ),
-            button_text: "Start sleep".to_string(),
+            legacy_started_at: legacy_sleep_start,
         }
     } else {
         SleepTileView {
-            active: false,
-            elapsed_seconds: 0,
-            timer_text: String::new(),
             headline: "Start sleep".to_string(),
             summary: "No sleep logged yet".to_string(),
-            button_text: "Start sleep".to_string(),
+            legacy_started_at: legacy_sleep_start,
         }
     };
 
     let active_nursing = db::active_nursing(conn, user.family_id, child.id).await?;
-    let nursing_tile = if let Some(session) = active_nursing.as_ref() {
-        let (left_total, right_total) = nursing_totals(session, now);
-        NursingTileView {
-            active: true,
-            active_side: session.active_side.clone().unwrap_or_default(),
-            left_seconds: left_total,
-            right_seconds: right_total,
-            left_text: domain::clock_duration(left_total),
-            right_text: domain::clock_duration(right_total),
-            summary: format!("Started {}", format_time(session.started_at, offset)),
-        }
-    } else {
-        let latest_nursing = db::latest_by_kind(conn, user.family_id, child.id, "nursing").await?;
-        NursingTileView {
-            active: false,
-            active_side: String::new(),
-            left_seconds: 0,
-            right_seconds: 0,
-            left_text: String::new(),
-            right_text: String::new(),
-            summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
-        }
+    let latest_nursing = db::latest_by_kind(conn, user.family_id, child.id, "nursing").await?;
+    let nursing_legacy = active_nursing.as_ref().map(|session| LegacyNursingView {
+        started_at: session.started_at,
+        left_seconds: session.left_seconds.max(0),
+        right_seconds: session.right_seconds.max(0),
+        active_side: session.active_side.clone().unwrap_or_default(),
+        side_since: session.side_since,
+    });
+    let nursing_tile = NursingTileView {
+        summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
+        legacy: nursing_legacy,
     };
 
     let mut tiles = Vec::new();
@@ -964,6 +927,7 @@ async fn build_home_view(
         .collect();
 
     Ok(HomeView {
+        child_id: child.id,
         units: user.units.clone(),
         is_metric: metric,
         now_local: format_local_input(now, offset),
@@ -1556,75 +1520,101 @@ async fn create_event(
     }
 }
 
-async fn toggle_sleep(
+fn parse_epoch(raw: Option<&str>, name: &str) -> Result<i64, String> {
+    let Some(text) = clean_opt(raw) else {
+        return Err(format!("Missing {name}."));
+    };
+    text.parse::<i64>()
+        .map_err(|_| format!("Invalid {name}."))
+}
+
+fn parse_timer_seconds(raw: Option<&str>, name: &str) -> Result<i64, String> {
+    let value = parse_epoch(raw, name)?;
+    if value < 0 {
+        return Err(format!("Invalid {name}."));
+    }
+    Ok(value)
+}
+
+fn timer_bad_request(message: &str) -> Response {
+    (StatusCode::BAD_REQUEST, message.to_string()).into_response()
+}
+
+#[derive(Deserialize, Default)]
+struct SleepCommitForm {
+    started_ts: Option<String>,
+    ended_ts: Option<String>,
+}
+
+async fn sleep_commit(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
+    Form(form): Form<SleepCommitForm>,
 ) -> Response {
     let now = auth::now_ts();
+    let offset = tz_offset(&headers);
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    let children = match db::list_children(&conn, user.family_id).await {
-        Ok(children) => children,
-        Err(err) => return AppError::from(err).into_response(),
-    };
-    let Some(child) = pick_selected_child(&children, &headers) else {
-        return error_redirect(&state, &headers, "/app");
+    let child = match current_child_for(&conn, &user, &headers).await {
+        Ok(Some(child)) => child,
+        Ok(None) => return error_redirect(&state, &headers, "/app"),
+        Err(err) => return err.into_response(),
     };
 
-    let active = match db::active_sleep(&conn, user.family_id, child.id).await {
-        Ok(active) => active,
-        Err(err) => return AppError::from(err).into_response(),
+    let started_at = match parse_epoch(form.started_ts.as_deref(), "sleep start time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
     };
-
-    let message = if let Some(sleep) = active {
-        if now <= sleep.started_at {
-            // A same-second double-tap should not leave a zero-second sleep in reports.
-            if let Err(err) = db::delete_event(&conn, user.family_id, sleep.id).await {
-                return AppError::from(err).into_response();
-            }
-            "That was a double-tap, so the sleep was not saved."
-        } else {
-            if let Err(err) = db::stop_sleep(&conn, user.family_id, sleep.id, now).await {
-                return AppError::from(err).into_response();
-            }
-            "Wake-up logged."
-        }
-    } else {
-        let event = NewEvent {
-            family_id: user.family_id,
-            child_id: child.id,
-            kind: "sleep".to_string(),
-            started_at: now,
-            created_by: user.id,
-            created_at: now,
-            ..Default::default()
-        };
-        if let Err(err) = db::insert_event(&conn, &event).await {
-            return AppError::from(err).into_response();
-        }
-        "Sleep started. Sweet dreams."
+    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "wake-up time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
     };
-
-    if is_htmx(&headers) {
-        match home_content_partial(&state, &user, &child, &headers, Some(message)).await {
-            Ok(response) => response,
-            Err(err) => err.into_response(),
-        }
-    } else {
-        Redirect::to("/app").into_response()
+    let earliest = match birth_start_ts(&child, offset) {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    if started_at < earliest {
+        return timer_bad_request("Sleep time cannot be before the birth date.");
     }
-}
+    if ended_at > now + 300 {
+        return timer_bad_request("Wake-up time cannot be in the future.");
+    }
+    if ended_at <= started_at {
+        return timer_bad_request("Wake-up time must be after the sleep start time.");
+    }
+    if ended_at - started_at > 24 * 3600 {
+        return timer_bad_request("A sleep longer than 24 hours looks wrong. Check the times.");
+    }
 
-#[derive(Deserialize, Default)]
-struct NursingSideForm {
-    side: Option<String>,
+    // Clear any timer row left by an older server-side timer before saving.
+    if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
+        return AppError::from(err).into_response();
+    }
+    let event = NewEvent {
+        family_id: user.family_id,
+        child_id: child.id,
+        kind: "sleep".to_string(),
+        started_at,
+        ended_at: Some(ended_at),
+        created_by: user.id,
+        created_at: now,
+        ..Default::default()
+    };
+    if let Err(err) = db::insert_event(&conn, &event).await {
+        return AppError::from(err).into_response();
+    }
+    home_after_nursing(&state, &user, &headers, &child, Some("Wake-up logged.")).await
 }
 
 #[derive(Deserialize, Default)]
 struct NursingSaveForm {
+    started_ts: Option<String>,
+    ended_ts: Option<String>,
+    left_seconds: Option<String>,
+    right_seconds: Option<String>,
     note: Option<String>,
 }
 
@@ -1633,10 +1623,10 @@ async fn home_after_nursing(
     user: &CurrentUser,
     headers: &HeaderMap,
     child: &Child,
-    message: &str,
+    message: Option<&str>,
 ) -> Response {
     if is_htmx(headers) {
-        match home_content_partial(state, user, child, headers, Some(message)).await {
+        match home_content_partial(state, user, child, headers, message).await {
             Ok(response) => response,
             Err(err) => err.into_response(),
         }
@@ -1654,67 +1644,6 @@ async fn current_child_for(
     Ok(pick_selected_child(&children, headers))
 }
 
-async fn nursing_side(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    headers: HeaderMap,
-    Form(form): Form<NursingSideForm>,
-) -> Response {
-    let side = match form.side.as_deref() {
-        Some("left") => "left",
-        Some("right") => "right",
-        _ => return AppError::BadRequest("Choose a side.".to_string()).into_response(),
-    };
-    let now = auth::now_ts();
-    let conn = match state.db.conn() {
-        Ok(conn) => conn,
-        Err(err) => return AppError::from(err).into_response(),
-    };
-    let child = match current_child_for(&conn, &user, &headers).await {
-        Ok(Some(child)) => child,
-        Ok(None) => return error_redirect(&state, &headers, "/app"),
-        Err(err) => return err.into_response(),
-    };
-
-    let active = match db::active_nursing(&conn, user.family_id, child.id).await {
-        Ok(active) => active,
-        Err(err) => return AppError::from(err).into_response(),
-    };
-
-    let message = if let Some(session) = active {
-        let (left, right) = nursing_totals(&session, now);
-        let paused = session.active_side.as_deref() == Some(side);
-        let (next_side, next_since, message) = if paused {
-            (None, None, "Nursing paused.")
-        } else {
-            (Some(side), Some(now), "Switched sides.")
-        };
-        if let Err(err) = db::update_nursing(
-            &conn,
-            user.family_id,
-            session.id,
-            left,
-            right,
-            next_side,
-            next_since,
-        )
-        .await
-        {
-            return AppError::from(err).into_response();
-        }
-        message
-    } else {
-        if let Err(err) =
-            db::start_nursing(&conn, user.family_id, child.id, side, now, user.id).await
-        {
-            return AppError::from(err).into_response();
-        }
-        "Nursing started."
-    };
-
-    home_after_nursing(&state, &user, &headers, &child, message).await
-}
-
 async fn nursing_save(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -1722,6 +1651,7 @@ async fn nursing_save(
     Form(form): Form<NursingSaveForm>,
 ) -> Response {
     let now = auth::now_ts();
+    let offset = tz_offset(&headers);
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -1732,34 +1662,42 @@ async fn nursing_save(
         Err(err) => return err.into_response(),
     };
 
+    let started_at = match parse_epoch(form.started_ts.as_deref(), "nursing start time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "nursing end time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    let left_seconds = match parse_timer_seconds(form.left_seconds.as_deref(), "left time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    let right_seconds = match parse_timer_seconds(form.right_seconds.as_deref(), "right time") {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    let earliest = match birth_start_ts(&child, offset) {
+        Ok(value) => value,
+        Err(message) => return timer_bad_request(&message),
+    };
+    if started_at < earliest {
+        return timer_bad_request("Nursing time cannot be before the birth date.");
+    }
+    if ended_at > now + 300 {
+        return timer_bad_request("Nursing time cannot be in the future.");
+    }
+    if ended_at < started_at {
+        return timer_bad_request("End time must be after the start time.");
+    }
     let note = match clean_note(form.note.as_deref()) {
         Ok(note) => note,
-        Err(message) => {
-            return match form_error_response(&state, "#nursing-error", &message) {
-                Ok(response) => response,
-                Err(err) => err.into_response(),
-            };
-        }
+        Err(message) => return timer_bad_request(&message),
     };
 
-    let active = match db::active_nursing(&conn, user.family_id, child.id).await {
-        Ok(active) => active,
-        Err(err) => return AppError::from(err).into_response(),
-    };
-    let Some(session) = active else {
-        return home_after_nursing(
-            &state,
-            &user,
-            &headers,
-            &child,
-            "No active nursing session.",
-        )
-        .await;
-    };
-
-    let (left_seconds, right_seconds) = nursing_totals(&session, now);
     if left_seconds + right_seconds <= 0 {
-        if let Err(err) = db::delete_nursing(&conn, user.family_id, session.id).await {
+        if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
             return AppError::from(err).into_response();
         }
         return home_after_nursing(
@@ -1767,7 +1705,7 @@ async fn nursing_save(
             &user,
             &headers,
             &child,
-            "That nursing session was empty, so it was not saved.",
+            Some("That nursing session was empty, so it was not saved."),
         )
         .await;
     }
@@ -1775,22 +1713,15 @@ async fn nursing_save(
     let left_minutes = seconds_to_minutes(left_seconds);
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
-        return match form_error_response(
-            &state,
-            "#nursing-error",
-            "Nursing time must be 600 minutes or less per side.",
-        ) {
-            Ok(response) => response,
-            Err(err) => err.into_response(),
-        };
+        return timer_bad_request("Nursing time must be 600 minutes or less per side.");
     }
 
     let event = NewEvent {
         family_id: user.family_id,
         child_id: child.id,
         kind: "nursing".to_string(),
-        started_at: session.started_at,
-        ended_at: Some(now),
+        started_at,
+        ended_at: Some(ended_at),
         left_minutes: Some(left_minutes),
         right_minutes: Some(right_minutes),
         note,
@@ -1801,10 +1732,10 @@ async fn nursing_save(
     if let Err(err) = db::insert_event(&conn, &event).await {
         return AppError::from(err).into_response();
     }
-    if let Err(err) = db::delete_nursing(&conn, user.family_id, session.id).await {
+    if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
     }
-    home_after_nursing(&state, &user, &headers, &child, "Nursing logged.").await
+    home_after_nursing(&state, &user, &headers, &child, Some("Nursing logged.")).await
 }
 
 async fn nursing_discard(
@@ -1821,16 +1752,10 @@ async fn nursing_discard(
         Ok(None) => return error_redirect(&state, &headers, "/app"),
         Err(err) => return err.into_response(),
     };
-    let active = match db::active_nursing(&conn, user.family_id, child.id).await {
-        Ok(active) => active,
-        Err(err) => return AppError::from(err).into_response(),
-    };
-    if let Some(session) = active {
-        if let Err(err) = db::delete_nursing(&conn, user.family_id, session.id).await {
-            return AppError::from(err).into_response();
-        }
+    if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
+        return AppError::from(err).into_response();
     }
-    home_after_nursing(&state, &user, &headers, &child, "Nursing discarded.").await
+    home_after_nursing(&state, &user, &headers, &child, None).await
 }
 
 #[derive(Deserialize, Default)]

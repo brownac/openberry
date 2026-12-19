@@ -1,4 +1,4 @@
-<div id="home-content">
+<div id="home-content" data-child-id="{{ home.child_id }}"{% if home.sleep.legacy_started_at %} data-legacy-sleep-start="{{ home.sleep.legacy_started_at }}"{% endif %}{% if home.nursing.legacy %} data-legacy-nursing-start="{{ home.nursing.legacy.started_at }}" data-legacy-nursing-left="{{ home.nursing.legacy.left_seconds }}" data-legacy-nursing-right="{{ home.nursing.legacy.right_seconds }}" data-legacy-nursing-side="{{ home.nursing.legacy.active_side }}"{% if home.nursing.legacy.side_since %} data-legacy-nursing-since="{{ home.nursing.legacy.side_since }}"{% endif %}{% endif %}>
   <section class="sweetspot status-{{ home.sweetspot.status }}">
     <div class="sweetspot-copy">
       <div class="eyebrow eyebrow-light">
@@ -42,81 +42,73 @@
             </div>
             <button type="button" class="tile-plus" data-open-dialog="log-sleep" aria-label="Log a past sleep">+</button>
           </div>
-          <div class="sleep-body">
+          <div class="sleep-body" data-sleep-idle>
             <div class="sleep-copy">
-              <strong class="sleep-headline">{% if home.sleep.active %}Asleep now{% else %}{{ home.sleep.headline }}{% endif %}</strong>
+              <strong class="sleep-headline">{{ home.sleep.headline }}</strong>
               <span class="tile-sub">{{ home.sleep.summary }}</span>
             </div>
-            <form hx-post="/events/sleep/toggle" hx-target="#home-content" hx-swap="outerHTML">
-              <button type="submit" class="sleep-action {% if home.sleep.active %}is-awake{% endif %}">
-                {% if home.sleep.active %}
-                  <svg aria-hidden="true"><use href="/static/icons.svg#i-sun"></use></svg>Wake up
-                {% else %}
-                  <svg aria-hidden="true"><use href="/static/icons.svg#i-moon"></use></svg>Start sleep
-                {% endif %}
+            <button type="button" class="sleep-action" data-sleep-start>
+              <svg aria-hidden="true"><use href="/static/icons.svg#i-moon"></use></svg>Start sleep
+            </button>
+          </div>
+          <div class="sleep-body" data-sleep-active hidden>
+            <div class="sleep-copy">
+              <strong class="sleep-headline">Asleep now</strong>
+              <span class="tile-sub" data-sleep-started></span>
+            </div>
+            <form data-sleep-commit-form>
+              <button type="submit" class="sleep-action is-awake">
+                <svg aria-hidden="true"><use href="/static/icons.svg#i-sun"></use></svg><span data-sleep-action-label>Wake up</span>
               </button>
             </form>
           </div>
-          {% if home.sleep.active %}
-          <div class="sleep-timer" data-sleep-elapsed="{{ home.sleep.elapsed_seconds }}">{{ home.sleep.timer_text }}</div>
-          {% endif %}
+          <div class="sleep-timer" data-sleep-elapsed hidden>00:00:00</div>
         </article>
 
-        <article class="tile tile-nursing tile-wide"{% if home.nursing.active %} data-nursing-timer data-nursing-active="{{ home.nursing.active_side }}"{% endif %}>
+        <article class="tile tile-nursing tile-wide">
           <div class="tile-head">
             <div class="tile-title-wrap">
               <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-nursing"></use></svg></span>
               <span class="tile-title">Nursing</span>
             </div>
-            {% if home.nursing.active %}<span class="tile-sub">{{ home.nursing.summary }}</span>{% endif %}
+            <span class="tile-sub" data-nursing-summary hidden></span>
           </div>
-          {% if home.nursing.active %}
-          <div class="nursing-timers">
-            <form hx-post="/nursing/side" hx-target="#home-content" hx-swap="outerHTML">
-              <input type="hidden" name="side" value="left">
-              <button type="submit" class="nursing-side {% if home.nursing.active_side == 'left' %}is-active{% endif %}">
+          <div data-nursing-idle>
+            <div class="nursing-body">
+              <div class="sleep-copy">
+                <strong class="sleep-headline">Nursing timer</strong>
+                <span class="tile-sub">{{ home.nursing.summary }}</span>
+              </div>
+              <div class="nursing-start">
+                <button type="button" class="sleep-action" data-nursing-start="left">Start left</button>
+                <button type="button" class="sleep-action" data-nursing-start="right">Start right</button>
+              </div>
+            </div>
+          </div>
+          <div data-nursing-active hidden>
+            <div class="nursing-timers">
+              <button type="button" class="nursing-side" data-nursing-side-button="left">
                 <span class="nursing-side-label">Left</span>
-                <strong class="nursing-time" data-nursing-side="left" data-nursing-seconds="{{ home.nursing.left_seconds }}">{{ home.nursing.left_text }}</strong>
-                <span class="nursing-side-hint">{% if home.nursing.active_side == 'left' %}Tap to pause{% elif home.nursing.active_side == 'right' %}Switch to left{% else %}Resume left{% endif %}</span>
+                <strong class="nursing-time" data-nursing-side="left">00:00:00</strong>
+                <span class="nursing-side-hint" data-nursing-hint="left">Tap to pause</span>
               </button>
-            </form>
-            <form hx-post="/nursing/side" hx-target="#home-content" hx-swap="outerHTML">
-              <input type="hidden" name="side" value="right">
-              <button type="submit" class="nursing-side {% if home.nursing.active_side == 'right' %}is-active{% endif %}">
+              <button type="button" class="nursing-side" data-nursing-side-button="right">
                 <span class="nursing-side-label">Right</span>
-                <strong class="nursing-time" data-nursing-side="right" data-nursing-seconds="{{ home.nursing.right_seconds }}">{{ home.nursing.right_text }}</strong>
-                <span class="nursing-side-hint">{% if home.nursing.active_side == 'right' %}Tap to pause{% elif home.nursing.active_side == 'left' %}Switch to right{% else %}Resume right{% endif %}</span>
+                <strong class="nursing-time" data-nursing-side="right">00:00:00</strong>
+                <span class="nursing-side-hint" data-nursing-hint="right">Tap to pause</span>
               </button>
-            </form>
-          </div>
-          <div class="nursing-actions">
-            <form class="nursing-save-form" hx-post="/nursing/save" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
-              <input type="text" name="note" maxlength="500" placeholder="Optional note" aria-label="Nursing note">
-              <button type="submit" class="sleep-action">Save nursing</button>
-            </form>
-            <form hx-post="/nursing/discard" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Discard this nursing session?">
-              <button type="submit" class="nursing-discard">Discard</button>
-            </form>
-          </div>
-          <div class="form-error" id="nursing-error" aria-live="polite"></div>
-          {% else %}
-          <div class="nursing-body">
-            <div class="sleep-copy">
-              <strong class="sleep-headline">Nursing timer</strong>
-              <span class="tile-sub">{{ home.nursing.summary }}</span>
             </div>
-            <div class="nursing-start">
-              <form hx-post="/nursing/side" hx-target="#home-content" hx-swap="outerHTML">
-                <input type="hidden" name="side" value="left">
-                <button type="submit" class="sleep-action">Start left</button>
+            <div class="nursing-actions">
+              <form class="nursing-save-form" data-nursing-save-form>
+                <input type="text" name="note" maxlength="500" placeholder="Optional note" aria-label="Nursing note" data-nursing-note>
+                <button type="submit" class="sleep-action">Save nursing</button>
               </form>
-              <form hx-post="/nursing/side" hx-target="#home-content" hx-swap="outerHTML">
-                <input type="hidden" name="side" value="right">
-                <button type="submit" class="sleep-action">Start right</button>
+              <form data-nursing-discard-form>
+                <button type="submit" class="nursing-discard">Discard</button>
               </form>
             </div>
+            <div class="form-error" id="nursing-error" aria-live="polite"></div>
           </div>
-          {% endif %}
         </article>
 
         {% for tile in home.tiles %}

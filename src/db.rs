@@ -390,7 +390,6 @@ pub async fn active_sleep(
 
 #[derive(Clone, Debug, Default)]
 pub struct NursingSession {
-    pub id: i64,
     pub started_at: i64,
     pub left_seconds: i64,
     pub right_seconds: i64,
@@ -405,7 +404,7 @@ pub async fn active_nursing(
 ) -> libsql::Result<Option<NursingSession>> {
     let mut rows = conn
         .query(
-            "SELECT id, started_at, left_seconds, right_seconds, active_side, side_since
+            "SELECT started_at, left_seconds, right_seconds, active_side, side_since
              FROM nursing_sessions
              WHERE family_id = ?1 AND child_id = ?2
              ORDER BY id DESC LIMIT 1",
@@ -414,72 +413,25 @@ pub async fn active_nursing(
         .await?;
     match rows.next().await? {
         Some(row) => Ok(Some(NursingSession {
-            id: row.get(0)?,
-            started_at: row.get(1)?,
-            left_seconds: row.get(2)?,
-            right_seconds: row.get(3)?,
-            active_side: row.get(4)?,
-            side_since: row.get(5)?,
+            started_at: row.get(0)?,
+            left_seconds: row.get(1)?,
+            right_seconds: row.get(2)?,
+            active_side: row.get(3)?,
+            side_since: row.get(4)?,
         })),
         None => Ok(None),
     }
 }
 
-pub async fn start_nursing(
+pub async fn delete_nursing_for_child(
     conn: &Connection,
     family_id: i64,
     child_id: i64,
-    side: &str,
-    now: i64,
-    created_by: i64,
-) -> libsql::Result<i64> {
-    conn.execute(
-        "INSERT INTO nursing_sessions (
-            family_id, child_id, started_at, left_seconds, right_seconds,
-            active_side, side_since, created_by, created_at
-         ) VALUES (?1, ?2, ?3, 0, 0, ?4, ?3, ?5, ?3)",
-        params![family_id, child_id, now, side, created_by],
-    )
-    .await?;
-    Ok(conn.last_insert_rowid())
-}
-
-pub async fn update_nursing(
-    conn: &Connection,
-    family_id: i64,
-    session_id: i64,
-    left_seconds: i64,
-    right_seconds: i64,
-    active_side: Option<&str>,
-    side_since: Option<i64>,
 ) -> libsql::Result<bool> {
     let changed = conn
         .execute(
-            "UPDATE nursing_sessions
-             SET left_seconds = ?1, right_seconds = ?2, active_side = ?3, side_since = ?4
-             WHERE id = ?5 AND family_id = ?6",
-            params![
-                left_seconds,
-                right_seconds,
-                active_side,
-                side_since,
-                session_id,
-                family_id,
-            ],
-        )
-        .await?;
-    Ok(changed > 0)
-}
-
-pub async fn delete_nursing(
-    conn: &Connection,
-    family_id: i64,
-    session_id: i64,
-) -> libsql::Result<bool> {
-    let changed = conn
-        .execute(
-            "DELETE FROM nursing_sessions WHERE id = ?1 AND family_id = ?2",
-            [session_id, family_id],
+            "DELETE FROM nursing_sessions WHERE family_id = ?1 AND child_id = ?2",
+            [family_id, child_id],
         )
         .await?;
     Ok(changed > 0)
@@ -510,6 +462,26 @@ pub async fn latest_by_kind(
 ) -> libsql::Result<Option<Event>> {
     let sql = format!(
         "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2 AND e.kind = ?3
+         ORDER BY e.started_at DESC, e.id DESC LIMIT 1"
+    );
+    let mut rows = conn
+        .query(&sql, params![family_id, child_id, kind])
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(event_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn latest_completed_by_kind(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    kind: &str,
+) -> libsql::Result<Option<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2 AND e.kind = ?3
+         AND e.ended_at IS NOT NULL
          ORDER BY e.started_at DESC, e.id DESC LIMIT 1"
     );
     let mut rows = conn
@@ -717,20 +689,17 @@ pub async fn insert_event(conn: &Connection, event: &NewEvent) -> libsql::Result
     Ok(conn.last_insert_rowid())
 }
 
-pub async fn stop_sleep(
+pub async fn delete_open_sleeps(
     conn: &Connection,
     family_id: i64,
-    event_id: i64,
-    ended_at: i64,
-) -> libsql::Result<bool> {
-    let changed = conn
-        .execute(
-            "UPDATE events SET ended_at = ?1
-             WHERE id = ?2 AND family_id = ?3 AND kind = 'sleep' AND ended_at IS NULL",
-            params![ended_at, event_id, family_id],
-        )
-        .await?;
-    Ok(changed > 0)
+    child_id: i64,
+) -> libsql::Result<u64> {
+    conn.execute(
+        "DELETE FROM events
+         WHERE family_id = ?1 AND child_id = ?2 AND kind = 'sleep' AND ended_at IS NULL",
+        [family_id, child_id],
+    )
+    .await
 }
 
 pub async fn delete_event(

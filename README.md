@@ -20,8 +20,8 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 
 - **Family accounts and caregiver sharing:** every signup creates a family with an invite code. A second caregiver can enter the code during signup or from Settings, then sees the same children and logs.
 - **Multiple child profiles:** name and birth date, with age shown in days, weeks or months.
-- **One-tap sleep timer:** start sleep, then wake up. A same-second double-tap is discarded; any longer sleep is saved.
-- **Nursing timer:** a live left/right timer with switch, pause, save and discard. Saved as whole minutes per side (rounded up); any session with at least one second is saved.
+- **One-tap sleep timer:** runs on the device with local storage, then is saved when you tap **Wake up**. A same-second double-tap is discarded; any longer sleep is saved.
+- **Nursing timer:** a local left/right timer with switch, pause, save and discard. Saved when you tap **Save nursing** as whole minutes per side (rounded up); any session with at least one second is saved.
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
@@ -107,7 +107,7 @@ The schema is created with `CREATE TABLE IF NOT EXISTS` on boot. Queries use par
 - `/manifest.webmanifest` defines `AugustBerry - Baby Tracker`, standalone display, theme colours and simple SVG/PNG icons.
 - `/sw.js` pre-caches the CSS, JavaScript, htmx, icon sprite, icons and the `/offline` page.
 - Static assets are network-first with a cache fallback for offline. Navigations are network-first and **not cached**, because pages contain private logs. When offline, navigation shows the cached offline page.
-- Logging needs a connection; offline writes are not queued.
+- Starting timers works offline because timers run on the device. Finishing a timer saves it to the server; if the save fails, it is retried when the device is back online. Other logs need a connection and offline writes are not queued.
 
 The service worker requires HTTPS (or `localhost`) to register.
 
