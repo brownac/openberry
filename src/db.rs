@@ -92,6 +92,25 @@ CREATE TABLE IF NOT EXISTS import_previews (
     expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_import_previews_expires ON import_previews(expires_at);
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    child_id INTEGER NOT NULL REFERENCES children(id),
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    result TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_family ON jobs(family_id, id DESC);
 "#;
 
 #[derive(Clone)]
@@ -654,6 +673,171 @@ pub async fn delete_import_preview(
         )
         .await?;
     Ok(changed > 0)
+}
+
+/// A background job. `status` is one of `pending`, `running`, `done` or `failed`.
+/// `dedupe_key` is unique, so queueing the same job twice returns the same row.
+#[derive(Clone, Debug, Serialize)]
+pub struct Job {
+    pub id: i64,
+    pub kind: String,
+    pub dedupe_key: String,
+    pub family_id: i64,
+    pub user_id: i64,
+    pub child_id: i64,
+    pub payload: String,
+    pub status: String,
+    pub attempts: i64,
+    pub result: Option<String>,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+}
+
+const JOB_SELECT: &str = "SELECT id, kind, dedupe_key, family_id, user_id, child_id, payload,
+    status, attempts, result, error, created_at, started_at, finished_at FROM jobs";
+
+fn job_from_row(row: &Row) -> libsql::Result<Job> {
+    Ok(Job {
+        id: row.get(0)?,
+        kind: row.get(1)?,
+        dedupe_key: row.get(2)?,
+        family_id: row.get(3)?,
+        user_id: row.get(4)?,
+        child_id: row.get(5)?,
+        payload: row.get(6)?,
+        status: row.get(7)?,
+        attempts: row.get(8)?,
+        result: row.get(9)?,
+        error: row.get(10)?,
+        created_at: row.get(11)?,
+        started_at: row.get(12)?,
+        finished_at: row.get(13)?,
+    })
+}
+
+pub async fn get_job(
+    conn: &Connection,
+    id: i64,
+) -> libsql::Result<Option<Job>> {
+    let sql = format!("{JOB_SELECT} WHERE id = ?1 LIMIT 1");
+    let mut rows = conn.query(&sql, [id]).await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(job_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn get_job_by_dedupe_key(
+    conn: &Connection,
+    dedupe_key: &str,
+) -> libsql::Result<Option<Job>> {
+    let sql = format!("{JOB_SELECT} WHERE dedupe_key = ?1 LIMIT 1");
+    let mut rows = conn.query(&sql, [dedupe_key]).await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(job_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+/// Adds a job, or returns the existing job with the same `dedupe_key`.
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_job(
+    conn: &Connection,
+    kind: &str,
+    dedupe_key: &str,
+    family_id: i64,
+    user_id: i64,
+    child_id: i64,
+    payload: &str,
+    now: i64,
+) -> libsql::Result<Option<Job>> {
+    conn.execute(
+        "INSERT INTO jobs (
+            kind, dedupe_key, family_id, user_id, child_id, payload, status, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7)
+         ON CONFLICT(dedupe_key) DO NOTHING",
+        params![kind, dedupe_key, family_id, user_id, child_id, payload, now],
+    )
+    .await?;
+    get_job_by_dedupe_key(conn, dedupe_key).await
+}
+
+/// Claims the oldest pending job. Returns `None` when the queue is empty.
+pub async fn claim_next_job(
+    conn: &Connection,
+    now: i64,
+) -> libsql::Result<Option<Job>> {
+    loop {
+        let next_id = {
+            let mut rows = conn
+                .query(
+                    "SELECT id FROM jobs WHERE status = 'pending' ORDER BY id ASC LIMIT 1",
+                    (),
+                )
+                .await?;
+            match rows.next().await? {
+                Some(row) => Some(row.get::<i64>(0)?),
+                None => None,
+            }
+        };
+        let Some(id) = next_id else {
+            return Ok(None);
+        };
+        let changed = conn
+            .execute(
+                "UPDATE jobs SET status = 'running', attempts = attempts + 1, started_at = ?1
+                 WHERE id = ?2 AND status = 'pending'",
+                params![now, id],
+            )
+            .await?;
+        if changed == 0 {
+            // Another worker claimed this job first. Try the next one.
+            continue;
+        }
+        return get_job(conn, id).await;
+    }
+}
+
+pub async fn finish_job(
+    conn: &Connection,
+    id: i64,
+    status: &str,
+    result: Option<&str>,
+    error: Option<&str>,
+    now: i64,
+) -> libsql::Result<()> {
+    conn.execute(
+        "UPDATE jobs SET status = ?1, result = ?2, error = ?3, finished_at = ?4 WHERE id = ?5",
+        params![status, result, error, now, id],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Jobs left in `running` by a stopped process go back to `pending` at startup.
+/// Jobs are idempotent, so running one again is safe.
+pub async fn reset_running_jobs(conn: &Connection) -> libsql::Result<u64> {
+    conn.execute(
+        "UPDATE jobs SET status = 'pending', started_at = NULL WHERE status = 'running'",
+        (),
+    )
+    .await
+}
+
+pub async fn list_jobs_for_family(
+    conn: &Connection,
+    family_id: i64,
+    limit: i64,
+) -> libsql::Result<Vec<Job>> {
+    let sql = format!("{JOB_SELECT} WHERE family_id = ?1 ORDER BY id DESC LIMIT ?2");
+    let mut rows = conn.query(&sql, params![family_id, limit]).await?;
+    let mut jobs = Vec::new();
+    while let Some(row) = rows.next().await? {
+        jobs.push(job_from_row(&row)?);
+    }
+    Ok(jobs)
 }
 
 pub async fn insert_event(conn: &Connection, event: &NewEvent) -> libsql::Result<i64> {

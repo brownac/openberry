@@ -1,0 +1,20 @@
+<div id="import-jobs"{% if import_jobs_active %} hx-get="/settings/import/jobs" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if import_jobs %}
+  <div class="card-head review-subhead">
+    <h2>Recent imports</h2>
+    <span>{{ import_jobs|length }}</span>
+  </div>
+  <ul class="review-list" aria-live="polite">
+    {% for job in import_jobs %}
+    <li>
+      <span>
+        <strong>{{ job.child_name }}</strong>
+        {{ job.message }}
+        <small>{{ job.created_label }}</small>
+      </span>
+      <strong>{{ job.status_label }}</strong>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>

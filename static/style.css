@@ -579,7 +579,7 @@ textarea:focus {
   position: sticky;
   top: 0;
   height: 100vh;
-  padding: 28px 18px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 18px 28px;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -661,7 +661,7 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 18px 32px 0;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 32px 0;
   min-height: 66px;
 }
 
@@ -1127,11 +1127,15 @@ button.tile .tile-plus {
   color: var(--lime);
 }
 
+.tile-nursing > [data-nursing-idle],
+.tile-nursing > [data-nursing-active] {
+  width: 100%;
+}
+
 .nursing-body {
   width: 100%;
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
   gap: 16px;
   margin-top: 16px;
   position: relative;
@@ -1143,6 +1147,8 @@ button.tile .tile-plus {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 
 .nursing-timers {
@@ -1205,6 +1211,7 @@ button.tile .tile-plus {
   z-index: 1;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
   flex-wrap: wrap;
@@ -2625,7 +2632,7 @@ button.tile .tile-plus {
   left: 0;
   right: 0;
   z-index: 100;
-  padding: 8px 14px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
   background: #2a1d45;
   color: #fff;
   text-align: center;
@@ -2693,7 +2700,7 @@ button.tile .tile-plus {
   }
 
   .topbar {
-    padding: 14px 18px 0;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 0;
     min-height: 58px;
     gap: 10px;
   }
@@ -2997,7 +3004,8 @@ button.tile .tile-plus {
     font-size: 0.74rem;
   }
 
-  .sleep-body {
+  .sleep-body,
+  .nursing-body {
     gap: 8px;
   }
 

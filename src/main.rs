@@ -3,6 +3,7 @@ mod db;
 mod dev;
 mod domain;
 mod importer;
+mod jobs;
 mod web;
 
 use std::error::Error;
@@ -53,6 +54,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let state = web::AppState::new(db).map_err(std::io::Error::other)?;
+    jobs::spawn_worker(state.db.clone());
     let app = web::router(state);
 
     let bind = bind_addr();

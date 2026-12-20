@@ -31,7 +31,9 @@
       <div class="bar-col">
         <span class="bar-hours">{{ bar.hours_label }}h</span>
         <div class="bar-track">
+          {% if bar.pct != 0 %}
           <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="height: {{ bar.pct }}%"></div>
+          {% endif %}
         </div>
         <span class="bar-label" title="{{ bar.date_label }}">{{ bar.label }}</span>
       </div>

@@ -61,9 +61,7 @@
             {% if block.is_dot %}
             <span class="tl-dot tl-{{ block.kind }}" style="left: {{ block.left }}%" title="{{ block.tooltip }}"></span>
             {% else %}
-            <span class="tl-block tl-{{ block.kind }}" style="left: {{ block.left }}%; width: {{ block.width }}%" title="{{ block.tooltip }}">
-              {% if block.label %}<span>{{ block.label }}</span>{% endif %}
-            </span>
+            <span class="tl-block tl-{{ block.kind }}" style="left: {{ block.left }}%; width: {{ block.width }}%" title="{{ block.tooltip }}"></span>
             {% endif %}
           {% endfor %}
           {% if loop.first and reports.now_pct %}
@@ -93,7 +91,9 @@
       <div class="bar-col {% if bar.is_selected %}selected{% endif %}">
         <span class="bar-hours">{{ bar.hours_label }}h</span>
         <div class="bar-track">
+          {% if bar.pct != 0 %}
           <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="height: {{ bar.pct }}%"></div>
+          {% endif %}
         </div>
         <a class="bar-label" href="/reports?date={{ bar.date }}" title="{{ bar.date_label }}">{{ bar.label }}</a>
       </div>

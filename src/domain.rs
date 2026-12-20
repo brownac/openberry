@@ -973,7 +973,6 @@ pub struct TimelineBlock {
     pub width: String,
     pub kind: String,
     pub tooltip: String,
-    pub label: String,
     pub is_dot: bool,
 }
 
@@ -1014,19 +1013,11 @@ fn make_block(
     width_pct = width_pct.min((100.0 - left_pct).max(0.6));
     let text = describe_event(event, metric, offset);
     let tooltip = format!("{} · {} · {}", text.title, text.summary, time_ago(event.started_at, now));
-    let label = if event.kind == "sleep" {
-        format_duration_short(clipped_end - clipped_start)
-    } else if event.kind == "nursing" {
-        format_duration_short((end - start).max(0))
-    } else {
-        String::new()
-    };
     TimelineBlock {
         left: format!("{left_pct:.2}"),
         width: format!("{width_pct:.2}"),
         kind: event.kind.clone(),
         tooltip,
-        label,
         is_dot,
     }
 }

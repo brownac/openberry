@@ -23,6 +23,7 @@ use crate::auth::{self, cookie_value, CurrentUser};
 use crate::db::{self, Child, Db, Event, NewEvent};
 use crate::dev;
 use crate::importer;
+use crate::jobs;
 use crate::domain::{
     self, age_days, build_insight_cards, build_timeline, build_week_bars, child_views,
     day_bounds, event_view, events_for_day, format_date_long, format_duration_short,
@@ -60,7 +61,7 @@ impl AppState {
     }
 }
 
-const TEMPLATE_NAMES: [&str; 14] = [
+const TEMPLATE_NAMES: [&str; 15] = [
     "base.html",
     "landing.html",
     "login.html",
@@ -72,6 +73,7 @@ const TEMPLATE_NAMES: [&str; 14] = [
     "insights.html",
     "settings.html",
     "import_review.html",
+    "import_jobs.html",
     "offline.html",
     "error.html",
     "form_error.html",
@@ -176,6 +178,7 @@ fn load_templates() -> Result<Environment<'static>, String> {
     add!("insights.html");
     add!("settings.html");
     add!("import_review.html");
+    add!("import_jobs.html");
     add!("offline.html");
     add!("error.html");
     add!("form_error.html");
@@ -217,6 +220,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/settings/import/confirm", post(import_confirm))
         .route("/settings/import/cancel", post(import_cancel))
+        .route("/settings/import/jobs", get(import_jobs_partial))
         .route("/logout", post(logout))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
@@ -1193,7 +1197,7 @@ fn parse_at(raw: Option<&str>, now: i64, offset: i32) -> Result<i64, String> {
     Ok(ts)
 }
 
-fn birth_start_ts(child: &Child, offset: i32) -> Result<i64, String> {
+pub(crate) fn birth_start_ts(child: &Child, offset: i32) -> Result<i64, String> {
     let date = parse_date(&child.birth_date).ok_or_else(|| "Child birth date is invalid.".to_string())?;
     Ok(day_bounds(date, offset).0)
 }
@@ -2124,6 +2128,88 @@ struct SettingsView {
     notice: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct ImportJobView {
+    child_name: String,
+    status_label: String,
+    message: String,
+    created_label: String,
+}
+
+async fn import_job_views(
+    conn: &Connection,
+    family_id: i64,
+    now: i64,
+) -> Result<(Vec<ImportJobView>, bool), AppError> {
+    let children = db::list_children(conn, family_id).await?;
+    let jobs = db::list_jobs_for_family(conn, family_id, 5).await?;
+    let mut active = false;
+    let views = jobs
+        .into_iter()
+        .map(|job| {
+            let child_name = children
+                .iter()
+                .find(|child| child.id == job.child_id)
+                .map(|child| child.name.clone())
+                .unwrap_or_else(|| "Child".to_string());
+            let (status_label, message) = match job.status.as_str() {
+                "done" => (
+                    "Done".to_string(),
+                    job.result
+                        .clone()
+                        .unwrap_or_else(|| "Import finished.".to_string()),
+                ),
+                "failed" => (
+                    "Failed".to_string(),
+                    job.error
+                        .clone()
+                        .unwrap_or_else(|| "The import failed.".to_string()),
+                ),
+                "running" => {
+                    active = true;
+                    ("Running".to_string(), "Importing entries now…".to_string())
+                }
+                _ => {
+                    active = true;
+                    ("Queued".to_string(), "Waiting to start…".to_string())
+                }
+            };
+            ImportJobView {
+                child_name,
+                status_label,
+                message,
+                created_label: time_ago(job.created_at, now),
+            }
+        })
+        .collect();
+    Ok((views, active))
+}
+
+async fn import_jobs_partial(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> Response {
+    match render_import_jobs_partial(&state, &user).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_import_jobs_partial(
+    state: &AppState,
+    user: &CurrentUser,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let conn = state.db.conn()?;
+    let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
+    let ctx = context! {
+        import_jobs => Serde(import_jobs),
+        import_jobs_active => import_jobs_active,
+    };
+    let html = render(state, "import_jobs.html", ctx)?;
+    Ok(Html(html).into_response())
+}
+
 async fn render_settings_page(
     state: &AppState,
     user: &CurrentUser,
@@ -2157,6 +2243,7 @@ async fn render_settings_page(
         .as_ref()
         .and_then(|child| children.iter().find(|view| view.id == child.id).cloned());
     let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
+    let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
     let ctx = context! {
         title => "Settings",
         active_nav => "settings",
@@ -2170,6 +2257,8 @@ async fn render_settings_page(
             error: error.to_string(),
             notice: notice.to_string(),
         }),
+        import_jobs => Serde(import_jobs),
+        import_jobs_active => import_jobs_active,
         today_date => today_date,
     };
     let html = render(state, "settings.html", ctx)?;
@@ -2325,7 +2414,16 @@ async fn preview_huckleberry_import(
         .conn()
         .map_err(|err| format!("database: {err}"))?;
     let child = resolve_import_child(&conn, user, headers, &child_raw).await?;
-    let prepared = prepare_import_for_child(&conn, user, &child, &text, offset, now).await?;
+    let prepared = jobs::prepare_import_for_child(
+        &conn,
+        user.family_id,
+        user.id,
+        &child,
+        &text,
+        offset,
+        now,
+    )
+    .await?;
     let token = db::create_import_preview(
         &conn,
         user.family_id,
@@ -2406,6 +2504,14 @@ async fn confirm_huckleberry_import(
         .db
         .conn()
         .map_err(|err| format!("database: {err}"))?;
+    // The preview token is the job's dedupe key, so a second click returns
+    // the same job instead of queueing the import twice.
+    if let Some(job) = db::get_job_by_dedupe_key(&conn, token)
+        .await
+        .map_err(|err| format!("database: {err}"))?
+    {
+        return Ok(import_job_notice(&job));
+    }
     let preview = db::get_import_preview(&conn, token, user.family_id, user.id, now)
         .await
         .map_err(|err| format!("database: {err}"))?
@@ -2413,23 +2519,41 @@ async fn confirm_huckleberry_import(
             "This import review has expired or was already used. Upload the CSV again to review it."
                 .to_string()
         })?;
-    // One-time use: consume the staged file before inserting anything.
-    let _ = db::delete_import_preview(&conn, token, user.family_id, user.id).await;
-    let child = db::get_child(&conn, preview.family_id, preview.child_id)
+    let _ = db::get_child(&conn, preview.family_id, preview.child_id)
         .await
         .map_err(|err| format!("database: {err}"))?
         .ok_or_else(|| "That child profile no longer exists. Upload the CSV again.".to_string())?;
-    let prepared = prepare_import_for_child(
+    let payload = jobs::import_payload(&preview.csv_text, preview.tz_offset)?;
+    db::enqueue_job(
         &conn,
-        user,
-        &child,
-        &preview.csv_text,
-        preview.tz_offset,
+        jobs::IMPORT_JOB_KIND,
+        token,
+        preview.family_id,
+        preview.user_id,
+        preview.child_id,
+        &payload,
         now,
     )
-    .await?;
-    insert_prepared_import(&conn, &prepared).await?;
-    Ok(prepared.report.summary(&child.name, preview.tz_offset))
+    .await
+    .map_err(|err| format!("database: {err}"))?
+    .ok_or_else(|| "The import job could not be queued. Try again.".to_string())?;
+    // One-time use: the job now holds the CSV text, so the preview can go.
+    let _ = db::delete_import_preview(&conn, token, user.family_id, user.id).await;
+    Ok("Import queued. It runs in the background; its status is shown below.".to_string())
+}
+
+fn import_job_notice(job: &db::Job) -> String {
+    match job.status.as_str() {
+        "done" => job
+            .result
+            .clone()
+            .unwrap_or_else(|| "This import is already finished.".to_string()),
+        "failed" => job.error.clone().unwrap_or_else(|| {
+            "This import already failed. Upload the CSV again to retry.".to_string()
+        }),
+        "running" => "This import is already running. Its status is shown on this page.".to_string(),
+        _ => "This import is already queued. Its status is shown on this page.".to_string(),
+    }
 }
 
 async fn import_cancel(
@@ -2643,49 +2767,6 @@ async fn resolve_import_child(
                 .to_string()
         }),
     }
-}
-
-async fn prepare_import_for_child(
-    conn: &Connection,
-    user: &CurrentUser,
-    child: &Child,
-    text: &str,
-    offset: i32,
-    now: i64,
-) -> Result<importer::PreparedImport, String> {
-    let earliest_ts = birth_start_ts(child, offset)?;
-    let existing = db::events_for_child(conn, user.family_id, child.id)
-        .await
-        .map_err(|err| format!("database: {err}"))?;
-    let ctx = importer::ImportContext {
-        family_id: user.family_id,
-        child_id: child.id,
-        created_by: user.id,
-        created_at: now,
-        now,
-        offset,
-        earliest_ts,
-    };
-    importer::prepare_import(text, &ctx, &existing)
-}
-
-async fn insert_prepared_import(
-    conn: &Connection,
-    prepared: &importer::PreparedImport,
-) -> Result<(), String> {
-    let total = prepared.events.len();
-    let mut inserted = 0usize;
-    for event in &prepared.events {
-        if let Err(err) = db::insert_event(conn, event).await {
-            tracing::error!(error = %err, inserted, "huckleberry import stopped");
-            return Err(format!(
-                "Import stopped after {inserted} of {total} entries because of a database error. \
-                 Uploading the same file again is safe: entries already imported are skipped."
-            ));
-        }
-        inserted += 1;
-    }
-    Ok(())
 }
 
 #[derive(Deserialize, Default)]
