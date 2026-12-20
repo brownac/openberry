@@ -435,6 +435,7 @@
   function applyHomeHtml(html) {
     var container = homeContainer();
     if (!container || !html) return;
+    if (typeof clearNavCache === "function") clearNavCache();
     var holder = document.createElement("div");
     holder.innerHTML = html;
     var next = holder.firstElementChild;
@@ -681,6 +682,331 @@
   syncHomeTimers();
   window.setInterval(tickTimers, 1000);
   window.setTimeout(retryPendingTimers, 0);
+
+  // ------------------------------------------------------- App navigation
+  // Tab taps navigate optimistically: the active tab, URL, title and a
+  // skeleton update immediately, then the page fragment loads in the
+  // background and replaces the skeleton. No full-page reload, so the
+  // shell (CSS/JS/htmx/timers) stays put. Links keep their real hrefs,
+  // so no-JS and modified clicks still do a normal navigation.
+  var TAB_PATHS = {
+    "/app": "home",
+    "/reports": "reports",
+    "/insights": "insights",
+    "/settings": "settings"
+  };
+  var TAB_TITLES = {
+    home: "Today",
+    reports: "Reports",
+    insights: "Insights",
+    settings: "Settings"
+  };
+  var NAV_CACHE_TTL = 30000;
+  var NAV_REVALIDATE_AFTER = 5000;
+  var navCache = {};
+  var navInflight = {};
+  var navSeq = 0;
+  var navRedirecting = false;
+
+  function clearNavCache() {
+    navCache = {};
+    navInflight = {};
+  }
+
+  function appContent() {
+    return document.getElementById("app-content");
+  }
+
+  function setActiveTab(tab) {
+    document.querySelectorAll("[data-tab]").forEach(function (link) {
+      var on = link.getAttribute("data-tab") === tab;
+      link.classList.toggle("active", on);
+      if (on) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  function setNavLoading(loading) {
+    var bar = document.getElementById("nav-progress");
+    if (bar) bar.hidden = !loading;
+    var main = appContent();
+    if (main) {
+      if (loading) main.setAttribute("aria-busy", "true");
+      else main.removeAttribute("aria-busy");
+    }
+  }
+
+  function extractFragment(html) {
+    var startMarker = "<!--app-nav-start-->";
+    var endMarker = "<!--app-nav-end-->";
+    var start = html.indexOf(startMarker);
+    var end = html.indexOf(endMarker);
+    if (start !== -1 && end > start) {
+      return html.slice(start + startMarker.length, end);
+    }
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var main = doc.getElementById("app-content") || doc.querySelector("main.content");
+    return main ? main.innerHTML : html;
+  }
+
+  function loadFragment(key) {
+    if (navInflight[key]) return navInflight[key];
+    var promise = fetch(key, {
+      headers: { "X-App-Nav": "1", "HX-Request": "true" },
+      credentials: "same-origin",
+      cache: "no-store"
+    })
+      .then(function (response) {
+        var redirect = response.headers.get("HX-Redirect");
+        if (redirect) {
+          navRedirecting = true;
+          window.location.href = redirect;
+          throw new Error("nav-redirect");
+        }
+        if (!response.ok) throw new Error("nav failed");
+        return response.text();
+      })
+      .then(function (html) {
+        var fragment = extractFragment(html);
+        navCache[key] = { html: fragment, at: Date.now() };
+        return fragment;
+      });
+    var tracked = promise.then(
+      function (value) {
+        if (navInflight[key] === tracked) delete navInflight[key];
+        return value;
+      },
+      function (error) {
+        if (navInflight[key] === tracked) delete navInflight[key];
+        throw error;
+      }
+    );
+    navInflight[key] = tracked;
+    tracked.catch(function () {});
+    return tracked;
+  }
+
+  function renderContent(html, focusMain) {
+    var main = appContent();
+    if (!main) return;
+    main.innerHTML = html;
+    main.removeAttribute("aria-busy");
+    if (window.htmx && typeof window.htmx.process === "function") {
+      window.htmx.process(main);
+    }
+    syncHomeTimers();
+    if (focusMain) {
+      try {
+        main.focus({ preventScroll: true });
+      } catch (error) {
+        main.focus();
+      }
+    }
+  }
+
+  function skeletonHtml() {
+    return (
+      '<div class="nav-skeleton" aria-hidden="true">' +
+      '<div class="sk-line sk-title"></div>' +
+      '<div class="sk-card sk-hero"></div>' +
+      '<div class="sk-grid"><div class="sk-card"></div><div class="sk-card"></div>' +
+      '<div class="sk-card"></div><div class="sk-card"></div></div>' +
+      '<div class="sk-card sk-tall"></div>' +
+      "</div>"
+    );
+  }
+
+  function navErrorHtml(key) {
+    var escaped = key.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    return (
+      '<div class="empty-card card"><h2>Couldn\'t load this page</h2>' +
+      "<p>Check your connection and try again.</p>" +
+      '<button type="button" class="btn btn-primary" data-nav-retry="' +
+      escaped +
+      '">Retry</button></div>'
+    );
+  }
+
+  function scrollToHash(url) {
+    if (!url.hash) return;
+    var el = null;
+    try {
+      el = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+    } catch (error) {}
+    if (el) el.scrollIntoView();
+  }
+
+  function navigateTo(target, push, force) {
+    var url = null;
+    try {
+      url = new URL(target, window.location.href);
+    } catch (error) {
+      return false;
+    }
+    var tab = TAB_PATHS[url.pathname];
+    var main = appContent();
+    if (!tab || !main) return false;
+
+    var seq = ++navSeq;
+    // Optimistic: switch tab, title and URL before any data loads.
+    setActiveTab(tab);
+    document.title = TAB_TITLES[tab] + " · AugustBerry";
+    if (push) {
+      window.history.pushState({}, "", url.pathname + url.search + url.hash);
+    }
+    if (!url.hash) window.scrollTo(0, 0);
+
+    var key = url.pathname + url.search;
+    var cached = force ? null : navCache[key];
+    var age = cached ? Date.now() - cached.at : Infinity;
+
+    if (cached && age < NAV_CACHE_TTL) {
+      // Recent enough to show instantly; refresh quietly if it is stale-ish.
+      renderContent(cached.html, true);
+      setNavLoading(false);
+      scrollToHash(url);
+      if (age >= NAV_REVALIDATE_AFTER) {
+        loadFragment(key)
+          .then(function (html) {
+            if (seq !== navSeq || html === cached.html) return;
+            renderContent(html, false);
+            scrollToHash(url);
+          })
+          .catch(function () {
+            if (seq === navSeq) setNavLoading(false);
+          });
+      }
+      return true;
+    }
+
+    main.innerHTML = skeletonHtml();
+    setNavLoading(true);
+    loadFragment(key)
+      .then(function (html) {
+        if (seq !== navSeq) return;
+        renderContent(html, true);
+        setNavLoading(false);
+        scrollToHash(url);
+      })
+      .catch(function () {
+        if (seq !== navSeq || navRedirecting) return;
+        setNavLoading(false);
+        renderContent(navErrorHtml(key), false);
+        showToast("Couldn't load that page. Check your connection and try again.");
+      });
+    return true;
+  }
+
+  function tabUrlFromLink(link) {
+    if (!link || !link.href) return null;
+    var url = null;
+    try {
+      url = new URL(link.href, window.location.href);
+    } catch (error) {
+      return null;
+    }
+    if (url.origin !== window.location.origin || !TAB_PATHS[url.pathname]) return null;
+    if (!appContent()) return null;
+    return url;
+  }
+
+  function closestTabUrl(target) {
+    if (!target || typeof target.closest !== "function") return null;
+    return tabUrlFromLink(target.closest("a[href]"));
+  }
+
+  function prefetchAllowed() {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!conn) return true;
+    if (conn.saveData) return false;
+    if (conn.effectiveType && /2g/.test(conn.effectiveType)) return false;
+    return true;
+  }
+
+  function prefetchTabLink(target) {
+    if (!prefetchAllowed()) return;
+    var url = closestTabUrl(target);
+    if (!url) return;
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+    var key = url.pathname + url.search;
+    var cached = navCache[key];
+    if (cached && Date.now() - cached.at < NAV_CACHE_TTL) return;
+    loadFragment(key).catch(function () {});
+  }
+
+  if (appContent()) {
+    var initialTab = TAB_PATHS[window.location.pathname];
+    if (initialTab) setActiveTab(initialTab);
+
+    document.addEventListener("click", function (event) {
+      var retry = event.target.closest ? event.target.closest("[data-nav-retry]") : null;
+      if (retry) {
+        event.preventDefault();
+        navigateTo(retry.getAttribute("data-nav-retry"), false, true);
+        return;
+      }
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      var link = event.target.closest ? event.target.closest("a[href]") : null;
+      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) {
+        return;
+      }
+      var url = tabUrlFromLink(link);
+      if (!url) return;
+      // Same-page anchors (e.g. /insights#milestones-card) keep default behaviour.
+      if (
+        url.hash &&
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      ) {
+        return;
+      }
+      event.preventDefault();
+      // Tapping the current tab just returns to the top.
+      if (
+        !url.hash &&
+        url.pathname + url.search === window.location.pathname + window.location.search
+      ) {
+        window.scrollTo(0, 0);
+        return;
+      }
+      navigateTo(url.pathname + url.search + url.hash, true, false);
+    });
+
+    // Start loading on intent (hover / press / focus), not just on tap.
+    document.addEventListener("pointerover", function (event) {
+      prefetchTabLink(event.target);
+    });
+    document.addEventListener("pointerdown", function (event) {
+      prefetchTabLink(event.target);
+    });
+    document.addEventListener("focusin", function (event) {
+      prefetchTabLink(event.target);
+    });
+
+    window.addEventListener("popstate", function () {
+      var target =
+        window.location.pathname + window.location.search + window.location.hash;
+      if (!navigateTo(target, false, false)) window.location.href = target;
+    });
+
+    // A successful htmx mutation changes the data behind the tabs.
+    document.body.addEventListener("htmx:afterRequest", function (event) {
+      var xhr = event.detail && event.detail.xhr;
+      if (xhr && xhr.status >= 200 && xhr.status < 300) clearNavCache();
+    });
+  }
 
   // ---------------------------------------------------------------- Install prompt
   var deferredInstall = null;

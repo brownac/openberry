@@ -316,6 +316,35 @@ fn is_htmx(headers: &HeaderMap) -> bool {
     headers.get("hx-request").is_some()
 }
 
+/// Tab navigation sent by app.js: the browser has already switched tabs
+/// optimistically, so only the page content is needed, not the app shell.
+fn wants_app_nav(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-app-nav")
+        .and_then(|value| value.to_str().ok())
+        == Some("1")
+}
+
+fn app_nav_fragment(html: String) -> String {
+    const START: &str = "<!--app-nav-start-->";
+    const END: &str = "<!--app-nav-end-->";
+    if let Some(start) = html.find(START) {
+        let content_start = start + START.len();
+        if let Some(end) = html[content_start..].find(END) {
+            return html[content_start..content_start + end].to_string();
+        }
+    }
+    html
+}
+
+fn maybe_fragment(headers: &HeaderMap, html: String) -> String {
+    if wants_app_nav(headers) {
+        app_nav_fragment(html)
+    } else {
+        html
+    }
+}
+
 fn set_header(response: &mut Response, name: &'static str, value: &str) {
     if let Ok(value) = HeaderValue::from_str(value) {
         response
@@ -980,7 +1009,7 @@ async fn render_home_page(
         home_error => home_error,
         today_date => today_date,
     };
-    let html = render(state, "home.html", ctx)?;
+    let html = maybe_fragment(headers, render(state, "home.html", ctx)?);
     Ok((status, Html(html)).into_response())
 }
 
@@ -1991,7 +2020,7 @@ async fn render_reports_page(
         reports => Serde(reports),
         today_date => today.format("%Y-%m-%d").to_string(),
     };
-    let html = render(state, "reports.html", ctx)?;
+    let html = maybe_fragment(headers, render(state, "reports.html", ctx)?);
     Ok(Html(html).into_response())
 }
 
@@ -2103,7 +2132,7 @@ async fn render_insights_page(
         error => error,
         today_date => local_date(now, offset).format("%Y-%m-%d").to_string(),
     };
-    let html = render(state, "insights.html", ctx)?;
+    let html = maybe_fragment(headers, render(state, "insights.html", ctx)?);
     Ok((status, Html(html)).into_response())
 }
 
@@ -2261,7 +2290,7 @@ async fn render_settings_page(
         import_jobs_active => import_jobs_active,
         today_date => today_date,
     };
-    let html = render(state, "settings.html", ctx)?;
+    let html = maybe_fragment(headers, render(state, "settings.html", ctx)?);
     Ok((status, Html(html)).into_response())
 }
 

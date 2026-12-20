@@ -12,16 +12,16 @@
       <span>AugustBerry</span>
     </a>
     <nav class="side-links" aria-label="Main navigation">
-      <a href="/app" class="side-link {% if active_nav == 'home' %}active{% endif %}">
+      <a href="/app" data-tab="home" class="side-link {% if active_nav == 'home' %}active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>Today</span>
       </a>
-      <a href="/reports" class="side-link {% if active_nav == 'reports' %}active{% endif %}">
+      <a href="/reports" data-tab="reports" class="side-link {% if active_nav == 'reports' %}active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>Reports</span>
       </a>
-      <a href="/insights" class="side-link {% if active_nav == 'insights' %}active{% endif %}">
+      <a href="/insights" data-tab="insights" class="side-link {% if active_nav == 'insights' %}active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>Insights</span>
       </a>
-      <a href="/settings" class="side-link {% if active_nav == 'settings' %}active{% endif %}">
+      <a href="/settings" data-tab="settings" class="side-link {% if active_nav == 'settings' %}active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>Settings</span>
       </a>
     </nav>
@@ -37,6 +37,7 @@
   </aside>
 
   <div class="app-main">
+    <div class="nav-progress" id="nav-progress" hidden aria-hidden="true"><span></span></div>
     <header class="topbar">
       <a href="/app" class="mobile-brand" aria-label="AugustBerry home">
         <span class="brand-mark" aria-hidden="true">
@@ -63,22 +64,24 @@
       </div>
     </header>
 
-    <main class="content">
+    <main class="content" id="app-content" tabindex="-1">
+      <!--app-nav-start-->
       {% block app_content %}{% endblock %}
+      <!--app-nav-end-->
     </main>
   </div>
 
   <nav class="bottom-nav" aria-label="Main navigation">
-    <a href="/app" class="bottom-link {% if active_nav == 'home' %}active{% endif %}">
+    <a href="/app" data-tab="home" class="bottom-link {% if active_nav == 'home' %}active{% endif %}">
       <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>Today</span>
     </a>
-    <a href="/reports" class="bottom-link {% if active_nav == 'reports' %}active{% endif %}">
+    <a href="/reports" data-tab="reports" class="bottom-link {% if active_nav == 'reports' %}active{% endif %}">
       <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>Reports</span>
     </a>
-    <a href="/insights" class="bottom-link {% if active_nav == 'insights' %}active{% endif %}">
+    <a href="/insights" data-tab="insights" class="bottom-link {% if active_nav == 'insights' %}active{% endif %}">
       <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>Insights</span>
     </a>
-    <a href="/settings" class="bottom-link {% if active_nav == 'settings' %}active{% endif %}">
+    <a href="/settings" data-tab="settings" class="bottom-link {% if active_nav == 'settings' %}active{% endif %}">
       <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>Settings</span>
     </a>
   </nav>
