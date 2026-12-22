@@ -2932,64 +2932,64 @@ async fn update_units(
     }
 }
 
-/// Deserializes a form field that may appear once (`"sleep"`) or many times
-/// (`["sleep","diaper"]`). HTML checkboxes submit a single value as a plain
-/// string, not a sequence, which serde_urlencoded rejects for `Vec<String>`.
-fn de_one_or_many<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    struct OneOrMany;
-    impl<'de> serde::de::Visitor<'de> for OneOrMany {
-        type Value = Vec<String>;
-
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("a string or a list of strings")
-        }
-
-        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-            Ok(vec![v.to_owned()])
-        }
-
-        fn visit_string<E: serde::de::Error>(self, v: String) -> Result<Self::Value, E> {
-            Ok(vec![v])
-        }
-
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            let mut out = Vec::new();
-            while let Some(item) = seq.next_element::<String>()? {
-                out.push(item);
+fn url_decode_form_component(s: &str) -> String {
+    let mut out = Vec::new();
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
             }
-            Ok(out)
-        }
-
-        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(Vec::new())
-        }
-
-        fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-            Ok(Vec::new())
+            b'%' if i + 2 < bytes.len() => {
+                let h = (bytes[i + 1] as char).to_digit(16);
+                let l = (bytes[i + 2] as char).to_digit(16);
+                if let (Some(h), Some(l)) = (h, l) {
+                    out.push((h * 16 + l) as u8);
+                    i += 3;
+                    continue;
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
         }
     }
-
-    deserializer.deserialize_any(OneOrMany)
+    String::from_utf8_lossy(&out).into_owned()
 }
 
-#[derive(Deserialize, Default)]
-struct TrackingForm {
-    /// One value per ticked checkbox; absent entirely when none are ticked,
-    /// which turns every tracker off.
-    #[serde(default, deserialize_with = "de_one_or_many")]
-    tracked: Vec<String>,
+/// Extracts all `tracked=` values from a urlencoded form body. We parse this
+/// manually because HTML checkboxes submit the same key multiple times (one per
+/// checked box), which serde_urlencoded rejects as a duplicate field.
+fn parse_tracked_form(body: &str) -> Vec<String> {
+    let mut tracked = Vec::new();
+    for pair in body.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if url_decode_form_component(key) == "tracked" {
+            let value = url_decode_form_component(value);
+            if !value.is_empty() {
+                tracked.push(value);
+            }
+        }
+    }
+    tracked
 }
 
 async fn update_tracking(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
-    Form(form): Form<TrackingForm>,
+    body: String,
 ) -> Response {
-    match auth::update_tracked_kinds(&state.db, &user, &form.tracked).await {
+    let tracked = parse_tracked_form(&body);
+    match auth::update_tracked_kinds(&state.db, &user, &tracked).await {
         Ok(stored) => {
             // Turning sleep or nursing off cancels any timer still running
             // for it, so caregivers are not left with an invisible timer.
@@ -3503,21 +3503,23 @@ async fn join_family(
 
 #[cfg(test)]
 mod tests {
-    use super::TrackingForm;
+    use super::parse_tracked_form;
 
     #[test]
     fn tracking_form_accepts_one_many_or_none() {
-        let one: TrackingForm = serde_json::from_str(r#"{"tracked":"sleep"}"#).unwrap();
-        assert_eq!(one.tracked, vec!["sleep".to_string()]);
-
-        let many: TrackingForm =
-            serde_json::from_str(r#"{"tracked":["sleep","diaper"]}"#).unwrap();
         assert_eq!(
-            many.tracked,
-            vec!["sleep".to_string(), "diaper".to_string()]
+            parse_tracked_form("tracked=sleep"),
+            vec!["sleep".to_string()]
         );
-
-        let none: TrackingForm = serde_json::from_str(r#"{}"#).unwrap();
-        assert!(none.tracked.is_empty());
+        assert_eq!(
+            parse_tracked_form("tracked=sleep&tracked=diaper&tracked=bottle"),
+            vec![
+                "sleep".to_string(),
+                "diaper".to_string(),
+                "bottle".to_string()
+            ]
+        );
+        assert!(parse_tracked_form("").is_empty());
+        assert!(parse_tracked_form("other=1").is_empty());
     }
 }
