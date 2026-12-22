@@ -143,7 +143,11 @@
     <div class="card-head">
       <h2>Account</h2>
     </div>
-    <p><strong>{{ user.name }}</strong><br><small>{{ user.email }}</small></p>
+    <form class="inline-form" method="post" action="/settings/name">
+      <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
+      <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+    <p><small>{{ user.email }}</small></p>
     <form method="post" action="/logout">
       <button type="submit" class="btn btn-ghost">Sign out</button>
     </form>
