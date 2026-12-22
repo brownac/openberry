@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS families (
     name TEXT NOT NULL,
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
+    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone',
     created_at INTEGER NOT NULL
 );
 
@@ -117,6 +118,59 @@ CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_family ON jobs(family_id, id DESC);
 "#;
 
+/// Every log kind a family can choose to track. Stored on the family as a
+/// comma-separated list in `tracked_kinds`; a kind absent from the list is
+/// hidden everywhere and new logs of that kind are refused. Existing events
+/// are kept, so turning a tracker back on brings its history back.
+pub const TRACKABLE_KINDS: &[&str] = &[
+    "sleep",
+    "nursing",
+    "bottle",
+    "diaper",
+    "pumping",
+    "solids",
+    "growth",
+    "medicine",
+    "temperature",
+    "milestone",
+];
+
+pub const DEFAULT_TRACKED_KINDS: &str =
+    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone";
+
+pub fn default_tracked_kinds() -> Vec<String> {
+    parse_tracked_kinds(DEFAULT_TRACKED_KINDS)
+}
+
+/// Parses a stored `tracked_kinds` value. Unknown entries are ignored and
+/// the result is in canonical [`TRACKABLE_KINDS`] order; an empty stored
+/// value means the family turned every tracker off.
+pub fn parse_tracked_kinds(raw: &str) -> Vec<String> {
+    let wanted: Vec<&str> = raw.split(',').map(str::trim).collect();
+    TRACKABLE_KINDS
+        .iter()
+        .filter(|kind| wanted.iter().any(|entry| entry == *kind))
+        .map(|kind| kind.to_string())
+        .collect()
+}
+
+/// Validates a submitted tracker selection and renders it for storage, in
+/// canonical order with duplicates removed.
+pub fn format_tracked_kinds(kinds: &[String]) -> Result<String, String> {
+    for kind in kinds {
+        let kind = kind.trim();
+        if !kind.is_empty() && !TRACKABLE_KINDS.contains(&kind) {
+            return Err(format!("Unknown tracker: {kind}."));
+        }
+    }
+    let cleaned: Vec<String> = kinds
+        .iter()
+        .map(|kind| kind.trim().to_string())
+        .filter(|kind| !kind.is_empty())
+        .collect();
+    Ok(parse_tracked_kinds(&cleaned.join(",")).join(","))
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
@@ -197,6 +251,30 @@ impl Db {
         conn.execute_batch(SCHEMA)
             .await
             .map_err(|err| format!("could not apply database schema: {err}"))?;
+        // Families created before tracked_kinds existed gain the column
+        // with every tracker on.
+        let mut has_tracked_kinds = false;
+        let mut columns = conn
+            .query("PRAGMA table_info(families)", ())
+            .await
+            .map_err(|err| format!("could not inspect families table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect families table: {err}"))?
+        {
+            let name: String = row.get(1).unwrap_or_default();
+            if name == "tracked_kinds" {
+                has_tracked_kinds = true;
+            }
+        }
+        if !has_tracked_kinds {
+            conn.execute_batch(&format!(
+                "ALTER TABLE families ADD COLUMN tracked_kinds TEXT NOT NULL DEFAULT '{DEFAULT_TRACKED_KINDS}'"
+            ))
+            .await
+            .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
+        }
         Ok(())
     }
 }
@@ -1198,5 +1276,34 @@ pub async fn delete_event(
         )
         .await?;
     Ok(changed > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracked_kinds_parse_in_canonical_order() {
+        assert_eq!(
+            parse_tracked_kinds("diaper,sleep, sleep ,bogus"),
+            vec!["sleep".to_string(), "diaper".to_string()]
+        );
+        assert_eq!(parse_tracked_kinds(""), Vec::<String>::new());
+        assert_eq!(default_tracked_kinds().len(), TRACKABLE_KINDS.len());
+        assert_eq!(
+            format_tracked_kinds(&default_tracked_kinds()).unwrap(),
+            DEFAULT_TRACKED_KINDS
+        );
+    }
+
+    #[test]
+    fn tracked_kinds_format_rejects_unknown_and_dedupes() {
+        assert_eq!(
+            format_tracked_kinds(&["diaper".to_string(), "diaper".to_string()]).unwrap(),
+            "diaper"
+        );
+        assert_eq!(format_tracked_kinds(&[]).unwrap(), "");
+        assert!(format_tracked_kinds(&["nonsense".to_string()]).is_err());
+    }
 }
 

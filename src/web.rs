@@ -26,11 +26,12 @@ use crate::importer;
 use crate::jobs;
 use crate::domain::{
     self, age_days, build_insight_cards, build_timeline, build_week_bars, child_views,
-    day_bounds, event_view, events_for_day, format_date_long, format_duration_short,
-    format_local_input, guidance_for_age, input_length_to_mm, input_temperature_to_c,
-    input_volume_to_ml, input_weight_to_g, local_date, parse_date, parse_local_datetime, sweetspot,
-    tile_summary, time_ago, today_summary, tz_offset, DayBar, EventView, Guidance, InsightCard,
-    SweetSpotView, TileView, TimelineLane, TodaySummary,
+    day_bounds, event_view, events_for_day, filter_tracked_events, format_date_long,
+    format_duration_short, format_local_input, guidance_for_age, input_length_to_mm,
+    input_temperature_to_c, input_volume_to_ml, input_weight_to_g, local_date, parse_date,
+    parse_local_datetime, sweetspot, tile_summary, time_ago, today_summary, tz_offset, DayBar,
+    EventView, Guidance, InsightCard, SweetSpotView, TileView, TimelineLane, TodaySummary,
+    TrackingFlags,
 };
 
 #[derive(Clone)]
@@ -219,6 +220,7 @@ pub fn router(state: AppState) -> Router {
         .route("/settings/name", post(update_user_name))
         .route("/settings/family", post(update_family_name))
         .route("/settings/units", post(update_units))
+        .route("/settings/tracking", post(update_tracking))
         .route("/settings/join", post(join_family))
         .route(
             "/settings/import",
@@ -818,6 +820,29 @@ async fn not_found(State(state): State<AppState>, headers: HeaderMap) -> Respons
 // Home and child profiles
 // ---------------------------------------------------------------------------
 
+fn tracker_title(kind: &str) -> &'static str {
+    match kind {
+        "sleep" => "Sleep",
+        "nursing" => "Nursing",
+        "bottle" => "Bottle",
+        "diaper" => "Diaper",
+        "pumping" => "Pumping",
+        "solids" => "Solids",
+        "growth" => "Growth",
+        "medicine" => "Medicine",
+        "temperature" => "Temperature",
+        "milestone" => "Milestone",
+        _ => "That",
+    }
+}
+
+fn tracker_off_message(kind: &str) -> String {
+    format!(
+        "{} tracking is turned off. Turn it on in Settings to log one.",
+        tracker_title(kind)
+    )
+}
+
 #[derive(Clone, Debug, Serialize)]
 struct SleepTileView {
     headline: String,
@@ -851,6 +876,7 @@ struct HomeView {
     sleep_start_default: String,
     sleep_end_default: String,
     age_label: String,
+    tracking: TrackingFlags,
     sweetspot: SweetSpotView,
     sleep: SleepTileView,
     nursing: NursingTileView,
@@ -875,6 +901,7 @@ async fn build_home_view(
     now: i64,
 ) -> Result<HomeView, AppError> {
     let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let today = local_date(now, offset);
     let (day_start, day_end) = day_bounds(today, offset);
 
@@ -890,11 +917,21 @@ async fn build_home_view(
         offset,
     );
 
-    let timer_sleep_start = active.as_ref().map(|sleep| sleep.started_at);
-    let timer_sleep_by = active
-        .as_ref()
-        .map(|sleep| sleep.created_by_name.clone())
-        .unwrap_or_default();
+    // A disabled tracker never surfaces its timer to the page, even if a
+    // device still has one running; turning it off clears open timers.
+    let timer_sleep_start = if tracking.sleep {
+        active.as_ref().map(|sleep| sleep.started_at)
+    } else {
+        None
+    };
+    let timer_sleep_by = if tracking.sleep {
+        active
+            .as_ref()
+            .map(|sleep| sleep.created_by_name.clone())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let latest_sleep =
         db::latest_completed_by_kind(conn, user.family_id, child.id, "sleep").await?;
     let sleep_tile = if let Some(sleep) = latest_sleep.as_ref() {
@@ -920,14 +957,18 @@ async fn build_home_view(
 
     let active_nursing = db::active_nursing(conn, user.family_id, child.id).await?;
     let latest_nursing = db::latest_by_kind(conn, user.family_id, child.id, "nursing").await?;
-    let nursing_timer = active_nursing.as_ref().map(|session| TimerNursingView {
-        started_at: session.started_at,
-        left_seconds: session.left_seconds.max(0),
-        right_seconds: session.right_seconds.max(0),
-        active_side: session.active_side.clone().unwrap_or_default(),
-        side_since: session.side_since,
-        started_by: session.created_by_name.clone(),
-    });
+    let nursing_timer = if tracking.nursing {
+        active_nursing.as_ref().map(|session| TimerNursingView {
+            started_at: session.started_at,
+            left_seconds: session.left_seconds.max(0),
+            right_seconds: session.right_seconds.max(0),
+            active_side: session.active_side.clone().unwrap_or_default(),
+            side_since: session.side_since,
+            started_by: session.created_by_name.clone(),
+        })
+    } else {
+        None
+    };
     let nursing_tile = NursingTileView {
         summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
         timer: nursing_timer,
@@ -942,6 +983,9 @@ async fn build_home_view(
         ("growth", "Growth"),
         ("medicine", "Medicine"),
     ] {
+        if !tracking.contains(kind) {
+            continue;
+        }
         let latest = db::latest_by_kind(conn, user.family_id, child.id, kind).await?;
         tiles.push(TileView {
             kind: kind.to_string(),
@@ -958,12 +1002,17 @@ async fn build_home_view(
         day_end + 60,
     )
     .await?;
-    let today_events = events_for_day(&raw_today_events, day_start, day_end, now);
+    let today_events = filter_tracked_events(
+        &events_for_day(&raw_today_events, day_start, day_end, now),
+        &tracking,
+    );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
 
-    let recent_events = db::recent_events(conn, user.family_id, child.id, 5).await?;
-    let recent = recent_events
+    // Fetch extra rows so filtering out untracked kinds still fills the list.
+    let recent_events = db::recent_events(conn, user.family_id, child.id, 25).await?;
+    let recent = filter_tracked_events(&recent_events, &tracking)
         .iter()
+        .take(5)
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
@@ -975,6 +1024,7 @@ async fn build_home_view(
         sleep_start_default: format_local_input(now - 3600, offset),
         sleep_end_default: format_local_input(now, offset),
         age_label: domain::age_label(&child.birth_date, today),
+        tracking,
         sweetspot: sweetspot_view,
         sleep: sleep_tile,
         nursing: nursing_tile,
@@ -1505,7 +1555,14 @@ async fn create_event(
         return error_redirect(&state, &headers, "/app");
     };
 
-    let new_event = match build_new_event(&form, &user, &child, offset, now) {
+    // A tracker the family turned off cannot be logged, even from a stale
+    // page or another device that has not refreshed yet.
+    let build_result = if known_kind && !user.tracks(&kind) {
+        Err(tracker_off_message(&kind))
+    } else {
+        build_new_event(&form, &user, &child, offset, now)
+    };
+    let new_event = match build_result {
         Ok(event) => event,
         Err(message) => {
             if is_htmx(&headers) {
@@ -1605,6 +1662,9 @@ async fn sleep_commit(
         Err(err) => return err.into_response(),
     };
 
+    if !user.tracks("sleep") {
+        return timer_bad_request(&tracker_off_message("sleep"));
+    }
     let started_at = match parse_epoch(form.started_ts.as_deref(), "sleep start time") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
@@ -1703,6 +1763,9 @@ async fn nursing_save(
         Err(err) => return err.into_response(),
     };
 
+    if !user.tracks("nursing") {
+        return timer_bad_request(&tracker_off_message("nursing"));
+    }
     let started_at = match parse_epoch(form.started_ts.as_deref(), "nursing start time") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
@@ -1870,23 +1933,34 @@ async fn build_timer_state(
     now: i64,
     toast: Option<String>,
 ) -> Result<TimerStateJson, AppError> {
-    let sleep = db::active_sleep(conn, user.family_id, child.id)
-        .await?
-        .map(|event| SleepTimerJson {
-            event_id: event.id,
-            started_at: event.started_at,
-            started_by: event.created_by_name,
-        });
-    let nursing = db::active_nursing(conn, user.family_id, child.id)
-        .await?
-        .map(|session| NursingTimerJson {
+    // Timers for trackers the family turned off are cleared when the setting
+    // changes; never surface one here either, so a stray timer cannot show
+    // up on a page that no longer has its tile.
+    let sleep = if user.tracks("sleep") {
+        db::active_sleep(conn, user.family_id, child.id)
+            .await?
+            .map(|event| SleepTimerJson {
+                event_id: event.id,
+                started_at: event.started_at,
+                started_by: event.created_by_name,
+            })
+    } else {
+        None
+    };
+    let nursing = if user.tracks("nursing") {
+        db::active_nursing(conn, user.family_id, child.id)
+            .await?
+            .map(|session| NursingTimerJson {
             started_at: session.started_at,
             left_seconds: session.left_seconds.max(0),
             right_seconds: session.right_seconds.max(0),
             active_side: session.active_side,
             side_since: session.side_since,
             started_by: session.created_by_name,
-        });
+            })
+    } else {
+        None
+    };
     Ok(TimerStateJson {
         child_id: child.id,
         server_now: now,
@@ -1971,6 +2045,9 @@ async fn sleep_start(
     headers: HeaderMap,
     Form(form): Form<SleepStartForm>,
 ) -> Response {
+    if !user.tracks("sleep") {
+        return timer_json_error(&tracker_off_message("sleep"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -2036,6 +2113,9 @@ async fn nursing_timer_start(
     headers: HeaderMap,
     Form(form): Form<NursingTimerStartForm>,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -2266,6 +2346,7 @@ struct ReportsView {
     next_disabled: bool,
     is_today: bool,
     age_label: String,
+    tracking: TrackingFlags,
     summary: TodaySummary,
     lanes: Vec<TimelineLane>,
     logs: Vec<EventView>,
@@ -2283,6 +2364,7 @@ async fn build_reports_view(
     now: i64,
 ) -> Result<ReportsView, AppError> {
     let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let today = local_date(now, offset);
     let (day_start, day_end) = day_bounds(selected_date, offset);
 
@@ -2294,9 +2376,20 @@ async fn build_reports_view(
         day_end + 60,
     )
     .await?;
-    let day_events_asc = events_for_day(&raw_events, day_start, day_end, now);
+    let day_events_asc = filter_tracked_events(
+        &events_for_day(&raw_events, day_start, day_end, now),
+        &tracking,
+    );
     let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
-    let lanes = build_timeline(&day_events_asc, day_start, day_end, now, metric, offset);
+    let lanes = build_timeline(
+        &day_events_asc,
+        day_start,
+        day_end,
+        now,
+        metric,
+        offset,
+        &tracking,
+    );
 
     let mut day_events_desc = day_events_asc.clone();
     day_events_desc.sort_by(|left, right| {
@@ -2324,14 +2417,18 @@ async fn build_reports_view(
         .into_iter()
         .filter(|event| event.kind == "sleep")
         .collect();
-    let week = build_week_bars(
-        &sleep_events,
-        selected_date,
-        7,
-        offset,
-        now,
-        Some(selected_date),
-    );
+    let week = if tracking.sleep {
+        build_week_bars(
+            &sleep_events,
+            selected_date,
+            7,
+            offset,
+            now,
+            Some(selected_date),
+        )
+    } else {
+        Vec::new()
+    };
 
     let now_pct = if selected_date == today {
         let span = (day_end - day_start).max(1) as f64;
@@ -2356,6 +2453,7 @@ async fn build_reports_view(
         next_disabled: selected_date >= today_for_age,
         is_today: selected_date == today_for_age,
         age_label: domain::age_label(&child.birth_date, today_for_age),
+        tracking,
         has_events: !day_events_asc.is_empty(),
         summary,
         lanes,
@@ -2418,6 +2516,7 @@ async fn render_reports_page(
 #[derive(Clone, Debug, Serialize)]
 struct InsightsView {
     age_label: String,
+    tracking: TrackingFlags,
     cards: Vec<InsightCard>,
     week: Vec<DayBar>,
     guidance: Guidance,
@@ -2433,6 +2532,7 @@ async fn build_insights_view(
     now: i64,
 ) -> Result<InsightsView, AppError> {
     let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let today = local_date(now, offset);
     let start_date = today - Duration::days(6);
     let (week_start, _) = day_bounds(start_date, offset);
@@ -2445,24 +2545,36 @@ async fn build_insights_view(
         now + 300,
     )
     .await?;
-    let events_for_cards: Vec<Event> = raw_events
-        .iter()
-        .filter(|event| {
-            event.started_at >= week_start && event.started_at < week_end.max(now + 300)
-        })
-        .cloned()
-        .collect();
-    let cards = build_insight_cards(&events_for_cards, today, offset, now, metric);
+    let events_for_cards: Vec<Event> = filter_tracked_events(
+        &raw_events
+            .iter()
+            .filter(|event| {
+                event.started_at >= week_start && event.started_at < week_end.max(now + 300)
+            })
+            .cloned()
+            .collect::<Vec<_>>(),
+        &tracking,
+    );
+    let cards =
+        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking);
     let sleep_events: Vec<Event> = raw_events
         .into_iter()
         .filter(|event| {
             event.kind == "sleep" && event.started_at < week_end && event.started_at >= week_start - Duration::days(2).num_seconds()
         })
         .collect();
-    let week = build_week_bars(&sleep_events, today, 7, offset, now, None);
+    let week = if tracking.sleep {
+        build_week_bars(&sleep_events, today, 7, offset, now, None)
+    } else {
+        Vec::new()
+    };
     let age_days_value = age_days(&child.birth_date, today);
     let guidance = guidance_for_age(age_days_value);
-    let milestone_events = db::recent_by_kind(conn, user.family_id, child.id, "milestone", 5).await?;
+    let milestone_events = if tracking.milestone {
+        db::recent_by_kind(conn, user.family_id, child.id, "milestone", 5).await?
+    } else {
+        Vec::new()
+    };
     let milestones = milestone_events
         .iter()
         .map(|event| event_view(event, offset, now, metric))
@@ -2470,6 +2582,7 @@ async fn build_insights_view(
 
     Ok(InsightsView {
         age_label: domain::age_label(&child.birth_date, today),
+        tracking,
         cards,
         week,
         guidance,
@@ -2536,12 +2649,48 @@ struct MemberView {
 }
 
 #[derive(Clone, Debug, Serialize)]
+struct TrackingOptionView {
+    kind: String,
+    title: String,
+    description: String,
+    enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct SettingsView {
     members: Vec<MemberView>,
     children: Vec<domain::ChildView>,
     is_metric: bool,
+    tracking_options: Vec<TrackingOptionView>,
     error: String,
     notice: String,
+}
+
+fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .map(|kind| {
+            let description = match *kind {
+                "sleep" => "Naps, nights and SweetSpot prediction",
+                "nursing" => "Left/right nursing timer",
+                "bottle" => "Bottle feeds",
+                "diaper" => "Wet and dirty changes",
+                "pumping" => "Pumping sessions",
+                "solids" => "Meals and foods",
+                "growth" => "Weight, height and head measurements",
+                "medicine" => "Medicine doses",
+                "temperature" => "Temperature checks",
+                "milestone" => "Milestones",
+                _ => "",
+            };
+            TrackingOptionView {
+                kind: kind.to_string(),
+                title: tracker_title(kind).to_string(),
+                description: description.to_string(),
+                enabled: user.tracks(kind),
+            }
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -2670,6 +2819,7 @@ async fn render_settings_page(
             members,
             children,
             is_metric: user.is_metric(),
+            tracking_options: tracking_option_views(user),
             error: error.to_string(),
             notice: notice.to_string(),
         }),
@@ -2766,6 +2916,65 @@ async fn update_units(
     let units = form.units.unwrap_or_default();
     match auth::update_units(&state.db, &user, &units).await {
         Ok(()) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct TrackingForm {
+    /// One value per ticked checkbox; absent entirely when none are ticked,
+    /// which turns every tracker off.
+    #[serde(default)]
+    tracked: Vec<String>,
+}
+
+async fn update_tracking(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<TrackingForm>,
+) -> Response {
+    match auth::update_tracked_kinds(&state.db, &user, &form.tracked).await {
+        Ok(stored) => {
+            // Turning sleep or nursing off cancels any timer still running
+            // for it, so caregivers are not left with an invisible timer.
+            let now_off: Vec<String> = db::parse_tracked_kinds(&stored);
+            let sleep_off = !now_off.iter().any(|kind| kind == "sleep");
+            let nursing_off = !now_off.iter().any(|kind| kind == "nursing");
+            if sleep_off || nursing_off {
+                if let Ok(conn) = state.db.conn() {
+                    if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                        for child in &children {
+                            if sleep_off {
+                                let _ = db::delete_open_sleeps(&conn, user.family_id, child.id)
+                                    .await;
+                            }
+                            if nursing_off {
+                                let _ = db::delete_nursing_for_child(
+                                    &conn,
+                                    user.family_id,
+                                    child.id,
+                                )
+                                .await;
+                            }
+                        }
+                    }
+                }
+            }
+            Redirect::to("/settings").into_response()
+        }
         Err(message) => match render_settings_page(
             &state,
             &user,

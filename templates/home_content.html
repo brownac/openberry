@@ -1,4 +1,5 @@
 <div id="home-content" data-child-id="{{ home.child_id }}"{% if home.sleep.timer_started_at %} data-timer-sleep-start="{{ home.sleep.timer_started_at }}" data-timer-sleep-by="{{ home.sleep.timer_started_by }}"{% endif %}{% if home.nursing.timer %} data-timer-nursing-start="{{ home.nursing.timer.started_at }}" data-timer-nursing-left="{{ home.nursing.timer.left_seconds }}" data-timer-nursing-right="{{ home.nursing.timer.right_seconds }}" data-timer-nursing-side="{{ home.nursing.timer.active_side }}" data-timer-nursing-by="{{ home.nursing.timer.started_by }}"{% if home.nursing.timer.side_since %} data-timer-nursing-since="{{ home.nursing.timer.side_since }}"{% endif %}{% endif %}>
+  {% if home.tracking.sleep %}
   <section class="sweetspot status-{{ home.sweetspot.status }}">
     <div class="sweetspot-copy">
       <div class="eyebrow eyebrow-light">
@@ -25,6 +26,7 @@
       </div>
     </div>
   </section>
+  {% endif %}
 
   <div class="home-grid">
     <div class="home-main">
@@ -34,6 +36,7 @@
       </div>
 
       <div class="tiles">
+        {% if home.tracking.sleep %}
         <article class="tile tile-sleep tile-wide">
           <div class="tile-head">
             <div class="tile-title-wrap">
@@ -64,7 +67,9 @@
           </div>
           <div class="sleep-timer" data-sleep-elapsed hidden>00:00:00</div>
         </article>
+        {% endif %}
 
+        {% if home.tracking.nursing %}
         <article class="tile tile-nursing tile-wide">
           <div class="tile-head">
             <div class="tile-title-wrap">
@@ -110,6 +115,7 @@
             <div class="form-error" id="nursing-error" aria-live="polite"></div>
           </div>
         </article>
+        {% endif %}
 
         {% for tile in home.tiles %}
         <button type="button" class="tile tile-{{ tile.kind }}" data-open-dialog="log-{{ tile.kind }}">
@@ -121,42 +127,60 @@
         {% endfor %}
       </div>
 
+      {% if not home.tracking.any %}
+      <p class="empty-note">All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.</p>
+      {% elif home.tracking.temperature or home.tracking.milestone %}
       <div class="quick-row">
         <span>More:</span>
+        {% if home.tracking.temperature %}
         <button type="button" class="chip-btn" data-open-dialog="log-temperature">Temperature</button>
+        {% endif %}
+        {% if home.tracking.milestone %}
         <button type="button" class="chip-btn" data-open-dialog="log-milestone">Milestone</button>
+        {% endif %}
       </div>
+      {% endif %}
     </div>
 
     <aside class="home-side">
+      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping %}
       <section class="card today-card">
         <div class="card-head">
           <h2>Today so far</h2>
           <span>{{ home.age_label }}</span>
         </div>
         <div class="today-grid">
+          {% if home.tracking.sleep %}
           <div class="today-item">
             <span class="today-label">Sleep</span>
             <strong>{{ home.today.sleep }}</strong>
             <small>{{ home.today.sleep_hint }}</small>
           </div>
+          {% endif %}
+          {% if home.tracking.feeds %}
           <div class="today-item">
             <span class="today-label">Feeds</span>
             <strong>{{ home.today.feeds }}</strong>
             <small>{{ home.today.feeds_hint }}</small>
           </div>
+          {% endif %}
+          {% if home.tracking.diaper %}
           <div class="today-item">
             <span class="today-label">Diapers</span>
             <strong>{{ home.today.diapers }}</strong>
             <small>{{ home.today.diapers_hint }}</small>
           </div>
+          {% endif %}
+          {% if home.tracking.pumping %}
           <div class="today-item">
             <span class="today-label">Pumping</span>
             <strong>{{ home.today.pumping }}</strong>
             <small>{{ home.today.pumping_hint }}</small>
           </div>
+          {% endif %}
         </div>
       </section>
+      {% endif %}
 
       <section class="card recent-card">
         <div class="card-head">
@@ -183,13 +207,16 @@
         {% endif %}
       </section>
 
+      {% if home.tracking.sleep %}
       <section class="tip-card">
         <span class="eyebrow">Note</span>
         <p>SweetSpot is an estimate from past logs, not a rule. If your child looks tired, put them down even if the estimate says to wait.</p>
       </section>
+      {% endif %}
     </aside>
   </div>
 
+  {% if home.tracking.sleep %}
   {# ---------------- Sleep dialog ---------------- #}
   <dialog id="log-sleep" class="log-dialog" aria-labelledby="log-sleep-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -208,7 +235,9 @@
       <p class="field-hint">Tracking a nap right now? Close this and tap <strong>Start sleep</strong> for a live timer.</p>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.bottle %}
   {# ---------------- Bottle dialog ---------------- #}
   <dialog id="log-bottle" class="log-dialog" aria-labelledby="log-bottle-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -250,7 +279,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save bottle</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.diaper %}
   {# ---------------- Diaper dialog ---------------- #}
   <dialog id="log-diaper" class="log-dialog" aria-labelledby="log-diaper-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -271,7 +302,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save diaper</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.pumping %}
   {# ---------------- Pumping dialog ---------------- #}
   <dialog id="log-pumping" class="log-dialog" aria-labelledby="log-pumping-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -307,7 +340,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save pumping</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.solids %}
   {# ---------------- Solids dialog ---------------- #}
   <dialog id="log-solids" class="log-dialog" aria-labelledby="log-solids-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -325,7 +360,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save meal</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.growth %}
   {# ---------------- Growth dialog ---------------- #}
   <dialog id="log-growth" class="log-dialog" aria-labelledby="log-growth-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -361,7 +398,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save growth</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.medicine %}
   {# ---------------- Medicine dialog ---------------- #}
   <dialog id="log-medicine" class="log-dialog" aria-labelledby="log-medicine-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -380,7 +419,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save medicine</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.temperature %}
   {# ---------------- Temperature dialog ---------------- #}
   <dialog id="log-temperature" class="log-dialog" aria-labelledby="log-temperature-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -403,7 +444,9 @@
       <button type="submit" class="btn btn-primary btn-block">Save temperature</button>
     </form>
   </dialog>
+  {% endif %}
 
+  {% if home.tracking.milestone %}
   {# ---------------- Milestone dialog ---------------- #}
   <dialog id="log-milestone" class="log-dialog" aria-labelledby="log-milestone-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
@@ -421,4 +464,5 @@
       <button type="submit" class="btn btn-primary btn-block">Save milestone</button>
     </form>
   </dialog>
+  {% endif %}
 </div>
