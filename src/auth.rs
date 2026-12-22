@@ -411,6 +411,21 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     Ok(())
 }
 
+pub async fn update_user_name(db: &Db, user: &CurrentUser, name: &str) -> Result<(), String> {
+    let name = validate_name(name)?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    conn.execute(
+        "UPDATE users SET name = ?1 WHERE id = ?2",
+        params![name.as_str(), user.id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(())
+}
+
 pub async fn update_family_name(db: &Db, user: &CurrentUser, name: &str) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 60 {

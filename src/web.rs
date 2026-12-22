@@ -216,6 +216,7 @@ pub fn router(state: AppState) -> Router {
         .route("/reports", get(reports_page))
         .route("/insights", get(insights_page))
         .route("/settings", get(settings_page))
+        .route("/settings/name", post(update_user_name))
         .route("/settings/family", post(update_family_name))
         .route("/settings/units", post(update_units))
         .route("/settings/join", post(join_family))
@@ -2688,6 +2689,36 @@ async fn settings_page(
     match render_settings_page(&state, &user, &headers, "", "", StatusCode::OK).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct UserNameForm {
+    name: Option<String>,
+}
+
+async fn update_user_name(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<UserNameForm>,
+) -> Response {
+    let name = form.name.unwrap_or_default();
+    match auth::update_user_name(&state.db, &user, &name).await {
+        Ok(()) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
     }
 }
 
