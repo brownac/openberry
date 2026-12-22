@@ -1,4 +1,4 @@
-<div id="home-content" data-child-id="{{ home.child_id }}"{% if home.sleep.legacy_started_at %} data-legacy-sleep-start="{{ home.sleep.legacy_started_at }}"{% endif %}{% if home.nursing.legacy %} data-legacy-nursing-start="{{ home.nursing.legacy.started_at }}" data-legacy-nursing-left="{{ home.nursing.legacy.left_seconds }}" data-legacy-nursing-right="{{ home.nursing.legacy.right_seconds }}" data-legacy-nursing-side="{{ home.nursing.legacy.active_side }}"{% if home.nursing.legacy.side_since %} data-legacy-nursing-since="{{ home.nursing.legacy.side_since }}"{% endif %}{% endif %}>
+<div id="home-content" data-child-id="{{ home.child_id }}"{% if home.sleep.timer_started_at %} data-timer-sleep-start="{{ home.sleep.timer_started_at }}" data-timer-sleep-by="{{ home.sleep.timer_started_by }}"{% endif %}{% if home.nursing.timer %} data-timer-nursing-start="{{ home.nursing.timer.started_at }}" data-timer-nursing-left="{{ home.nursing.timer.left_seconds }}" data-timer-nursing-right="{{ home.nursing.timer.right_seconds }}" data-timer-nursing-side="{{ home.nursing.timer.active_side }}" data-timer-nursing-by="{{ home.nursing.timer.started_by }}"{% if home.nursing.timer.side_since %} data-timer-nursing-since="{{ home.nursing.timer.side_since }}"{% endif %}{% endif %}>
   <section class="sweetspot status-{{ home.sweetspot.status }}">
     <div class="sweetspot-copy">
       <div class="eyebrow eyebrow-light">
@@ -184,8 +184,8 @@
       </section>
 
       <section class="tip-card">
-        <span class="eyebrow">Gentle reminder</span>
-        <p>Every baby writes their own rhythm. SweetSpot is a guide, not a rule — follow sleepy cues too.</p>
+        <span class="eyebrow">Note</span>
+        <p>SweetSpot is an estimate from past logs, not a rule. If your child looks tired, put them down even if the estimate says to wait.</p>
       </section>
     </aside>
   </div>

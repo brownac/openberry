@@ -22,7 +22,7 @@ async fn main() {
 
     if let Err(err) = run().await {
         tracing::error!(error = %err, "startup failed");
-        eprintln!("augustberry: {err}");
+        eprintln!("openberry: {err}");
         std::process::exit(1);
     }
 }

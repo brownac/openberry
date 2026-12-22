@@ -1,4 +1,4 @@
-const STATIC_CACHE = "augustberry-static-v3";
+const STATIC_CACHE = "openberry-static-v1";
 const STATIC_ASSETS = [
   "/static/style.css",
   "/static/app.js",

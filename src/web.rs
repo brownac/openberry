@@ -61,9 +61,8 @@ impl AppState {
     }
 }
 
-const TEMPLATE_NAMES: [&str; 15] = [
+const TEMPLATE_NAMES: [&str; 14] = [
     "base.html",
-    "landing.html",
     "login.html",
     "signup.html",
     "app.html",
@@ -168,7 +167,6 @@ fn load_templates() -> Result<Environment<'static>, String> {
     }
 
     add!("base.html");
-    add!("landing.html");
     add!("login.html");
     add!("signup.html");
     add!("app.html");
@@ -207,6 +205,13 @@ pub fn router(state: AppState) -> Router {
         .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))
         .route("/nursing/discard", post(nursing_discard))
+        .route("/timers/state", get(timer_state))
+        .route("/timers/sleep/start", post(sleep_start))
+        .route("/timers/sleep/wake", post(sleep_wake))
+        .route("/timers/nursing/start", post(nursing_timer_start))
+        .route("/timers/nursing/side", post(nursing_timer_side))
+        .route("/timers/nursing/save", post(nursing_timer_save))
+        .route("/timers/nursing/discard", post(nursing_timer_discard))
         .route("/events/{id}/delete", post(delete_event))
         .route("/reports", get(reports_page))
         .route("/insights", get(insights_page))
@@ -225,7 +230,7 @@ pub fn router(state: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     let mut router = Router::new()
-        .route("/", get(landing))
+        .route("/", get(root))
         .route("/login", get(login_page).post(login_submit))
         .route("/signup", get(signup_page).post(signup_submit))
         .route("/offline", get(offline_page))
@@ -291,7 +296,7 @@ impl IntoResponse for AppError {
         let html = format!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-             <title>{status} · AugustBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
+             <title>{status} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
              <body class=\"error-page\"><main class=\"error-card\"><span class=\"brand-mark\">h</span>\
              <h1>{status}</h1><p>{message}</p><a class=\"btn btn-primary\" href=\"/app\">Back to the app</a></main></body></html>",
             status = status.as_u16(),
@@ -493,17 +498,10 @@ async fn optional_user(state: &AppState, headers: &HeaderMap) -> Result<Option<C
 // Public pages and PWA assets
 // ---------------------------------------------------------------------------
 
-async fn landing(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let user = match optional_user(&state, &headers).await {
-        Ok(user) => user,
-        Err(err) => return err.into_response(),
-    };
-    let ctx = context! {
-        title => "Gentle baby tracking",
-        user => Serde(user),
-    };
-    match render(&state, "landing.html", ctx) {
-        Ok(html) => Html(html).into_response(),
+async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match optional_user(&state, &headers).await {
+        Ok(Some(_)) => Redirect::to("/app").into_response(),
+        Ok(None) => Redirect::to("/login").into_response(),
         Err(err) => err.into_response(),
     }
 }
@@ -823,22 +821,24 @@ async fn not_found(State(state): State<AppState>, headers: HeaderMap) -> Respons
 struct SleepTileView {
     headline: String,
     summary: String,
-    legacy_started_at: Option<i64>,
+    timer_started_at: Option<i64>,
+    timer_started_by: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct LegacyNursingView {
+struct TimerNursingView {
     started_at: i64,
     left_seconds: i64,
     right_seconds: i64,
     active_side: String,
     side_since: Option<i64>,
+    started_by: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
 struct NursingTileView {
     summary: String,
-    legacy: Option<LegacyNursingView>,
+    timer: Option<TimerNursingView>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -889,7 +889,11 @@ async fn build_home_view(
         offset,
     );
 
-    let legacy_sleep_start = active.as_ref().map(|sleep| sleep.started_at);
+    let timer_sleep_start = active.as_ref().map(|sleep| sleep.started_at);
+    let timer_sleep_by = active
+        .as_ref()
+        .map(|sleep| sleep.created_by_name.clone())
+        .unwrap_or_default();
     let latest_sleep =
         db::latest_completed_by_kind(conn, user.family_id, child.id, "sleep").await?;
     let sleep_tile = if let Some(sleep) = latest_sleep.as_ref() {
@@ -901,28 +905,31 @@ async fn build_home_view(
                 time_ago(end, now),
                 format_duration_short(end - sleep.started_at)
             ),
-            legacy_started_at: legacy_sleep_start,
+            timer_started_at: timer_sleep_start,
+            timer_started_by: timer_sleep_by,
         }
     } else {
         SleepTileView {
             headline: "Start sleep".to_string(),
             summary: "No sleep logged yet".to_string(),
-            legacy_started_at: legacy_sleep_start,
+            timer_started_at: timer_sleep_start,
+            timer_started_by: timer_sleep_by,
         }
     };
 
     let active_nursing = db::active_nursing(conn, user.family_id, child.id).await?;
     let latest_nursing = db::latest_by_kind(conn, user.family_id, child.id, "nursing").await?;
-    let nursing_legacy = active_nursing.as_ref().map(|session| LegacyNursingView {
+    let nursing_timer = active_nursing.as_ref().map(|session| TimerNursingView {
         started_at: session.started_at,
         left_seconds: session.left_seconds.max(0),
         right_seconds: session.right_seconds.max(0),
         active_side: session.active_side.clone().unwrap_or_default(),
         side_since: session.side_since,
+        started_by: session.created_by_name.clone(),
     });
     let nursing_tile = NursingTileView {
         summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
-        legacy: nursing_legacy,
+        timer: nursing_timer,
     };
 
     let mut tiles = Vec::new();
@@ -1789,6 +1796,385 @@ async fn nursing_discard(
         return AppError::from(err).into_response();
     }
     home_after_nursing(&state, &user, &headers, &child, None).await
+}
+
+// ---------------------------------------------------------------------------
+// Shared timers: start, pause and finish from any device in the family.
+// The server owns the timer state (open sleep event / nursing session);
+// clients poll GET /timers/state and render whatever the server reports.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize)]
+struct SleepTimerJson {
+    event_id: i64,
+    started_at: i64,
+    started_by: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct NursingTimerJson {
+    started_at: i64,
+    left_seconds: i64,
+    right_seconds: i64,
+    active_side: Option<String>,
+    side_since: Option<i64>,
+    started_by: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct TimerStateJson {
+    child_id: i64,
+    server_now: i64,
+    sleep: Option<SleepTimerJson>,
+    nursing: Option<NursingTimerJson>,
+    toast: Option<String>,
+}
+
+fn timer_json(state: &TimerStateJson) -> Response {
+    let body = serde_json::to_string(state).unwrap_or_else(|_| "{}".to_string());
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(&mut response, "cache-control", "no-store");
+    response
+}
+
+fn timer_json_error(message: &str) -> Response {
+    let body = serde_json::json!({ "error": message }).to_string();
+    let mut response = (StatusCode::BAD_REQUEST, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(&mut response, "cache-control", "no-store");
+    response
+}
+
+async fn timer_context(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<(Connection, Child), Response> {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return Err(AppError::from(err).into_response()),
+    };
+    match current_child_for(&conn, user, headers).await {
+        Ok(Some(child)) => Ok((conn, child)),
+        Ok(None) => Err(timer_json_error("No child is selected.")),
+        Err(err) => Err(err.into_response()),
+    }
+}
+
+async fn build_timer_state(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    now: i64,
+    toast: Option<String>,
+) -> Result<TimerStateJson, AppError> {
+    let sleep = db::active_sleep(conn, user.family_id, child.id)
+        .await?
+        .map(|event| SleepTimerJson {
+            event_id: event.id,
+            started_at: event.started_at,
+            started_by: event.created_by_name,
+        });
+    let nursing = db::active_nursing(conn, user.family_id, child.id)
+        .await?
+        .map(|session| NursingTimerJson {
+            started_at: session.started_at,
+            left_seconds: session.left_seconds.max(0),
+            right_seconds: session.right_seconds.max(0),
+            active_side: session.active_side,
+            side_since: session.side_since,
+            started_by: session.created_by_name,
+        });
+    Ok(TimerStateJson {
+        child_id: child.id,
+        server_now: now,
+        sleep,
+        nursing,
+        toast,
+    })
+}
+
+async fn timer_state_response(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    toast: Option<String>,
+) -> Response {
+    match build_timer_state(conn, user, child, auth::now_ts(), toast).await {
+        Ok(state) => timer_json(&state),
+        Err(err) => err.into_response(),
+    }
+}
+
+/// Optional client-supplied timestamp (used only when a device adopts a
+/// timer it started offline). Future values clamp to the server time.
+fn timer_hint_ts(
+    raw: Option<&str>,
+    name: &str,
+    now: i64,
+    earliest: i64,
+    pre_birth_message: &str,
+) -> Result<Option<i64>, Response> {
+    let Some(text) = clean_opt(raw) else {
+        return Ok(None);
+    };
+    let Ok(value) = text.parse::<i64>() else {
+        return Err(timer_json_error(&format!("Invalid {name}.")));
+    };
+    if value < earliest {
+        return Err(timer_json_error(pre_birth_message));
+    }
+    Ok(Some(value.min(now)))
+}
+
+fn timer_hint_seconds(raw: Option<&str>, name: &str) -> Result<Option<i64>, Response> {
+    let Some(text) = clean_opt(raw) else {
+        return Ok(None);
+    };
+    match text.parse::<i64>() {
+        Ok(value) if (0..=600 * 60).contains(&value) => Ok(Some(value)),
+        _ => Err(timer_json_error(&format!("Invalid {name}."))),
+    }
+}
+
+fn timer_side(raw: Option<&str>, required: bool) -> Result<Option<String>, Response> {
+    match raw.map(str::trim).unwrap_or("") {
+        "left" => Ok(Some("left".to_string())),
+        "right" => Ok(Some("right".to_string())),
+        "" if !required => Ok(None),
+        _ => Err(timer_json_error("Choose a valid side.")),
+    }
+}
+
+async fn timer_state(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    timer_state_response(&conn, &user, &child, None).await
+}
+
+#[derive(Deserialize, Default)]
+struct SleepStartForm {
+    started_ts: Option<String>,
+}
+
+async fn sleep_start(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<SleepStartForm>,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let now = auth::now_ts();
+    let offset = tz_offset(&headers);
+    let earliest = match birth_start_ts(&child, offset) {
+        Ok(value) => value,
+        Err(message) => return timer_json_error(&message),
+    };
+    let started_at = match timer_hint_ts(
+        form.started_ts.as_deref(),
+        "sleep start time",
+        now,
+        earliest,
+        "Sleep time cannot be before the birth date.",
+    ) {
+        Ok(value) => value.unwrap_or(now),
+        Err(response) => return response,
+    };
+    match db::start_sleep(&conn, user.family_id, child.id, user.id, started_at, now).await {
+        Ok(_) => timer_state_response(&conn, &user, &child, None).await,
+        Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+async fn sleep_wake(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let now = auth::now_ts();
+    let toast = match db::wake_sleep(&conn, user.family_id, child.id, now).await {
+        Ok(db::SleepWakeOutcome::Woke) => "Wake-up logged.".to_string(),
+        Ok(db::SleepWakeOutcome::Discarded) => {
+            "That was a double-tap, so the sleep was not saved.".to_string()
+        }
+        Ok(db::SleepWakeOutcome::TooLong) => {
+            return timer_json_error("A sleep longer than 24 hours looks wrong. Check the times.")
+        }
+        Ok(db::SleepWakeOutcome::None) => "Wake-up already logged.".to_string(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    timer_state_response(&conn, &user, &child, Some(toast)).await
+}
+
+#[derive(Deserialize, Default)]
+struct NursingTimerStartForm {
+    side: Option<String>,
+    started_ts: Option<String>,
+    left_seconds: Option<String>,
+    right_seconds: Option<String>,
+    side_since: Option<String>,
+}
+
+async fn nursing_timer_start(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<NursingTimerStartForm>,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let now = auth::now_ts();
+    let offset = tz_offset(&headers);
+    let earliest = match birth_start_ts(&child, offset) {
+        Ok(value) => value,
+        Err(message) => return timer_json_error(&message),
+    };
+    let side = match timer_side(form.side.as_deref(), false) {
+        Ok(side) => side,
+        Err(response) => return response,
+    };
+    let started_at = match timer_hint_ts(
+        form.started_ts.as_deref(),
+        "nursing start time",
+        now,
+        earliest,
+        "Nursing time cannot be before the birth date.",
+    ) {
+        Ok(value) => value.unwrap_or(now),
+        Err(response) => return response,
+    };
+    let left_seconds = match timer_hint_seconds(form.left_seconds.as_deref(), "left time") {
+        Ok(value) => value.unwrap_or(0),
+        Err(response) => return response,
+    };
+    let right_seconds = match timer_hint_seconds(form.right_seconds.as_deref(), "right time") {
+        Ok(value) => value.unwrap_or(0),
+        Err(response) => return response,
+    };
+    let side_since_hint = match timer_hint_ts(
+        form.side_since.as_deref(),
+        "nursing side time",
+        now,
+        earliest,
+        "Nursing time cannot be before the birth date.",
+    ) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let side_since = side.as_ref().map(|_| {
+        side_since_hint
+            .unwrap_or(now)
+            .clamp(started_at, now)
+    });
+    match db::start_nursing(
+        &conn,
+        user.family_id,
+        child.id,
+        user.id,
+        side.as_deref(),
+        started_at,
+        left_seconds,
+        right_seconds,
+        side_since,
+        now,
+    )
+    .await
+    {
+        Ok(_) => timer_state_response(&conn, &user, &child, None).await,
+        Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct NursingTimerSideForm {
+    side: Option<String>,
+}
+
+async fn nursing_timer_side(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<NursingTimerSideForm>,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let side = match timer_side(form.side.as_deref(), true) {
+        Ok(Some(side)) => side,
+        Ok(None) => return timer_json_error("Choose a valid side."),
+        Err(response) => return response,
+    };
+    match db::toggle_nursing_side(&conn, user.family_id, child.id, &side, auth::now_ts()).await {
+        Ok(_) => timer_state_response(&conn, &user, &child, None).await,
+        Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct NursingTimerSaveForm {
+    note: Option<String>,
+}
+
+async fn nursing_timer_save(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<NursingTimerSaveForm>,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let note = match clean_note(form.note.as_deref()) {
+        Ok(note) => note,
+        Err(message) => return timer_json_error(&message),
+    };
+    let toast = match db::finish_nursing(&conn, user.family_id, child.id, user.id, auth::now_ts(), note).await {
+        Ok(db::NursingFinishOutcome::Saved) => "Nursing logged.".to_string(),
+        Ok(db::NursingFinishOutcome::Empty) => {
+            "That nursing session was empty, so it was not saved.".to_string()
+        }
+        Ok(db::NursingFinishOutcome::TooLong) => {
+            return timer_json_error("Nursing time must be 600 minutes or less per side.")
+        }
+        Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    timer_state_response(&conn, &user, &child, Some(toast)).await
+}
+
+async fn nursing_timer_discard(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    let (conn, child) = match timer_context(&state, &user, &headers).await {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let toast = match db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
+        Ok(true) => Some("Nursing discarded.".to_string()),
+        Ok(false) => None,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    timer_state_response(&conn, &user, &child, toast).await
 }
 
 #[derive(Deserialize, Default)]

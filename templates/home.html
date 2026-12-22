@@ -9,9 +9,8 @@
     <div class="empty-art" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </div>
-    <span class="eyebrow">Welcome to AugustBerry</span>
-    <h1>Add your little one to start tracking</h1>
-    <p class="page-sub">A name and birth date are all we need. SweetSpot uses age and sleep logs to suggest the next sleepy window.</p>
+    <h1>Add your child</h1>
+    <p class="page-sub">We need a name and a birth date. Once you've logged a few sleeps, SweetSpot estimates nap times from them.</p>
     {% if child_error %}<div class="alert alert-error" role="alert">{{ child_error }}</div>{% endif %}
     <form class="card form-card child-form" method="post" action="/children">
       <input type="hidden" name="next" value="/app">

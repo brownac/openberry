@@ -1,0 +1,33 @@
+# OpenBerry with Docker Compose — local SQLite on a named volume.
+#
+#   docker compose up -d --build
+#   docker compose logs -f
+#
+# Then open http://localhost:3000 (change BIND_PORT below to publish on a
+# different host port). For production, put this behind an HTTPS reverse
+# proxy (see README) and set COOKIE_SECURE=1.
+#
+# To use a remote Turso database instead, uncomment TURSO_DATABASE_URL /
+# TURSO_AUTH_TOKEN below (or put them in a .env file next to this compose
+# file) — the volume is then unused but harmless.
+
+services:
+  openberry:
+    build: .
+    image: openberry:latest
+    container_name: openberry
+    restart: unless-stopped
+    ports:
+      - "${BIND_PORT:-3000}:8080"
+    environment:
+      # The image listens on 8080 (PORT=8080) with its database at
+      # /data/openberry.db; only override these for remote Turso hosting.
+      # TURSO_DATABASE_URL: libsql://openberry-<org>.turso.io
+      # TURSO_AUTH_TOKEN: ${TURSO_AUTH_TOKEN:?set TURSO_AUTH_TOKEN}
+      COOKIE_SECURE: "${COOKIE_SECURE:-}"
+      RUST_LOG: "${RUST_LOG:-info}"
+    volumes:
+      - openberry-data:/data
+
+volumes:
+  openberry-data:

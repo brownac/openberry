@@ -195,8 +195,10 @@
     return hour12 + ":" + pad(minutes) + " " + suffix;
   }
 
-  // Timers run on this device and are saved in localStorage. They are sent to
-  // the server only when they are finished. The server keeps no live timer state.
+  // Timers are shared: the server owns the live state (an open sleep event
+  // and the nursing session row), so any device in the family can start,
+  // pause or finish a timer another device began. localStorage mirrors the
+  // last server state for display and ticking; polls keep it current.
   function readJson(key) {
     try {
       var raw = window.localStorage.getItem(key);
@@ -229,7 +231,9 @@
     var endedAt = Number(state.endedAt);
     return {
       startedAt: Number(state.startedAt),
-      endedAt: endedAt > 0 ? endedAt : null
+      endedAt: endedAt > 0 ? endedAt : null,
+      startedByName: typeof state.startedByName === "string" ? state.startedByName : "",
+      synced: !!state.synced
     };
   }
 
@@ -250,7 +254,9 @@
       activeSide: side,
       sideSince: side && since > 0 ? since : null,
       endedAt: endedAt > 0 ? endedAt : null,
-      legacy: !!state.legacy
+      legacy: !!state.legacy,
+      startedByName: typeof state.startedByName === "string" ? state.startedByName : "",
+      synced: !!state.synced
     };
   }
 
@@ -284,26 +290,40 @@
     if (element) element.hidden = !visible;
   }
 
-  // An in-progress timer from the older server-side flow is moved into local
-  // storage on the next page render, then finished like any other local timer.
-  function adoptLegacyTimers(container, childId) {
-    var sleepStart = Number(container.getAttribute("data-legacy-sleep-start") || "0");
-    if (sleepStart > 0 && !loadSleep(childId)) {
-      saveSleep(childId, { startedAt: sleepStart * 1000, endedAt: null });
+  // The home page carries the server's timer state in data attributes;
+  // mirror it locally (server wins) unless a finish from the older
+  // local-only flow is still waiting to be retried.
+  function seedTimersFromServer(container, childId) {
+    var sleepStart = Number(container.getAttribute("data-timer-sleep-start") || "0");
+    if (sleepStart > 0) {
+      var localSleep = loadSleep(childId);
+      if (!localSleep || !localSleep.endedAt) {
+        saveSleep(childId, {
+          startedAt: sleepStart * 1000,
+          endedAt: null,
+          startedByName: container.getAttribute("data-timer-sleep-by") || "",
+          synced: true
+        });
+      }
     }
-    var nursingStart = Number(container.getAttribute("data-legacy-nursing-start") || "0");
-    if (nursingStart > 0 && !loadNursing(childId)) {
-      var side = container.getAttribute("data-legacy-nursing-side") || "";
-      var since = Number(container.getAttribute("data-legacy-nursing-since") || "0");
-      saveNursing(childId, {
-        startedAt: nursingStart * 1000,
-        leftMs: Number(container.getAttribute("data-legacy-nursing-left") || "0") * 1000,
-        rightMs: Number(container.getAttribute("data-legacy-nursing-right") || "0") * 1000,
-        activeSide: side === "left" || side === "right" ? side : null,
-        sideSince: since > 0 ? since * 1000 : null,
-        endedAt: null,
-        legacy: true
-      });
+    var nursingStart = Number(container.getAttribute("data-timer-nursing-start") || "0");
+    if (nursingStart > 0) {
+      var localNursing = loadNursing(childId);
+      if (!localNursing || !localNursing.endedAt) {
+        var side = container.getAttribute("data-timer-nursing-side") || "";
+        var since = Number(container.getAttribute("data-timer-nursing-since") || "0");
+        saveNursing(childId, {
+          startedAt: nursingStart * 1000,
+          leftMs: Number(container.getAttribute("data-timer-nursing-left") || "0") * 1000,
+          rightMs: Number(container.getAttribute("data-timer-nursing-right") || "0") * 1000,
+          activeSide: side === "left" || side === "right" ? side : null,
+          sideSince: since > 0 ? since * 1000 : null,
+          endedAt: null,
+          legacy: false,
+          startedByName: container.getAttribute("data-timer-nursing-by") || "",
+          synced: true
+        });
+      }
     }
   }
 
@@ -323,7 +343,11 @@
     setVisible(idle, false);
     setVisible(active, true);
     setVisible(timer, true);
-    if (startedLabel) startedLabel.textContent = "Started " + formatClockTime(state.startedAt);
+    if (startedLabel) {
+      var startedText = "Started " + formatClockTime(state.startedAt);
+      if (state.startedByName) startedText += " · by " + state.startedByName;
+      startedLabel.textContent = startedText;
+    }
     if (actionLabel) actionLabel.textContent = state.endedAt ? "Save sleep" : "Wake up";
     var endMs = state.endedAt || Date.now();
     timer.textContent = clockString((Math.max(0, endMs - state.startedAt)) / 1000);
@@ -351,7 +375,11 @@
       }
     });
     var summary = container.querySelector("[data-nursing-summary]");
-    if (summary) summary.textContent = "Started " + formatClockTime(state.startedAt);
+    if (summary) {
+      var nursingStartedText = "Started " + formatClockTime(state.startedAt);
+      if (state.startedByName) nursingStartedText += " · by " + state.startedByName;
+      summary.textContent = nursingStartedText;
+    }
   }
 
   function syncNursingTile(container, childId) {
@@ -371,17 +399,23 @@
     updateNursingTexts(container, state);
   }
 
+  function renderTimersFromLocal(container, childId) {
+    syncSleepTile(container, childId);
+    syncNursingTile(container, childId);
+  }
+
   function syncHomeTimers() {
     var container = homeContainer();
     if (!container) return;
     var childId = currentChildId();
     if (!childId) return;
-    adoptLegacyTimers(container, childId);
-    syncSleepTile(container, childId);
-    syncNursingTile(container, childId);
+    seedTimersFromServer(container, childId);
+    renderTimersFromLocal(container, childId);
+    pollTimerState(false);
   }
 
   function tickTimers() {
+    pollTimerState(false);
     var container = homeContainer();
     if (!container) return;
     var childId = currentChildId();
@@ -410,6 +444,39 @@
       },
       body: params.toString(),
       credentials: "same-origin"
+    });
+  }
+
+  function postTimerJson(url, data) {
+    var params = new URLSearchParams();
+    Object.keys(data).forEach(function (key) {
+      var value = data[key];
+      if (value === null || value === undefined) return;
+      params.append(key, String(value));
+    });
+    return fetch(url, {
+      method: "POST",
+      headers: {
+        "HX-Request": "true",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+      },
+      body: params.toString(),
+      credentials: "same-origin"
+    }).then(function (response) {
+      return response.text().then(function (text) {
+        var parsed = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch (error) {}
+        if (!response.ok) {
+          var message = (parsed && parsed.error) || extractErrorMessage(text);
+          var err = new Error(message);
+          err.timerMessage = message;
+          throw err;
+        }
+        if (!parsed) throw new Error("Something went wrong. Try again.");
+        return parsed;
+      });
     });
   }
 
@@ -469,16 +536,199 @@
     });
   }
 
+  // ------------------------------------------------------- Shared timer sync
+  var timerActionBusy = false;
+  var timerPollInFlight = false;
+  var lastTimerPollAt = 0;
+  var adoptedLocalTimers = false;
+  var TIMER_POLL_MS = 5000;
+
+  function refreshHomeAfterTimerFinish() {
+    if (window.location.pathname !== "/app") return;
+    if (typeof loadFragment !== "function" || typeof renderContent !== "function") return;
+    clearNavCache();
+    loadFragment("/app")
+      .then(function (html) {
+        if (window.location.pathname === "/app") renderContent(html, false);
+      })
+      .catch(function () {});
+  }
+
+  // Mirrors a server timer state into local storage and re-renders the
+  // tiles. A timer a pending legacy finish owns (endedAt set) is left
+  // alone; otherwise the server state always wins.
+  function applyTimerState(state, opts) {
+    opts = opts || {};
+    var container = homeContainer();
+    if (!container || !state) return;
+    var childId = currentChildId();
+    if (!childId || String(state.child_id) !== String(childId)) return;
+    var disappeared = false;
+    var prevSleep = loadSleep(childId);
+    if (!prevSleep || !prevSleep.endedAt) {
+      if (state.sleep) {
+        saveSleep(childId, {
+          startedAt: Number(state.sleep.started_at) * 1000,
+          endedAt: null,
+          startedByName: state.sleep.started_by || "",
+          synced: true
+        });
+      } else {
+        if (prevSleep) disappeared = true;
+        saveSleep(childId, null);
+      }
+    }
+    var prevNursing = loadNursing(childId);
+    if (!prevNursing || !prevNursing.endedAt) {
+      if (state.nursing) {
+        var side = state.nursing.active_side;
+        var since = Number(state.nursing.side_since);
+        saveNursing(childId, {
+          startedAt: Number(state.nursing.started_at) * 1000,
+          leftMs: Math.max(0, Number(state.nursing.left_seconds) || 0) * 1000,
+          rightMs: Math.max(0, Number(state.nursing.right_seconds) || 0) * 1000,
+          activeSide: side === "left" || side === "right" ? side : null,
+          sideSince: side && since > 0 ? since * 1000 : null,
+          endedAt: null,
+          legacy: false,
+          startedByName: state.nursing.started_by || "",
+          synced: true
+        });
+      } else {
+        if (prevNursing) disappeared = true;
+        saveNursing(childId, null);
+      }
+    }
+    renderTimersFromLocal(container, childId);
+    if (disappeared && !opts.ownFinish) refreshHomeAfterTimerFinish();
+  }
+
+  // A timer started offline by the previous local-only version (never
+  // marked synced) is adopted into the shared state, once. Resolves to
+  // the state to apply, or "keep-local" when adoption failed.
+  function adoptUnsyncedTimers(state) {
+    var childId = currentChildId();
+    if (!childId || adoptedLocalTimers) return Promise.resolve(null);
+    adoptedLocalTimers = true;
+    var localSleep = loadSleep(childId);
+    var localNursing = loadNursing(childId);
+    var adoptSleep = !!(localSleep && !localSleep.endedAt && !localSleep.synced && !state.sleep);
+    var adoptNursing = !!(
+      localNursing &&
+      !localNursing.endedAt &&
+      !localNursing.synced &&
+      !state.nursing
+    );
+    if (!adoptSleep && !adoptNursing) return Promise.resolve(null);
+    var chain = Promise.resolve(state);
+    if (adoptSleep) {
+      chain = chain.then(function (current) {
+        var again = loadSleep(childId);
+        if (!again || again.startedAt !== localSleep.startedAt || again.endedAt) return current;
+        return postTimerJson("/timers/sleep/start", {
+          started_ts: Math.floor(localSleep.startedAt / 1000)
+        });
+      });
+    }
+    if (adoptNursing) {
+      chain = chain.then(function (current) {
+        var again = loadNursing(childId);
+        if (!again || again.startedAt !== localNursing.startedAt || again.endedAt) return current;
+        return postTimerJson("/timers/nursing/start", {
+          side: localNursing.activeSide || "",
+          started_ts: Math.floor(localNursing.startedAt / 1000),
+          left_seconds: Math.floor(localNursing.leftMs / 1000),
+          right_seconds: Math.floor(localNursing.rightMs / 1000),
+          side_since: localNursing.sideSince ? Math.floor(localNursing.sideSince / 1000) : ""
+        });
+      });
+    }
+    return chain.catch(function () {
+      return "keep-local";
+    });
+  }
+
+  function pollTimerState(force) {
+    if (timerPollInFlight || navigator.onLine === false) return Promise.resolve();
+    var childId = currentChildId();
+    if (!childId) return Promise.resolve();
+    var nowMs = Date.now();
+    if (!force && nowMs - lastTimerPollAt < TIMER_POLL_MS) return Promise.resolve();
+    timerPollInFlight = true;
+    lastTimerPollAt = nowMs;
+    return fetch("/timers/state", { credentials: "same-origin", cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("timer poll failed");
+        return response.json();
+      })
+      .then(function (state) {
+        var localSleep = loadSleep(childId);
+        var localNursing = loadNursing(childId);
+        if ((localSleep && localSleep.endedAt) || (localNursing && localNursing.endedAt)) {
+          // An older offline finish is still being retried; let it land
+          // before trusting the server state again.
+          retryPendingTimers();
+          return;
+        }
+        return adoptUnsyncedTimers(state).then(function (adopted) {
+          if (adopted === "keep-local") return;
+          applyTimerState(adopted || state, {});
+        });
+      })
+      .catch(function () {})
+      .then(function () {
+        timerPollInFlight = false;
+      });
+  }
+
+  function runTimerAction(requestFn, opts) {
+    if (timerActionBusy) return Promise.resolve();
+    timerActionBusy = true;
+    return requestFn()
+      .then(function (state) {
+        applyTimerState(state, { ownFinish: !!(opts && opts.finish) });
+        if (state && state.toast) showToast(state.toast);
+        if (opts && opts.finish) refreshHomeAfterTimerFinish();
+      })
+      .catch(function (error) {
+        if (error && error.timerMessage) showToast(error.timerMessage);
+        else if (navigator.onLine === false) {
+          showToast("You're offline. Timer changes need a connection, so nothing was changed.");
+        } else {
+          showToast("Could not sync the timer. Check your connection and try again.");
+        }
+        pollTimerState(true);
+      })
+      .then(function () {
+        timerActionBusy = false;
+      });
+  }
+
   var committingSleep = {};
   var committingNursing = {};
 
   function startSleep(childId) {
-    if (loadSleep(childId)) return;
-    saveSleep(childId, { startedAt: Date.now(), endedAt: null });
-    syncHomeTimers();
+    if (loadSleep(childId) || timerActionBusy) return;
+    runTimerAction(function () {
+      return postTimerJson("/timers/sleep/start", {});
+    });
   }
 
   function submitSleep(childId) {
+    if (committingSleep[childId] || timerActionBusy) return;
+    var state = loadSleep(childId);
+    if (!state) return;
+    if (state.endedAt) {
+      // A wake-up recorded offline by the previous version, still unsaved.
+      submitSleepLegacy(childId);
+      return;
+    }
+    runTimerAction(function () {
+      return postTimerJson("/timers/sleep/wake", {});
+    }, { finish: true });
+  }
+
+  function submitSleepLegacy(childId) {
     if (committingSleep[childId]) return;
     var state = loadSleep(childId);
     if (!state) return;
@@ -514,39 +764,38 @@
   }
 
   function startNursing(childId, side) {
-    if (loadNursing(childId)) return;
-    var nowMs = Date.now();
-    saveNursing(childId, {
-      startedAt: nowMs,
-      leftMs: 0,
-      rightMs: 0,
-      activeSide: side,
-      sideSince: nowMs,
-      endedAt: null,
-      legacy: false
+    if (loadNursing(childId) || timerActionBusy) return;
+    runTimerAction(function () {
+      return postTimerJson("/timers/nursing/start", { side: side });
     });
-    syncHomeTimers();
   }
 
   function clickNursingSide(childId, side) {
     var state = loadNursing(childId);
-    if (!state || state.endedAt) return;
-    var nowMs = Date.now();
-    var totals = nursingTotals(state, nowMs);
-    state.leftMs = totals.leftMs;
-    state.rightMs = totals.rightMs;
-    if (state.activeSide === side) {
-      state.activeSide = null;
-      state.sideSince = null;
-    } else {
-      state.activeSide = side;
-      state.sideSince = nowMs;
-    }
-    saveNursing(childId, state);
-    syncHomeTimers();
+    if (!state || state.endedAt || timerActionBusy) return;
+    runTimerAction(function () {
+      return postTimerJson("/timers/nursing/side", { side: side });
+    });
   }
 
   function submitNursing(childId) {
+    if (committingNursing[childId] || timerActionBusy) return;
+    var state = loadNursing(childId);
+    if (!state) return;
+    if (state.endedAt) {
+      // A save recorded offline by the previous version, still unsaved.
+      submitNursingLegacy(childId);
+      return;
+    }
+    var container = homeContainer();
+    var noteInput = container ? container.querySelector("[data-nursing-note]") : null;
+    var note = noteInput ? noteInput.value : "";
+    runTimerAction(function () {
+      return postTimerJson("/timers/nursing/save", { note: note });
+    }, { finish: true });
+  }
+
+  function submitNursingLegacy(childId) {
     if (committingNursing[childId]) return;
     var state = loadNursing(childId);
     if (!state) return;
@@ -614,6 +863,12 @@
   function discardNursing(childId) {
     var state = loadNursing(childId);
     if (!state) return;
+    if (!state.endedAt && state.synced) {
+      runTimerAction(function () {
+        return postTimerJson("/timers/nursing/discard", {});
+      });
+      return;
+    }
     saveNursing(childId, null);
     syncHomeTimers();
     showToast("Nursing discarded.");
@@ -678,6 +933,12 @@
 
   window.addEventListener("online", retryPendingTimers);
   window.addEventListener("storage", syncHomeTimers);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) pollTimerState(true);
+  });
+  window.addEventListener("focus", function () {
+    pollTimerState(true);
+  });
   document.body.addEventListener("htmx:afterSettle", syncHomeTimers);
   syncHomeTimers();
   window.setInterval(tickTimers, 1000);
@@ -853,7 +1114,7 @@
     var seq = ++navSeq;
     // Optimistic: switch tab, title and URL before any data loads.
     setActiveTab(tab);
-    document.title = TAB_TITLES[tab] + " · AugustBerry";
+    document.title = TAB_TITLES[tab] + " · OpenBerry";
     if (push) {
       window.history.pushState({}, "", url.pathname + url.search + url.hash);
     }
@@ -1023,7 +1284,7 @@
     document.querySelectorAll("#install-btn").forEach(function (button) {
       button.hidden = true;
     });
-    showToast("AugustBerry installed.");
+    showToast("OpenBerry installed.");
   });
   document.addEventListener("click", function (event) {
     var button = event.target.closest("#install-btn");

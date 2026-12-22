@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <span class="eyebrow">Insights</span>
-    <h1>Patterns &amp; little wins</h1>
+    <h1>Last 7 days</h1>
     <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · last 7 days</p>
   </div>
 </div>
@@ -66,7 +66,7 @@
 <section class="card milestones-card" id="milestones-card">
   <div class="card-head">
     <h2>Milestones</h2>
-    <span>Little wins worth keeping</span>
+    <span>Milestones you've saved</span>
   </div>
   {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
   <form class="milestone-form" method="post" action="/events">
@@ -94,19 +94,19 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty-note">No milestones yet. Save the first smile, step, or word.</p>
+  <p class="empty-note">No milestones saved yet.</p>
   {% endif %}
 </section>
 {% elif selected_child %}
 <div class="empty-card card">
-  <h2>Insights are still settling in</h2>
-  <p>We could not load insights right now. Try refreshing the page.</p>
+  <h2>Couldn't load insights</h2>
+  <p>Try refreshing the page.</p>
 </div>
 {% else %}
 <div class="empty-card card">
   <span class="eyebrow">No child profile yet</span>
   <h2>Add a child to see insights</h2>
-  <p>Age-based guidance, weekly averages, and milestones appear here once you add your little one.</p>
+  <p>Weekly averages, guidance for your child's age, and milestones appear here once you add a child.</p>
   <a class="btn btn-primary" href="/app">Add a child</a>
 </div>
 {% endif %}

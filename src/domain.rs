@@ -394,16 +394,16 @@ pub fn sweetspot(
     };
     let source = match observed {
         Some((_, count)) => format!(
-            "Age guidance + {count} recent wake window{}",
+            "age and {count} recent wake window{}",
             if count == 1 { "" } else { "s" }
         ),
-        None => "Age-based wake-window guidance".to_string(),
+        None => "age only".to_string(),
     };
 
     let mut view = SweetSpotView {
         status: "none".to_string(),
-        headline: "Find the next sleepy window".to_string(),
-        subline: "Log one sleep to start SweetSpot predictions.".to_string(),
+        headline: "No prediction yet".to_string(),
+        subline: "Log a sleep and SweetSpot will estimate the next nap from it.".to_string(),
         detail: format!("Typical wake window at this age: {typical_window}."),
         ring_label: format_duration_short(baseline),
         progress: 0,
@@ -426,9 +426,9 @@ pub fn sweetspot(
         view.status = "asleep".to_string();
         view.headline = format!("Asleep for {}", format_duration_short(elapsed));
         view.subline = if remaining > 0 {
-            format!("Typical wake around {}", format_time(wake_at, offset))
+            format!("Usually wakes around {}", format_time(wake_at, offset))
         } else {
-            format!("Typical wake passed at {}", format_time(wake_at, offset))
+            format!("Was expected to wake at {}", format_time(wake_at, offset))
         };
         view.detail = format!("Fell asleep at {} · {source}.", format_time(start, offset));
         view.ring_label = if remaining > 0 {
@@ -488,7 +488,7 @@ pub fn sweetspot(
         view.status = "open".to_string();
         view.headline = "Sleep window is open".to_string();
         view.subline = format!(
-            "It opened {} — watch for sleepy cues.",
+            "Opened {}. Watch for tired signs.",
             time_ago(target, now)
         );
         view.ring_label = "now".to_string();
@@ -1135,51 +1135,51 @@ pub fn guidance_for_age(age_days: i64) -> Guidance {
     let (title, sleep, feeding, play) = if age_days < 90 {
         (
             "Newborn · 0–3 months",
-            "Most newborns sleep 14–17 hours a day in short stretches. Follow sleepy cues and keep wake windows short, often 45–90 minutes at first.",
-            "Expect about 8–12 feeds in 24 hours. Feed on demand and watch for hunger cues such as rooting and hand-to-mouth movements.",
-            "Use short, calm awake windows for talking, singing, skin-to-skin, and supervised tummy time while your baby is awake.",
+            "Newborns sleep 14–17 hours a day, in short stretches. Wake windows are usually 45–90 minutes at first. Watch for tired signs like yawning or staring.",
+            "Expect roughly 8–12 feeds a day. Feed when your baby seems hungry: rooting, sucking on hands, turning toward touch.",
+            "Keep awake time short and calm. Talk and sing, do skin-to-skin, and give short periods of supervised tummy time.",
         )
     } else if age_days < 180 {
         (
             "3–6 months",
-            "Many babies sleep 12–16 hours a day, including 3–4 naps. Wake windows are often around 1.5–2.5 hours.",
-            "Milk is still the main food. Around 6 months, ask your pediatrician about starting iron-rich solids and allergy guidance.",
-            "Practice reaching, batting, and rolling. Read together and narrate everyday moments.",
+            "Most babies sleep 12–16 hours a day, with 3–4 naps. Wake windows are often 1.5–2.5 hours.",
+            "Milk is still the main food. Around 6 months, ask your pediatrician when to start solids — especially iron-rich foods — and about allergens.",
+            "Babies practise reaching, batting, and rolling now. Read aloud and talk through what you're doing during the day.",
         )
     } else if age_days < 270 {
         (
             "6–9 months",
-            "Aim for 12–15 hours a day. Most babies take 2–3 naps and begin sleeping longer stretches at night.",
-            "Offer iron-rich foods alongside breast milk or formula. Try new textures and always supervise meals.",
-            "Practice sitting, reaching, and peekaboo. Keep floors safe for rolling, scooting, and early crawling.",
+            "Aim for 12–15 hours a day. Most babies have 2–3 naps and start sleeping longer stretches at night.",
+            "Offer iron-rich foods with breast milk or formula. Introduce new textures gradually and stay nearby during meals.",
+            "Practise sitting and reaching, and play peekaboo. Keep the floor clear for rolling, scooting, and early crawling.",
         )
     } else if age_days < 365 {
         (
             "9–12 months",
-            "Many babies sleep 12–15 hours a day with 2 naps. A consistent bedtime routine helps sleep settle.",
-            "Offer 2–3 meals plus snacks with a variety of textures. Let your baby practice self-feeding with safe finger foods.",
-            "Cruising, pulling up, and babbling are common. Name objects and respond to your baby's sounds.",
+            "Many babies sleep 12–15 hours a day with 2 naps. A regular bedtime routine tends to help.",
+            "Offer 3 meals and snacks, with a variety of textures. Let your baby pick up soft finger foods and feed themselves.",
+            "Pulling up, cruising, and babbling are common now. Name what you see and answer your baby's sounds.",
         )
     } else if age_days < 548 {
         (
             "12–18 months",
-            "Most toddlers need 11–14 hours a day. The shift from 2 naps to 1 often happens in this range.",
-            "Serve family meals with 3 meals and 2 snacks. Offer milk in an open cup and limit juice.",
-            "Walking, pointing, and first words grow fast. Give simple choices and name feelings.",
+            "Toddlers need 11–14 hours a day. Many drop from 2 naps to 1 somewhere in this range.",
+            "Serve 3 meals and 2 snacks. Offer milk in an open cup and keep juice to a minimum.",
+            "Walking, pointing, and first words develop quickly. Offer simple choices — \"this one or that one?\" — and put feelings into words.",
         )
     } else if age_days < 1096 {
         (
             "18–36 months",
-            "Toddlers typically sleep 11–14 hours a day. Many still take 1 nap; quiet time can replace a dropped nap.",
-            "Offer balanced meals and snacks, and let your child decide how much to eat from what you serve.",
-            "Big movement and pretend play help development. Expect big feelings and stay calm and consistent.",
+            "Toddlers sleep 11–14 hours a day. Many still nap once; quiet time works if a nap is dropped.",
+            "Offer regular meals and snacks. Serve the food and let your child decide how much to eat.",
+            "Expect lots of movement, pretend play, and big feelings. Calm, consistent responses help.",
         )
     } else {
         (
             "3+ years",
-            "Preschoolers need 10–13 hours a day, often with a 1-hour quiet time instead of a nap.",
-            "Keep regular meals and snacks with water as the usual drink. Involve kids in simple food choices.",
-            "Aim for active play every day. Play turn-taking games and read together.",
+            "Preschoolers need 10–13 hours a day. Most no longer nap, but an hour of quiet time can help.",
+            "Keep regular meals and snacks, with water as the usual drink. Let your child help choose foods and do simple jobs.",
+            "Aim for active play every day. Try turn-taking games and read together.",
         )
     };
     Guidance {
@@ -1282,7 +1282,7 @@ pub fn build_insight_cards(
         InsightCard {
             label: "Avg naps / day".to_string(),
             value: format!("{avg_naps:.1}"),
-            hint: "Starts 6am–8pm".to_string(),
+            hint: "Daytime naps only".to_string(),
         },
         InsightCard {
             label: "Avg wake window".to_string(),
@@ -1302,7 +1302,7 @@ pub fn build_insight_cards(
         InsightCard {
             label: "Logs this week".to_string(),
             value: total_logs.to_string(),
-            hint: "Every log helps".to_string(),
+            hint: "All entries, last 7 days".to_string(),
         },
     ]
 }
@@ -1375,7 +1375,7 @@ mod tests {
         let now = parse_local_datetime("2026-12-17T10:30", 0).unwrap();
         let view = sweetspot(150, &[], None, now, 0);
         assert_eq!(view.status, "none");
-        assert!(view.subline.contains("Log one sleep"));
+        assert!(view.subline.contains("Log a sleep"));
     }
 
     #[test]

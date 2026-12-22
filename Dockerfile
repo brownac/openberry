@@ -23,16 +23,16 @@ RUN apt-get update \
   && chown app:app /app /data
 
 WORKDIR /app
-COPY --from=build /src/target/release/augustberry /usr/local/bin/augustberry
+COPY --from=build /src/target/release/openberry /usr/local/bin/openberry
 
 # Vercel routes container traffic to $PORT; main.rs binds 0.0.0.0:$PORT when
 # BIND_ADDR is unset. 8080 avoids needing a privileged port for the non-root
 # user below. Override TURSO_DATABASE_URL with a remote libsql:// URL for
 # durable storage (required on Vercel).
 ENV PORT=8080 \
-    TURSO_DATABASE_URL=file:/data/huckleberry.db \
+    TURSO_DATABASE_URL=file:/data/openberry.db \
     RUST_LOG=info
 
 USER app
 EXPOSE 8080
-CMD ["augustberry"]
+CMD ["openberry"]

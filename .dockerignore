@@ -1,6 +1,10 @@
 target
 .git
 .env
+.env.*
+!.env.example
+.vercel
+.freebuff
 *.db
 *.db-shm
 *.db-wal

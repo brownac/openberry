@@ -8,12 +8,11 @@
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </span>
-    <span>AugustBerry</span>
+    <span>OpenBerry</span>
   </a>
   <section class="auth-card card">
-    <span class="eyebrow">Start tracking</span>
     <h1>Create your account</h1>
-    <p class="auth-sub">Set up your family, then add your little one.</p>
+    <p class="auth-sub">This creates your family account. You'll add your child next.</p>
     {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/signup" class="auth-form">
       <label>Your name

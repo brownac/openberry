@@ -9,7 +9,7 @@
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
       </span>
-      <span>AugustBerry</span>
+      <span>OpenBerry</span>
     </a>
     <nav class="side-links" aria-label="Main navigation">
       <a href="/app" data-tab="home" class="side-link {% if active_nav == 'home' %}active{% endif %}">
@@ -39,11 +39,11 @@
   <div class="app-main">
     <div class="nav-progress" id="nav-progress" hidden aria-hidden="true"><span></span></div>
     <header class="topbar">
-      <a href="/app" class="mobile-brand" aria-label="AugustBerry home">
+      <a href="/app" class="mobile-brand" aria-label="OpenBerry home">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
         </span>
-        <span>AugustBerry</span>
+        <span>OpenBerry</span>
       </a>
       {% if children %}
       <form class="child-switch" action="/children/select" method="post" hx-post="/children/select" hx-trigger="change" hx-swap="none">
@@ -55,8 +55,6 @@
         </select>
         <noscript><button type="submit" class="btn btn-small btn-secondary">Switch</button></noscript>
       </form>
-      {% else %}
-      <span class="topbar-title">Baby tracking, made gentle</span>
       {% endif %}
       <div class="topbar-right">
         <span class="offline-pill" id="offline-pill" hidden>Offline</span>

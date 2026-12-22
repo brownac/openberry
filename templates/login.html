@@ -8,12 +8,10 @@
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </span>
-    <span>AugustBerry</span>
+    <span>OpenBerry</span>
   </a>
   <section class="auth-card card">
-    <span class="eyebrow">Welcome back</span>
     <h1>Sign in</h1>
-    <p class="auth-sub">Pick up where your family left off.</p>
     {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login" class="auth-form">
       <label>Email
@@ -24,7 +22,7 @@
       </label>
       <button type="submit" class="btn btn-primary btn-block">Sign in</button>
     </form>
-    <p class="auth-switch">New to AugustBerry? <a href="/signup">Create an account</a></p>
+    <p class="auth-switch">New to OpenBerry? <a href="/signup">Create an account</a></p>
   </section>
   <p class="fine auth-fine">Independent clone built with Rust, htmx and Turso.</p>
 </main>

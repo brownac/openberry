@@ -3,8 +3,7 @@
 {% block app_content %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Settings</span>
-    <h1>Your family &amp; app</h1>
+    <h1>Settings</h1>
     <p class="page-sub">{{ user.name }} · {{ user.email }}</p>
   </div>
 </div>
@@ -89,7 +88,9 @@
       <h2>Import from Huckleberry</h2>
       <span>CSV export</span>
     </div>
-    <p>Moving from the real Huckleberry app? In Huckleberry, open the child profile and choose <strong>Export tracking data as CSV</strong>, then download the file from the email it sends you (one file per child). Upload that file here to review it first — you&rsquo;ll see counts by log type, sample entries, duplicates and skipped rows before anything is saved. Confirming adds its history — sleep, nursing (per side), bottles, diapers, pumping, solids, growth, medicine, temperature and activities — to this child&rsquo;s log. File times have no time zone in the export, so they are read in this browser&rsquo;s time zone. Uploading the same file again skips entries that are already here.</p>
+    <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
+    <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
+    <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
     {% if settings.children %}
     <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
       <div class="field-row">
@@ -133,8 +134,8 @@
       <h2>Install the app</h2>
       <span>PWA</span>
     </div>
-    <p>Add AugustBerry to your home screen for a full-screen app feel. The app shell works offline; new logs need a connection.</p>
-    <button type="button" class="btn btn-primary" id="install-btn" hidden>Install AugustBerry</button>
+    <p>Add OpenBerry to your home screen. Timers can start offline; saving an entry needs a connection.</p>
+    <button type="button" class="btn btn-primary" id="install-btn" hidden>Install OpenBerry</button>
     <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
   </section>
 

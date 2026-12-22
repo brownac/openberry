@@ -24,4 +24,4 @@ test: ## Run unit tests
 	cargo test
 
 clean: ## Remove build output and the local database
-	rm -rf target huckleberry.db huckleberry.db-shm huckleberry.db-wal
+	rm -rf target openberry.db openberry.db-shm openberry.db-wal

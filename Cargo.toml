@@ -1,8 +1,10 @@
 [package]
-name = "augustberry"
+name = "openberry"
 version = "0.1.0"
 edition = "2021"
-description = "A baby tracker PWA built with Rust, htmx and Turso/libSQL"
+description = "OpenBerry — a self-hostable baby tracker PWA built with Rust, htmx and Turso/libSQL"
+license = "MIT"
+repository = "https://github.com/brownac/openberry"
 publish = false
 
 [dependencies]

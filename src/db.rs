@@ -4,7 +4,11 @@ use std::time::Duration;
 use libsql::{params, Builder, Connection, Database, Row};
 use serde::Serialize;
 
-pub const DEFAULT_URL: &str = "file:huckleberry.db";
+pub const DEFAULT_URL: &str = "file:openberry.db";
+
+/// Database filename used before the rename to OpenBerry. Adopted
+/// automatically on first boot — see `adopt_legacy_database`.
+const LEGACY_DB_FILE: &str = "huckleberry.db";
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS families (
@@ -163,6 +167,7 @@ impl Db {
                 .map_err(|err| format!("could not open remote database: {err}"))?
         } else {
             let path = url.strip_prefix("file:").unwrap_or(url);
+            adopt_legacy_database(path);
             Builder::new_local(path)
                 .build()
                 .await
@@ -193,6 +198,55 @@ impl Db {
             .await
             .map_err(|err| format!("could not apply database schema: {err}"))?;
         Ok(())
+    }
+}
+
+/// If the database at `path` does not exist yet but a pre-rename database
+/// sits next to it under the legacy filename, rename it (plus any -wal/-shm
+/// sidecars) so an upgraded install keeps its data instead of starting empty.
+fn adopt_legacy_database(path: &str) {
+    use std::path::Path;
+
+    let target = Path::new(path);
+    if target.exists() || target.file_name().is_none() {
+        return;
+    }
+    let Some(dir) = target.parent() else {
+        return;
+    };
+    let legacy = dir.join(LEGACY_DB_FILE);
+    if !legacy.exists() {
+        return;
+    }
+    for suffix in ["", "-wal", "-shm"] {
+        let from = if suffix.is_empty() {
+            legacy.clone()
+        } else {
+            let mut name = legacy.clone().into_os_string();
+            name.push(suffix);
+            std::path::PathBuf::from(name)
+        };
+        if !from.exists() {
+            continue;
+        }
+        let to_name = format!(
+            "{}{}",
+            target.file_name().unwrap().to_string_lossy(),
+            suffix
+        );
+        let to = dir.join(to_name);
+        match std::fs::rename(&from, &to) {
+            Ok(()) => tracing::info!(
+                from = %from.display(),
+                to = %to.display(),
+                "adopted pre-rename database file"
+            ),
+            Err(err) => tracing::warn!(
+                from = %from.display(),
+                error = %err,
+                "could not adopt pre-rename database file; starting with a new database"
+            ),
+        }
     }
 }
 
@@ -414,6 +468,7 @@ pub struct NursingSession {
     pub right_seconds: i64,
     pub active_side: Option<String>,
     pub side_since: Option<i64>,
+    pub created_by_name: String,
 }
 
 pub async fn active_nursing(
@@ -423,10 +478,11 @@ pub async fn active_nursing(
 ) -> libsql::Result<Option<NursingSession>> {
     let mut rows = conn
         .query(
-            "SELECT started_at, left_seconds, right_seconds, active_side, side_since
-             FROM nursing_sessions
-             WHERE family_id = ?1 AND child_id = ?2
-             ORDER BY id DESC LIMIT 1",
+            "SELECT s.started_at, s.left_seconds, s.right_seconds, s.active_side, s.side_since,
+                    COALESCE(u.name, 'Caregiver')
+             FROM nursing_sessions s LEFT JOIN users u ON u.id = s.created_by
+             WHERE s.family_id = ?1 AND s.child_id = ?2
+             ORDER BY s.id DESC LIMIT 1",
             [family_id, child_id],
         )
         .await?;
@@ -437,9 +493,253 @@ pub async fn active_nursing(
             right_seconds: row.get(2)?,
             active_side: row.get(3)?,
             side_since: row.get(4)?,
+            created_by_name: row.get(5)?,
         })),
         None => Ok(None),
     }
+}
+
+/// Totals including the in-progress side segment, computed against `now`.
+fn nursing_accumulated(session: &NursingSession, now: i64) -> (i64, i64) {
+    let mut left = session.left_seconds.max(0);
+    let mut right = session.right_seconds.max(0);
+    if let (Some(side), Some(since)) = (session.active_side.as_deref(), session.side_since) {
+        let elapsed = (now - since).max(0);
+        match side {
+            "left" => left += elapsed,
+            "right" => right += elapsed,
+            _ => {}
+        }
+    }
+    (left, right)
+}
+
+fn seconds_to_minutes(seconds: i64) -> i64 {
+    if seconds <= 0 {
+        0
+    } else {
+        (seconds + 59) / 60
+    }
+}
+
+/// Starts the shared sleep timer for a child, or returns the one already
+/// running (started from any device in the family). The timer is the open
+/// `sleep` event row (`ended_at IS NULL`), so SweetSpot and daily totals
+/// see it exactly as they saw the old server-side timer.
+pub async fn start_sleep(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    user_id: i64,
+    started_at: i64,
+    now: i64,
+) -> libsql::Result<Event> {
+    if let Some(active) = active_sleep(conn, family_id, child_id).await? {
+        return Ok(active);
+    }
+    insert_event(
+        conn,
+        &NewEvent {
+            family_id,
+            child_id,
+            kind: "sleep".to_string(),
+            started_at,
+            ended_at: None,
+            created_by: user_id,
+            created_at: now,
+            ..Default::default()
+        },
+    )
+    .await?;
+    // Two devices starting at the same moment can both pass the check
+    // above; keep only the earliest open row.
+    let sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
+         AND e.kind = 'sleep' AND e.ended_at IS NULL
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn.query(&sql, [family_id, child_id]).await?;
+    let opens = collect_events(rows).await?;
+    for extra in opens.iter().skip(1) {
+        delete_event(conn, family_id, extra.id).await?;
+    }
+    match active_sleep(conn, family_id, child_id).await? {
+        Some(active) => Ok(active),
+        None => Err(libsql::Error::QueryReturnedNoRows),
+    }
+}
+
+pub enum SleepWakeOutcome {
+    Woke,
+    /// Woken within a second of starting — treated as a double-tap.
+    Discarded,
+    /// Running for over 24 hours; the timer is left running.
+    TooLong,
+    /// No timer was running (another device already woke the child).
+    None,
+}
+
+/// Ends the shared sleep timer, whoever started it.
+pub async fn wake_sleep(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    now: i64,
+) -> libsql::Result<SleepWakeOutcome> {
+    let Some(active) = active_sleep(conn, family_id, child_id).await? else {
+        return Ok(SleepWakeOutcome::None);
+    };
+    let duration = now - active.started_at;
+    if duration < 1 {
+        delete_event(conn, family_id, active.id).await?;
+        return Ok(SleepWakeOutcome::Discarded);
+    }
+    if duration > 24 * 3600 {
+        return Ok(SleepWakeOutcome::TooLong);
+    }
+    let changed = conn
+        .execute(
+            "UPDATE events SET ended_at = ?1
+             WHERE id = ?2 AND family_id = ?3 AND ended_at IS NULL",
+            params![now, active.id, family_id],
+        )
+        .await?;
+    if changed == 0 {
+        // Another device woke the child first.
+        return Ok(SleepWakeOutcome::None);
+    }
+    Ok(SleepWakeOutcome::Woke)
+}
+
+/// Starts the shared nursing timer, or returns the one already running.
+/// `side` is the initially active side (`None` starts paused); the
+/// remaining arguments let a device adopt a timer it started offline
+/// under the previous local-only flow.
+#[allow(clippy::too_many_arguments)]
+pub async fn start_nursing(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    user_id: i64,
+    side: Option<&str>,
+    started_at: i64,
+    left_seconds: i64,
+    right_seconds: i64,
+    side_since: Option<i64>,
+    now: i64,
+) -> libsql::Result<NursingSession> {
+    if let Some(existing) = active_nursing(conn, family_id, child_id).await? {
+        return Ok(existing);
+    }
+    let inserted = conn
+        .execute(
+            "INSERT INTO nursing_sessions (
+                family_id, child_id, started_at, left_seconds, right_seconds,
+                active_side, side_since, created_by, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                family_id,
+                child_id,
+                started_at,
+                left_seconds.max(0),
+                right_seconds.max(0),
+                side,
+                side_since,
+                user_id,
+                now,
+            ],
+        )
+        .await;
+    if inserted.is_err() {
+        // Lost a race with another device's start; return theirs.
+        if let Some(existing) = active_nursing(conn, family_id, child_id).await? {
+            return Ok(existing);
+        }
+    }
+    match active_nursing(conn, family_id, child_id).await? {
+        Some(session) => Ok(session),
+        None => Err(libsql::Error::QueryReturnedNoRows),
+    }
+}
+
+/// Tapping a side: switches to it, or pauses when it is already active.
+/// Elapsed time is folded into the stored totals server-side, so every
+/// device accumulates the same numbers regardless of its clock.
+pub async fn toggle_nursing_side(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    side: &str,
+    now: i64,
+) -> libsql::Result<Option<NursingSession>> {
+    let Some(session) = active_nursing(conn, family_id, child_id).await? else {
+        return Ok(None);
+    };
+    let (left, right) = nursing_accumulated(&session, now);
+    let (active_side, side_since) = if session.active_side.as_deref() == Some(side) {
+        (None, None)
+    } else {
+        (Some(side), Some(now))
+    };
+    conn.execute(
+        "UPDATE nursing_sessions
+         SET left_seconds = ?1, right_seconds = ?2, active_side = ?3, side_since = ?4
+         WHERE family_id = ?5 AND child_id = ?6",
+        params![left, right, active_side, side_since, family_id, child_id],
+    )
+    .await?;
+    active_nursing(conn, family_id, child_id).await
+}
+
+pub enum NursingFinishOutcome {
+    Saved,
+    Empty,
+    TooLong,
+    None,
+}
+
+/// Saves the shared nursing timer as a log event and clears the session,
+/// whoever started it.
+pub async fn finish_nursing(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    user_id: i64,
+    now: i64,
+    note: Option<String>,
+) -> libsql::Result<NursingFinishOutcome> {
+    let Some(session) = active_nursing(conn, family_id, child_id).await? else {
+        return Ok(NursingFinishOutcome::None);
+    };
+    let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
+    if left_seconds + right_seconds <= 0 {
+        delete_nursing_for_child(conn, family_id, child_id).await?;
+        return Ok(NursingFinishOutcome::Empty);
+    }
+    let left_minutes = seconds_to_minutes(left_seconds);
+    let right_minutes = seconds_to_minutes(right_seconds);
+    if left_minutes > 600 || right_minutes > 600 {
+        return Ok(NursingFinishOutcome::TooLong);
+    }
+    insert_event(
+        conn,
+        &NewEvent {
+            family_id,
+            child_id,
+            kind: "nursing".to_string(),
+            started_at: session.started_at,
+            ended_at: Some(now),
+            left_minutes: Some(left_minutes),
+            right_minutes: Some(right_minutes),
+            note,
+            created_by: user_id,
+            created_at: now,
+            ..Default::default()
+        },
+    )
+    .await?;
+    delete_nursing_for_child(conn, family_id, child_id).await?;
+    Ok(NursingFinishOutcome::Saved)
 }
 
 pub async fn delete_nursing_for_child(

@@ -1,7 +1,7 @@
 {
-  "name": "AugustBerry - Baby Tracker",
-  "short_name": "AugustBerry",
-  "description": "A gentle baby tracker for sleep, feeds, diapers, growth, insights and milestones.",
+  "name": "OpenBerry - Baby Tracker",
+  "short_name": "OpenBerry",
+  "description": "Track sleep, feeds, diapers, growth and milestones, and share the log with other caregivers.",
   "id": "/app",
   "start_url": "/app",
   "scope": "/",
