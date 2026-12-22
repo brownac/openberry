@@ -429,12 +429,18 @@ select {
   cursor: pointer;
 }
 
-input:focus,
+input:not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
 textarea:focus {
   border-color: #a98cff;
   box-shadow: 0 0 0 4px rgba(113, 71, 255, 0.12);
   background: #fff;
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 3px solid rgba(113, 71, 255, 0.35);
+  outline-offset: 2px;
 }
 
 .input-unit {
@@ -2208,20 +2214,52 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fbf9ff;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tracking-option input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  flex: 0 0 auto;
-  accent-color: var(--berry);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  flex: 0 0 22px;
+  border: 2px solid #cbb9ff;
+  border-radius: 6px;
+  background: #fff;
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+.tracking-option input[type="checkbox"]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  transform: scale(0);
+  transition: transform 0.1s ease-in-out;
+  background: var(--berry);
+}
+
+.tracking-option input[type="checkbox"]:checked {
+  border-color: var(--berry);
+  background: #f3eeff;
+}
+
+.tracking-option input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+.tracking-option:focus-within {
+  border-color: #cbb9ff;
+  box-shadow: 0 0 0 3px rgba(113, 71, 255, 0.08);
 }
 
 .tracking-option-copy {
@@ -2719,6 +2757,11 @@ button.tile .tile-plus {
 }
 
 @media (max-width: 560px) {
+  .tracking-list {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
   .log-dialog {
     margin: auto auto 0;
     width: 100%;
