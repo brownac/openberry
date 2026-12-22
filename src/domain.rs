@@ -175,6 +175,96 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
 }
 
 // ---------------------------------------------------------------------------
+// Which trackers a family has on
+// ---------------------------------------------------------------------------
+
+/// Which log kinds a family chose to track, as template-friendly flags.
+/// `feeds` covers nursing + bottles, `other` the kinds grouped into the
+/// timeline's Other lane, and `any` is whether anything is tracked at all.
+#[derive(Clone, Debug, Serialize, Default)]
+pub struct TrackingFlags {
+    pub sleep: bool,
+    pub nursing: bool,
+    pub bottle: bool,
+    pub diaper: bool,
+    pub pumping: bool,
+    pub solids: bool,
+    pub growth: bool,
+    pub medicine: bool,
+    pub temperature: bool,
+    pub milestone: bool,
+    pub feeds: bool,
+    pub other: bool,
+    pub any: bool,
+}
+
+impl TrackingFlags {
+    pub fn from_kinds(kinds: &[String]) -> Self {
+        let has = |kind: &str| kinds.iter().any(|tracked| tracked == kind);
+        let flags = TrackingFlags {
+            sleep: has("sleep"),
+            nursing: has("nursing"),
+            bottle: has("bottle"),
+            diaper: has("diaper"),
+            pumping: has("pumping"),
+            solids: has("solids"),
+            growth: has("growth"),
+            medicine: has("medicine"),
+            temperature: has("temperature"),
+            milestone: has("milestone"),
+            ..Default::default()
+        };
+        TrackingFlags {
+            feeds: flags.nursing || flags.bottle,
+            other: flags.pumping
+                || flags.growth
+                || flags.medicine
+                || flags.temperature
+                || flags.milestone,
+            any: flags.sleep
+                || flags.nursing
+                || flags.bottle
+                || flags.diaper
+                || flags.pumping
+                || flags.solids
+                || flags.growth
+                || flags.medicine
+                || flags.temperature
+                || flags.milestone,
+            ..flags
+        }
+    }
+
+    pub fn contains(&self, kind: &str) -> bool {
+        match kind {
+            "sleep" => self.sleep,
+            "nursing" => self.nursing,
+            "bottle" => self.bottle,
+            "diaper" => self.diaper,
+            "pumping" => self.pumping,
+            "solids" => self.solids,
+            "growth" => self.growth,
+            "medicine" => self.medicine,
+            "temperature" => self.temperature,
+            "milestone" => self.milestone,
+            // Imported activities predate tracker choices; keep showing them.
+            "activity" => true,
+            _ => false,
+        }
+    }
+}
+
+/// Drops events whose tracker the family turned off. Events are kept in the
+/// database, so they reappear if the tracker is turned back on.
+pub fn filter_tracked_events(events: &[Event], tracking: &TrackingFlags) -> Vec<Event> {
+    events
+        .iter()
+        .filter(|event| tracking.contains(&event.kind))
+        .cloned()
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
 // Age and child views
 // ---------------------------------------------------------------------------
 
@@ -1029,6 +1119,7 @@ pub fn build_timeline(
     now: i64,
     metric: bool,
     offset: i32,
+    tracking: &TrackingFlags,
 ) -> Vec<TimelineLane> {
     let mut sleep = Vec::new();
     let mut feeds = Vec::new();
@@ -1047,24 +1138,34 @@ pub fn build_timeline(
         }
     }
 
-    vec![
-        TimelineLane {
+    let mut lanes = Vec::new();
+    if tracking.sleep {
+        lanes.push(TimelineLane {
             name: "Sleep".to_string(),
             blocks: sleep,
-        },
-        TimelineLane {
+        });
+    }
+    if tracking.feeds || tracking.solids {
+        lanes.push(TimelineLane {
             name: "Feeds".to_string(),
             blocks: feeds,
-        },
-        TimelineLane {
+        });
+    }
+    if tracking.diaper {
+        lanes.push(TimelineLane {
             name: "Diapers".to_string(),
             blocks: diapers,
-        },
-        TimelineLane {
+        });
+    }
+    // Imported activities always show (see TrackingFlags::contains), so keep
+    // the Other lane whenever it holds anything.
+    if tracking.other || !other.is_empty() {
+        lanes.push(TimelineLane {
             name: "Other".to_string(),
             blocks: other,
-        },
-    ]
+        });
+    }
+    lanes
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1196,6 +1297,7 @@ pub fn build_insight_cards(
     offset: i32,
     now: i64,
     metric: bool,
+    tracking: &TrackingFlags,
 ) -> Vec<InsightCard> {
     let days = 7i64;
     let start_date = end_date - Duration::days(days - 1);
@@ -1273,38 +1375,44 @@ pub fn build_insight_cards(
         .filter(|event| event.started_at >= week_start && event.started_at < week_end)
         .count();
 
-    vec![
-        InsightCard {
+    let mut cards = Vec::new();
+    if tracking.sleep {
+        cards.push(InsightCard {
             label: "Avg sleep / day".to_string(),
             value: format!("{avg_sleep_hours:.1}h"),
             hint: "Last 7 days".to_string(),
-        },
-        InsightCard {
+        });
+        cards.push(InsightCard {
             label: "Avg naps / day".to_string(),
             value: format!("{avg_naps:.1}"),
             hint: "Daytime naps only".to_string(),
-        },
-        InsightCard {
+        });
+        cards.push(InsightCard {
             label: "Avg wake window".to_string(),
             value: avg_wake,
             hint: "From logged sleeps".to_string(),
-        },
-        InsightCard {
+        });
+    }
+    if tracking.bottle {
+        cards.push(InsightCard {
             label: "Avg bottle".to_string(),
             value: avg_bottle,
             hint: bottle_hint,
-        },
-        InsightCard {
+        });
+    }
+    if tracking.diaper {
+        cards.push(InsightCard {
             label: "Diapers / day".to_string(),
             value: format!("{avg_diapers:.1}"),
             hint: "Last 7 days".to_string(),
-        },
-        InsightCard {
-            label: "Logs this week".to_string(),
-            value: total_logs.to_string(),
-            hint: "All entries, last 7 days".to_string(),
-        },
-    ]
+        });
+    }
+    cards.push(InsightCard {
+        label: "Logs this week".to_string(),
+        value: total_logs.to_string(),
+        hint: "All entries, last 7 days".to_string(),
+    });
+    cards
 }
 
 #[cfg(test)]
@@ -1385,6 +1493,71 @@ mod tests {
         assert_eq!(volume_ml_text(120, true), "120 ml");
         assert_eq!(weight_text(6350, true), "6.35 kg");
         assert!(temperature_text(37.0, false).starts_with("98.6"));
+    }
+
+    #[test]
+    fn tracking_flags_reflect_chosen_kinds() {
+        let flags = TrackingFlags::from_kinds(&[
+            "nursing".to_string(),
+            "bottle".to_string(),
+            "diaper".to_string(),
+        ]);
+        assert!(flags.nursing && flags.bottle && flags.diaper);
+        assert!(!flags.sleep && !flags.pumping);
+        assert!(flags.feeds && flags.any && !flags.other);
+        assert!(flags.contains("activity"));
+        assert!(!flags.contains("sleep"));
+        assert!(!TrackingFlags::default().any);
+    }
+
+    #[test]
+    fn tracking_filters_events_to_chosen_kinds() {
+        let flags = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let events = vec![
+            sleep(1, 100, Some(200)),
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: 150,
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "activity".to_string(),
+                started_at: 160,
+                ..Default::default()
+            },
+        ];
+        let kept = filter_tracked_events(&events, &flags);
+        assert_eq!(
+            kept.iter().map(|event| event.id).collect::<Vec<_>>(),
+            vec![2, 3]
+        );
+    }
+
+    #[test]
+    fn timeline_only_includes_tracked_lanes() {
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let date = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let (start, end) = day_bounds(date, 0);
+        let events = vec![sleep(1, start + 3600, Some(start + 7200))];
+        let flags = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let lanes = build_timeline(&events, start, end, now, false, 0, &flags);
+        assert!(lanes.iter().all(|lane| lane.name != "Sleep"));
+        let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let lanes = build_timeline(&events, start, end, now, false, 0, &flags);
+        assert_eq!(lanes.len(), 1);
+        assert_eq!(lanes[0].name, "Sleep");
+    }
+
+    #[test]
+    fn insight_cards_skip_untracked_kinds() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&[], today, 0, now, false, &flags);
+        let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
+        assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
     }
 
     #[test]

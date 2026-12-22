@@ -7,7 +7,7 @@ use libsql::{params, Connection};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::db::Db;
+use crate::db::{self, Db};
 
 pub const SESSION_COOKIE: &str = "session";
 pub const SESSION_TTL_SECS: i64 = 30 * 24 * 60 * 60;
@@ -21,12 +21,17 @@ pub struct CurrentUser {
     pub family_name: String,
     pub invite_code: String,
     pub units: String,
+    pub tracked_kinds: Vec<String>,
     pub initial: String,
 }
 
 impl CurrentUser {
     pub fn is_metric(&self) -> bool {
         self.units == "metric"
+    }
+
+    pub fn tracks(&self, kind: &str) -> bool {
+        self.tracked_kinds.iter().any(|tracked| tracked == kind)
     }
 }
 
@@ -180,9 +185,9 @@ async fn create_family(
         }
         let result = conn
             .execute(
-                "INSERT INTO families (name, invite_code, units, created_at)
-                 VALUES (?1, ?2, 'imperial', ?3)",
-                params![name, code.as_str(), now],
+                "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at)
+                 VALUES (?1, ?2, 'imperial', ?3, ?4)",
+                params![name, code.as_str(), db::DEFAULT_TRACKED_KINDS, now],
             )
             .await;
         match result {
@@ -201,7 +206,7 @@ async fn load_user_by_id_conn(
 ) -> Result<Option<CurrentUser>, String> {
     let mut rows = conn
         .query(
-            "SELECT u.id, u.family_id, u.name, u.email, f.name, f.invite_code, f.units
+            "SELECT u.id, u.family_id, u.name, u.email, f.name, f.invite_code, f.units, f.tracked_kinds
              FROM users u JOIN families f ON f.id = u.family_id
              WHERE u.id = ?1 LIMIT 1",
             [user_id],
@@ -218,6 +223,7 @@ async fn load_user_by_id_conn(
         return Ok(None);
     };
     let name: String = row.get(2).map_err(internal_user_error)?;
+    let tracked_raw: Option<String> = row.get(7).map_err(internal_user_error)?;
     Ok(Some(CurrentUser {
         id: row.get(0).map_err(internal_user_error)?,
         family_id: row.get(1).map_err(internal_user_error)?,
@@ -227,6 +233,10 @@ async fn load_user_by_id_conn(
         family_name: row.get(4).map_err(internal_user_error)?,
         invite_code: row.get(5).map_err(internal_user_error)?,
         units: row.get(6).map_err(internal_user_error)?,
+        tracked_kinds: tracked_raw
+            .as_deref()
+            .map(db::parse_tracked_kinds)
+            .unwrap_or_else(db::default_tracked_kinds),
     }))
 }
 
@@ -460,6 +470,25 @@ pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<()
     .await
     .map_err(internal_user_error)?;
     Ok(())
+}
+
+pub async fn update_tracked_kinds(
+    db: &Db,
+    user: &CurrentUser,
+    kinds: &[String],
+) -> Result<String, String> {
+    let stored = db::format_tracked_kinds(kinds)?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    conn.execute(
+        "UPDATE families SET tracked_kinds = ?1 WHERE id = ?2",
+        params![stored.as_str(), user.family_id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(stored)
 }
 
 #[cfg(test)]

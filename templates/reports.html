@@ -22,35 +22,50 @@
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
 {% endif %}
 
+{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}
 <section class="summary-grid" aria-label="Day totals">
+  {% if reports.tracking.sleep %}
   <div class="summary-card">
     <span class="today-label">Sleep</span>
     <strong>{{ reports.summary.sleep }}</strong>
     <small>{{ reports.summary.sleep_hint }}</small>
   </div>
+  {% endif %}
+  {% if reports.tracking.feeds %}
   <div class="summary-card">
     <span class="today-label">Feeds</span>
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
   </div>
+  {% endif %}
+  {% if reports.tracking.diaper %}
   <div class="summary-card">
     <span class="today-label">Diapers</span>
     <strong>{{ reports.summary.diapers }}</strong>
     <small>{{ reports.summary.diapers_hint }}</small>
   </div>
+  {% endif %}
+  {% if reports.tracking.pumping %}
   <div class="summary-card">
     <span class="today-label">Pumping</span>
     <strong>{{ reports.summary.pumping }}</strong>
     <small>{{ reports.summary.pumping_hint }}</small>
   </div>
+  {% endif %}
 </section>
+{% endif %}
 
 <section class="card timeline-card">
   <div class="card-head">
     <h2>24-hour timeline</h2>
-    <span class="legend"><i class="dot dot-sleep"></i>Sleep <i class="dot dot-nursing"></i>Feeds <i class="dot dot-diaper"></i>Diapers <i class="dot dot-growth"></i>Other</span>
+    <span class="legend">
+      {% if reports.tracking.sleep %}<i class="dot dot-sleep"></i>Sleep {% endif %}
+      {% if reports.tracking.feeds or reports.tracking.solids %}<i class="dot dot-nursing"></i>Feeds {% endif %}
+      {% if reports.tracking.diaper %}<i class="dot dot-diaper"></i>Diapers {% endif %}
+      {% if reports.tracking.other %}<i class="dot dot-growth"></i>Other{% endif %}
+    </span>
   </div>
-  {% if reports.has_events %}
+  {% if reports.has_events and reports.lanes %}
   <div class="timeline">
     <div class="tl-lanes">
       {% for lane in reports.lanes %}
@@ -75,12 +90,15 @@
       <span>12a</span><span>3a</span><span>6a</span><span>9a</span><span>12p</span><span>3p</span><span>6p</span><span>9p</span><span>12a</span>
     </div>
   </div>
+  {% elif not reports.tracking.any %}
+  <p class="empty-note">All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.</p>
   {% else %}
   <p class="empty-note">No logs on this day yet. Pick another day or add a log from Today.</p>
   {% endif %}
 </section>
 
 <div class="reports-grid">
+  {% if reports.tracking.sleep %}
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
@@ -100,6 +118,7 @@
       {% endfor %}
     </div>
   </section>
+  {% endif %}
 
   <section class="card logs-card">
     <div class="card-head">

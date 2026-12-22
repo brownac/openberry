@@ -129,6 +129,25 @@
     </form>
   </section>
 
+  <section class="card tracking-card">
+    <div class="card-head">
+      <h2>What to track</h2>
+      <span>Applies to all children</span>
+    </div>
+    <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
+    <form method="post" action="/settings/tracking" class="tracking-form">
+      <div class="tracking-list">
+        {% for option in settings.tracking_options %}
+        <label class="tracking-option">
+          <input type="checkbox" name="tracked" value="{{ option.kind }}" {% if option.enabled %}checked{% endif %}>
+          <span class="tracking-option-copy"><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn btn-secondary">Save trackers</button>
+    </form>
+  </section>
+
   <section class="card install-card">
     <div class="card-head">
       <h2>Install the app</h2>
