@@ -251,7 +251,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="bottle-amount" type="number" name="amount" min="0.1" step="{% if home.is_metric %}5{% else %}0.5{% endif %}" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
@@ -318,7 +318,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="pumping-amount" type="number" name="amount" min="0.1" step="{% if home.is_metric %}5{% else %}0.5{% endif %}" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
@@ -376,19 +376,19 @@
       <div class="field-row three">
         <label>Weight
           <span class="input-unit">
-            <input type="number" name="weight" min="0.1" step="0.01" inputmode="decimal" placeholder="{% if home.is_metric %}6.35{% else %}14.0{% endif %}">
+            <input type="number" name="weight" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}6.35{% else %}14.0{% endif %}">
             <span>{% if home.is_metric %}kg{% else %}lb{% endif %}</span>
           </span>
         </label>
         <label>Height
           <span class="input-unit">
-            <input type="number" name="height" min="0.1" step="0.1" inputmode="decimal" placeholder="{% if home.is_metric %}64.0{% else %}25.2{% endif %}">
+            <input type="number" name="height" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}64.0{% else %}25.2{% endif %}">
             <span>{% if home.is_metric %}cm{% else %}in{% endif %}</span>
           </span>
         </label>
         <label>Head
           <span class="input-unit">
-            <input type="number" name="head" min="0.1" step="0.1" inputmode="decimal" placeholder="{% if home.is_metric %}41.0{% else %}16.1{% endif %}">
+            <input type="number" name="head" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}41.0{% else %}16.1{% endif %}">
             <span>{% if home.is_metric %}cm{% else %}in{% endif %}</span>
           </span>
         </label>
@@ -435,7 +435,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Temperature
           <span class="input-unit">
-            <input type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="0.1" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}">
+            <input type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}">
             <span>{% if home.is_metric %}°C{% else %}°F{% endif %}</span>
           </span>
         </label>
