@@ -1,0 +1,197 @@
+use axum::{
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
+};
+use libsql::Connection;
+use minijinja::context;
+
+use super::error::{render, AppError};
+use super::AppState;
+use crate::auth::{self, cookie_value, CurrentUser};
+use crate::db::{self, Child};
+
+pub(super) fn is_htmx(headers: &HeaderMap) -> bool {
+    headers.get("hx-request").is_some()
+}
+
+/// Tab navigation sent by app.js: the browser has already switched tabs
+/// optimistically, so only the page content is needed, not the app shell.
+fn wants_app_nav(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-app-nav")
+        .and_then(|value| value.to_str().ok())
+        == Some("1")
+}
+
+fn app_nav_fragment(html: String) -> String {
+    const START: &str = "<!--app-nav-start-->";
+    const END: &str = "<!--app-nav-end-->";
+    if let Some(start) = html.find(START) {
+        let content_start = start + START.len();
+        if let Some(end) = html[content_start..].find(END) {
+            return html[content_start..content_start + end].to_string();
+        }
+    }
+    html
+}
+
+pub(super) fn maybe_fragment(headers: &HeaderMap, html: String) -> String {
+    if wants_app_nav(headers) {
+        app_nav_fragment(html)
+    } else {
+        html
+    }
+}
+
+pub(super) fn set_header(response: &mut Response, name: &'static str, value: &str) {
+    if let Ok(value) = HeaderValue::from_str(value) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static(name), value);
+    }
+}
+
+pub(super) fn append_header(response: &mut Response, name: &'static str, value: &str) {
+    if let Ok(value) = HeaderValue::from_str(value) {
+        response
+            .headers_mut()
+            .append(HeaderName::from_static(name), value);
+    }
+}
+
+pub(super) fn secured(state: &AppState, headers: &HeaderMap) -> bool {
+    state.secure_cookies
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.eq_ignore_ascii_case("https"))
+            .unwrap_or(false)
+}
+
+pub(super) fn redirect_with_cookie(location: &str, cookie: &str) -> Response {
+    let mut response = Redirect::to(location).into_response();
+    append_header(&mut response, "set-cookie", cookie);
+    response
+}
+
+pub(super) fn htmx_redirect(location: &str) -> Response {
+    let mut response = StatusCode::OK.into_response();
+    set_header(&mut response, "hx-redirect", location);
+    response
+}
+
+pub(super) fn error_redirect(_state: &AppState, headers: &HeaderMap, location: &str) -> Response {
+    if is_htmx(headers) {
+        htmx_redirect(location)
+    } else {
+        Redirect::to(location).into_response()
+    }
+}
+
+pub(super) fn trigger(toast: &str, close_dialogs: bool) -> String {
+    let toast = serde_json::to_string(toast).unwrap_or_else(|_| "\"Saved.\"".to_string());
+    if close_dialogs {
+        format!("{{\"hxToast\":{toast},\"hxCloseDialogs\":\"\"}}")
+    } else {
+        format!("{{\"hxToast\":{toast}}}")
+    }
+}
+
+pub(super) fn form_error_response(
+    state: &AppState,
+    selector: &str,
+    message: &str,
+) -> Result<Response, AppError> {
+    let html = render(state, "form_error.html", context! { message => message })?;
+    let mut response = (StatusCode::OK, Html(html)).into_response();
+    set_header(&mut response, "hx-retarget", selector);
+    set_header(&mut response, "hx-reswap", "innerHTML");
+    Ok(response)
+}
+
+fn path_from_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let path = if let Some(index) = raw.find("://") {
+        let rest = &raw[index + 3..];
+        let slash = rest.find('/')?;
+        &rest[slash..]
+    } else if raw.starts_with('/') {
+        raw
+    } else {
+        return None;
+    };
+    if !path.starts_with('/') || path.starts_with("//") {
+        return None;
+    }
+    Some(path.to_string())
+}
+
+pub(super) fn current_path(headers: &HeaderMap) -> String {
+    headers
+        .get("hx-current-url")
+        .and_then(|value| value.to_str().ok())
+        .and_then(path_from_url)
+        .or_else(|| {
+            headers
+                .get(header::REFERER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(path_from_url)
+        })
+        .unwrap_or_else(|| "/app".to_string())
+}
+
+pub(super) fn pick_selected_child(children: &[Child], headers: &HeaderMap) -> Option<Child> {
+    let wanted = cookie_value(headers, "child_id").and_then(|value| value.parse::<i64>().ok());
+    wanted
+        .and_then(|id| children.iter().find(|child| child.id == id).cloned())
+        .or_else(|| children.first().cloned())
+}
+
+pub(super) async fn current_child_for(
+    conn: &Connection,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Option<Child>, AppError> {
+    let children = db::list_children(conn, user.family_id).await?;
+    Ok(pick_selected_child(&children, headers))
+}
+
+pub(super) fn child_cookie(child_id: i64) -> String {
+    format!("child_id={child_id}; Path=/; SameSite=Lax; Max-Age=31536000")
+}
+
+pub(super) fn clear_child_cookie() -> String {
+    "child_id=; Path=/; SameSite=Lax; Max-Age=0".to_string()
+}
+
+pub(super) async fn optional_user(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<CurrentUser>, AppError> {
+    auth::current_user_from_headers(&state.db, headers)
+        .await
+        .map_err(AppError::Internal)
+}
+
+pub(super) fn tracker_title(kind: &str) -> &'static str {
+    match kind {
+        "sleep" => "Sleep",
+        "nursing" => "Nursing",
+        "bottle" => "Bottle",
+        "diaper" => "Diaper",
+        "pumping" => "Pumping",
+        "solids" => "Solids",
+        "growth" => "Growth",
+        "medicine" => "Medicine",
+        "temperature" => "Temperature",
+        "milestone" => "Milestone",
+        _ => "That",
+    }
+}
+
+pub(super) fn tracker_off_message(kind: &str) -> String {
+    format!(
+        "{} tracking is turned off. Turn it on in Settings to log one.",
+        tracker_title(kind)
+    )
+}

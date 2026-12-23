@@ -1,0 +1,72 @@
+use axum::{
+    http::StatusCode,
+    response::{Html, IntoResponse, Response},
+};
+use minijinja::value::Value;
+
+use super::AppState;
+use crate::dev;
+
+#[derive(Debug)]
+pub(super) enum AppError {
+    BadRequest(String),
+    NotFound,
+    Internal(String),
+}
+
+impl From<libsql::Error> for AppError {
+    fn from(err: libsql::Error) -> Self {
+        AppError::Internal(format!("database: {err}"))
+    }
+}
+
+impl From<minijinja::Error> for AppError {
+    fn from(err: minijinja::Error) -> Self {
+        AppError::Internal(format!("template: {err}"))
+    }
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            AppError::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            AppError::NotFound => (StatusCode::NOT_FOUND, "That page does not exist.".to_string()),
+            AppError::Internal(detail) => {
+                tracing::error!(detail = %detail, "request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Something went wrong. Try again.".to_string(),
+                )
+            }
+        };
+        let html = format!(
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+             <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+             <title>{status} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
+             <body class=\"error-page\"><main class=\"error-card\"><span class=\"brand-mark\">h</span>\
+             <h1>{status}</h1><p>{message}</p><a class=\"btn btn-primary\" href=\"/app\">Back to the app</a></main></body></html>",
+            status = status.as_u16(),
+            message = escape_html(&message)
+        );
+        (status, Html(html)).into_response()
+    }
+}
+
+pub(super) fn render(state: &AppState, name: &str, ctx: Value) -> Result<String, AppError> {
+    let env = state.templates.env();
+    let template = env.get_template(name)?;
+    let html = template.render(ctx).map_err(AppError::from)?;
+    if state.dev_reload {
+        Ok(dev::inject_reload_script(html))
+    } else {
+        Ok(html)
+    }
+}

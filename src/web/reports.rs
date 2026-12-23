@@ -1,0 +1,198 @@
+use axum::{
+    extract::{Query, State},
+    http::HeaderMap,
+    response::{Html, IntoResponse, Response},
+    Extension,
+};
+use chrono::{Duration, NaiveDate};
+use libsql::Connection;
+use minijinja::{context, value::Serde};
+use serde::{Deserialize, Serialize};
+
+use super::error::{render, AppError};
+use super::helpers::{maybe_fragment, pick_selected_child};
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db::{self, Child, Event};
+use crate::domain::{
+    self, build_timeline, build_week_bars, child_views, day_bounds, event_view, events_for_day,
+    filter_tracked_events, format_date_long, local_date, parse_date, today_summary, tz_offset,
+    DayBar, EventView, TimelineLane, TodaySummary, TrackingFlags,
+};
+
+#[derive(Deserialize, Default)]
+pub(super) struct ReportQuery {
+    date: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct ReportsView {
+    date_value: String,
+    date_label: String,
+    prev_date: String,
+    next_date: String,
+    next_disabled: bool,
+    is_today: bool,
+    age_label: String,
+    tracking: TrackingFlags,
+    summary: TodaySummary,
+    lanes: Vec<TimelineLane>,
+    logs: Vec<EventView>,
+    week: Vec<DayBar>,
+    now_pct: Option<String>,
+    has_events: bool,
+}
+
+async fn build_reports_view(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    selected_date: NaiveDate,
+    offset: i32,
+    now: i64,
+) -> Result<ReportsView, AppError> {
+    let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let today = local_date(now, offset);
+    let (day_start, day_end) = day_bounds(selected_date, offset);
+
+    let raw_events = db::events_in_range(
+        conn,
+        user.family_id,
+        child.id,
+        day_start - 2 * 86400,
+        day_end + 60,
+    )
+    .await?;
+    let day_events_asc = filter_tracked_events(
+        &events_for_day(&raw_events, day_start, day_end, now),
+        &tracking,
+    );
+    let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
+    let lanes = build_timeline(
+        &day_events_asc,
+        day_start,
+        day_end,
+        now,
+        metric,
+        offset,
+        &tracking,
+    );
+
+    let mut day_events_desc = day_events_asc.clone();
+    day_events_desc.sort_by(|left, right| {
+        right
+            .started_at
+            .cmp(&left.started_at)
+            .then(right.id.cmp(&left.id))
+    });
+    let logs = day_events_desc
+        .iter()
+        .map(|event| event_view(event, offset, now, metric))
+        .collect();
+
+    let week_start_date = selected_date - Duration::days(6);
+    let (week_start, _) = day_bounds(week_start_date, offset);
+    let sleep_raw = db::events_in_range(
+        conn,
+        user.family_id,
+        child.id,
+        week_start - 2 * 86400,
+        day_end + 60,
+    )
+    .await?;
+    let sleep_events: Vec<Event> = sleep_raw
+        .into_iter()
+        .filter(|event| event.kind == "sleep")
+        .collect();
+    let week = if tracking.sleep {
+        build_week_bars(
+            &sleep_events,
+            selected_date,
+            7,
+            offset,
+            now,
+            Some(selected_date),
+        )
+    } else {
+        Vec::new()
+    };
+
+    let now_pct = if selected_date == today {
+        let span = (day_end - day_start).max(1) as f64;
+        Some(format!(
+            "{:.2}",
+            (((now - day_start) as f64 / span) * 100.0).clamp(0.0, 100.0)
+        ))
+    } else {
+        None
+    };
+
+    let today_for_age = local_date(now, offset);
+    Ok(ReportsView {
+        date_value: selected_date.format("%Y-%m-%d").to_string(),
+        date_label: format_date_long(selected_date),
+        prev_date: (selected_date - Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string(),
+        next_date: (selected_date + Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string(),
+        next_disabled: selected_date >= today_for_age,
+        is_today: selected_date == today_for_age,
+        age_label: domain::age_label(&child.birth_date, today_for_age),
+        tracking,
+        has_events: !day_events_asc.is_empty(),
+        summary,
+        lanes,
+        logs,
+        week,
+        now_pct,
+    })
+}
+
+pub(super) async fn reports_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_reports_page(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_reports_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let selected_date = date_raw.and_then(parse_date).unwrap_or(today);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children, headers);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
+    let reports = match selected.as_ref() {
+        Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
+        None => None,
+    };
+    let ctx = context! {
+        title => "Reports",
+        active_nav => "reports",
+        user => Serde(user),
+        children => Serde(views),
+        selected_child => Serde(selected_view),
+        reports => Serde(reports),
+        today_date => today.format("%Y-%m-%d").to_string(),
+    };
+    let html = maybe_fragment(headers, render(state, "reports.html", ctx)?);
+    Ok(Html(html).into_response())
+}

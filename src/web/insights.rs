@@ -1,0 +1,144 @@
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
+    Extension,
+};
+use chrono::Duration;
+use libsql::Connection;
+use minijinja::{context, value::Serde};
+use serde::Serialize;
+
+use super::error::{render, AppError};
+use super::helpers::{maybe_fragment, pick_selected_child};
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db::{self, Child, Event};
+use crate::domain::{
+    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds, event_view,
+    filter_tracked_events, format_local_input, guidance_for_age, local_date, tz_offset, DayBar,
+    EventView, Guidance, InsightCard, TrackingFlags,
+};
+
+#[derive(Clone, Debug, Serialize)]
+struct InsightsView {
+    age_label: String,
+    tracking: TrackingFlags,
+    cards: Vec<InsightCard>,
+    week: Vec<DayBar>,
+    guidance: Guidance,
+    milestones: Vec<EventView>,
+    now_local: String,
+}
+
+async fn build_insights_view(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    offset: i32,
+    now: i64,
+) -> Result<InsightsView, AppError> {
+    let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let today = local_date(now, offset);
+    let start_date = today - Duration::days(6);
+    let (week_start, _) = day_bounds(start_date, offset);
+    let (_, week_end) = day_bounds(today, offset);
+    let raw_events = db::events_in_range(
+        conn,
+        user.family_id,
+        child.id,
+        week_start - 2 * 86400,
+        now + 300,
+    )
+    .await?;
+    let events_for_cards: Vec<Event> = filter_tracked_events(
+        &raw_events
+            .iter()
+            .filter(|event| {
+                event.started_at >= week_start && event.started_at < week_end.max(now + 300)
+            })
+            .cloned()
+            .collect::<Vec<_>>(),
+        &tracking,
+    );
+    let cards =
+        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking);
+    let sleep_events: Vec<Event> = raw_events
+        .into_iter()
+        .filter(|event| {
+            event.kind == "sleep" && event.started_at < week_end && event.started_at >= week_start - Duration::days(2).num_seconds()
+        })
+        .collect();
+    let week = if tracking.sleep {
+        build_week_bars(&sleep_events, today, 7, offset, now, None)
+    } else {
+        Vec::new()
+    };
+    let age_days_value = age_days(&child.birth_date, today);
+    let guidance = guidance_for_age(age_days_value);
+    let milestone_events = if tracking.milestone {
+        db::recent_by_kind(conn, user.family_id, child.id, "milestone", 5).await?
+    } else {
+        Vec::new()
+    };
+    let milestones = milestone_events
+        .iter()
+        .map(|event| event_view(event, offset, now, metric))
+        .collect();
+
+    Ok(InsightsView {
+        age_label: domain::age_label(&child.birth_date, today),
+        tracking,
+        cards,
+        week,
+        guidance,
+        milestones,
+        now_local: format_local_input(now, offset),
+    })
+}
+
+pub(super) async fn insights_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_insights_page(&state, &user, &headers, "", StatusCode::OK).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn render_insights_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    error: &str,
+    status: StatusCode,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children, headers);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
+    let insights = match selected.as_ref() {
+        Some(child) => Some(build_insights_view(&conn, user, child, offset, now).await?),
+        None => None,
+    };
+    let ctx = context! {
+        title => "Insights",
+        active_nav => "insights",
+        user => Serde(user),
+        children => Serde(views),
+        selected_child => Serde(selected_view),
+        insights => Serde(insights),
+        error => error,
+        today_date => local_date(now, offset).format("%Y-%m-%d").to_string(),
+    };
+    let html = maybe_fragment(headers, render(state, "insights.html", ctx)?);
+    Ok((status, Html(html)).into_response())
+}

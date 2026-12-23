@@ -1,0 +1,527 @@
+use axum::{
+    extract::{Form, Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Redirect, Response},
+    Extension,
+};
+use serde::Deserialize;
+
+use super::error::AppError;
+use super::helpers::{
+    error_redirect, form_error_response, is_htmx, pick_selected_child, set_header,
+    tracker_off_message,
+};
+use super::home::home_content_partial;
+use super::insights::render_insights_page;
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db::{self, Child, NewEvent};
+use crate::domain::{
+    day_bounds, input_length_to_mm, input_temperature_to_c, input_volume_to_ml,
+    input_weight_to_g, parse_date, parse_local_datetime, tz_offset,
+};
+
+#[derive(Deserialize, Default)]
+pub(super) struct EventForm {
+    kind: Option<String>,
+    at: Option<String>,
+    started_at: Option<String>,
+    ended_at: Option<String>,
+    amount: Option<String>,
+    duration_minutes: Option<String>,
+    subtype: Option<String>,
+    label: Option<String>,
+    dose: Option<String>,
+    note: Option<String>,
+    weight: Option<String>,
+    height: Option<String>,
+    head: Option<String>,
+    temperature: Option<String>,
+}
+
+pub(super) fn clean_opt(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+fn clean_label(raw: Option<&str>, name: &str, max: usize) -> Result<Option<String>, String> {
+    let Some(text) = clean_opt(raw) else {
+        return Ok(None);
+    };
+    let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() {
+        return Ok(None);
+    }
+    if compact.chars().count() > max {
+        return Err(format!("{name} must be {max} characters or fewer."));
+    }
+    Ok(Some(compact))
+}
+
+pub(super) fn clean_note(raw: Option<&str>) -> Result<Option<String>, String> {
+    let Some(text) = clean_opt(raw) else {
+        return Ok(None);
+    };
+    if text.chars().count() > 500 {
+        return Err("Note must be 500 characters or fewer.".to_string());
+    }
+    Ok(Some(text))
+}
+
+fn parse_opt_number(raw: Option<&str>, name: &str) -> Result<Option<f64>, String> {
+    let Some(text) = clean_opt(raw) else {
+        return Ok(None);
+    };
+    let normalized = text.replace(',', ".");
+    let Ok(number) = normalized.parse::<f64>() else {
+        return Err(format!("Enter a valid {name}."));
+    };
+    if !number.is_finite() || number < 0.0 {
+        return Err(format!("Enter a valid {name}."));
+    }
+    Ok(Some(number))
+}
+
+fn parse_opt_minutes(raw: Option<&str>, name: &str) -> Result<Option<i64>, String> {
+    let Some(number) = parse_opt_number(raw, name)? else {
+        return Ok(None);
+    };
+    if number.fract().abs() > 0.001 {
+        return Err(format!("{name} must be a whole number."));
+    }
+    Ok(Some(number.round() as i64))
+}
+
+fn parse_at(raw: Option<&str>, now: i64, offset: i32) -> Result<i64, String> {
+    let ts = match clean_opt(raw) {
+        Some(text) => {
+            parse_local_datetime(&text, offset).ok_or_else(|| "Enter a valid time.".to_string())?
+        }
+        None => now,
+    };
+    if ts > now + 300 {
+        return Err("Time cannot be in the future.".to_string());
+    }
+    Ok(ts)
+}
+
+pub(crate) fn birth_start_ts(child: &Child, offset: i32) -> Result<i64, String> {
+    let date = parse_date(&child.birth_date).ok_or_else(|| "Child birth date is invalid.".to_string())?;
+    Ok(day_bounds(date, offset).0)
+}
+
+fn build_new_event(
+    form: &EventForm,
+    user: &CurrentUser,
+    child: &Child,
+    offset: i32,
+    now: i64,
+) -> Result<NewEvent, String> {
+    let kind = form
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Choose a log type.".to_string())?
+        .to_string();
+    let metric = user.is_metric();
+    let earliest = birth_start_ts(child, offset)?;
+
+    let mut out = NewEvent {
+        family_id: user.family_id,
+        child_id: child.id,
+        kind: kind.clone(),
+        created_by: user.id,
+        created_at: now,
+        ..Default::default()
+    };
+
+    match kind.as_str() {
+        "sleep" => {
+            let start = clean_opt(form.started_at.as_deref())
+                .and_then(|raw| parse_local_datetime(&raw, offset))
+                .ok_or_else(|| "Enter a valid sleep start time.".to_string())?;
+            let end = clean_opt(form.ended_at.as_deref())
+                .and_then(|raw| parse_local_datetime(&raw, offset))
+                .ok_or_else(|| "Enter a valid wake-up time.".to_string())?;
+            if start < earliest {
+                return Err("Sleep time cannot be before the birth date.".to_string());
+            }
+            if end > now + 300 {
+                return Err("Wake-up time cannot be in the future.".to_string());
+            }
+            if end <= start {
+                return Err("Wake-up time must be after the sleep start time.".to_string());
+            }
+            if end - start > 24 * 3600 {
+                return Err("A sleep longer than 24 hours looks wrong. Check the times.".to_string());
+            }
+            out.started_at = start;
+            out.ended_at = Some(end);
+        }
+        "bottle" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let amount = parse_opt_number(form.amount.as_deref(), "amount")?
+                .ok_or_else(|| "Enter the bottle amount.".to_string())?;
+            if amount <= 0.0 {
+                return Err("Enter an amount greater than zero.".to_string());
+            }
+            let ml = input_volume_to_ml(amount, metric);
+            if ml > 2000 {
+                return Err("That bottle amount looks too large. Check the amount.".to_string());
+            }
+            let subtype = match form.subtype.as_deref().unwrap_or("") {
+                "breast_milk" => Some("breast_milk".to_string()),
+                "formula" => Some("formula".to_string()),
+                "mixed" => Some("mixed".to_string()),
+                "" => None,
+                _ => return Err("Choose a valid bottle type.".to_string()),
+            };
+            out.started_at = at;
+            out.amount_ml = Some(ml);
+            out.subtype = subtype;
+        }
+        "diaper" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let subtype = match form.subtype.as_deref().unwrap_or("") {
+                "wet" => "wet",
+                "dirty" => "dirty",
+                "both" => "both",
+                _ => return Err("Choose wet, dirty, or both.".to_string()),
+            };
+            out.started_at = at;
+            out.subtype = Some(subtype.to_string());
+        }
+        "pumping" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let amount = parse_opt_number(form.amount.as_deref(), "amount")?;
+            let duration = parse_opt_minutes(form.duration_minutes.as_deref(), "duration")?;
+            if amount.is_none() && duration.is_none() {
+                return Err("Add an amount or a duration.".to_string());
+            }
+            if let Some(amount) = amount {
+                if amount <= 0.0 {
+                    return Err("Enter an amount greater than zero.".to_string());
+                }
+                let ml = input_volume_to_ml(amount, metric);
+                if ml > 2000 {
+                    return Err("That pumping amount looks too large. Check the amount.".to_string());
+                }
+                out.amount_ml = Some(ml);
+            }
+            if let Some(duration) = duration {
+                if duration == 0 || duration > 240 {
+                    return Err("Pumping duration must be between 1 and 240 minutes.".to_string());
+                }
+                out.duration_minutes = Some(duration);
+            }
+            out.started_at = at;
+        }
+        "solids" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let foods = clean_label(form.label.as_deref(), "Foods", 120)?
+                .ok_or_else(|| "Enter what your child ate.".to_string())?;
+            out.started_at = at;
+            out.label = Some(foods);
+        }
+        "growth" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let weight = parse_opt_number(form.weight.as_deref(), "weight")?;
+            let height = parse_opt_number(form.height.as_deref(), "height")?;
+            let head = parse_opt_number(form.head.as_deref(), "head measurement")?;
+            if weight.is_none() && height.is_none() && head.is_none() {
+                return Err("Add at least one measurement.".to_string());
+            }
+            if let Some(value) = weight {
+                if value <= 0.0 {
+                    return Err("Enter a weight greater than zero.".to_string());
+                }
+                let grams = input_weight_to_g(value, metric);
+                if !(500..=60_000).contains(&grams) {
+                    return Err("Weight must be between 1.1 lb and 132 lb (0.5–60 kg).".to_string());
+                }
+                out.weight_g = Some(grams);
+            }
+            if let Some(value) = height {
+                if value <= 0.0 {
+                    return Err("Enter a height greater than zero.".to_string());
+                }
+                let mm = input_length_to_mm(value, metric);
+                if !(200..=1500).contains(&mm) {
+                    return Err("Height must be between 8 and 59 inches (20–150 cm).".to_string());
+                }
+                out.height_mm = Some(mm);
+            }
+            if let Some(value) = head {
+                if value <= 0.0 {
+                    return Err("Enter a head measurement greater than zero.".to_string());
+                }
+                let mm = input_length_to_mm(value, metric);
+                if !(200..=700).contains(&mm) {
+                    return Err("Head measurement must be between 8 and 28 inches (20–70 cm).".to_string());
+                }
+                out.head_mm = Some(mm);
+            }
+            out.started_at = at;
+        }
+        "medicine" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let name = clean_label(form.label.as_deref(), "Medicine name", 80)?
+                .ok_or_else(|| "Enter the medicine name.".to_string())?;
+            let dose = clean_label(form.dose.as_deref(), "Dose", 80)?;
+            out.started_at = at;
+            out.label = Some(name);
+            out.dose = dose;
+        }
+        "temperature" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let value = parse_opt_number(form.temperature.as_deref(), "temperature")?
+                .ok_or_else(|| "Enter the temperature.".to_string())?;
+            let celsius = input_temperature_to_c(value, metric);
+            if !(30.0..=45.0).contains(&celsius) {
+                return Err("Temperature must be between 30°C and 45°C (86–113°F).".to_string());
+            }
+            out.started_at = at;
+            out.temperature_c = Some(celsius);
+        }
+        "milestone" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            let title = clean_label(form.label.as_deref(), "Milestone", 100)?
+                .ok_or_else(|| "Enter a milestone title.".to_string())?;
+            out.started_at = at;
+            out.label = Some(title);
+        }
+        _ => return Err("Unknown log type.".to_string()),
+    }
+
+    out.note = clean_note(form.note.as_deref())?;
+    Ok(out)
+}
+
+fn logged_message(kind: &str) -> &'static str {
+    match kind {
+        "sleep" => "Sleep logged.",
+        "bottle" => "Bottle logged.",
+        "diaper" => "Diaper logged.",
+        "pumping" => "Pumping logged.",
+        "solids" => "Meal logged.",
+        "growth" => "Growth logged.",
+        "medicine" => "Medicine logged.",
+        "temperature" => "Temperature logged.",
+        "milestone" => "Milestone saved.",
+        _ => "Saved.",
+    }
+}
+
+pub(super) async fn create_event(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<EventForm>,
+) -> Response {
+    let now = auth::now_ts();
+    let offset = tz_offset(&headers);
+    let kind = form
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let known_kind = matches!(
+        kind.as_str(),
+        "sleep"
+            | "bottle"
+            | "diaper"
+            | "pumping"
+            | "solids"
+            | "growth"
+            | "medicine"
+            | "temperature"
+            | "milestone"
+    );
+
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let children = match db::list_children(&conn, user.family_id).await {
+        Ok(children) => children,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let Some(child) = pick_selected_child(&children, &headers) else {
+        return error_redirect(&state, &headers, "/app");
+    };
+
+    // A tracker the family turned off cannot be logged, even from a stale
+    // page or another device that has not refreshed yet.
+    let build_result = if known_kind && !user.tracks(&kind) {
+        Err(tracker_off_message(&kind))
+    } else {
+        build_new_event(&form, &user, &child, offset, now)
+    };
+    let new_event = match build_result {
+        Ok(event) => event,
+        Err(message) => {
+            if is_htmx(&headers) {
+                let selector = if known_kind {
+                    format!("#error-{kind}")
+                } else {
+                    "#home-content".to_string()
+                };
+                return match form_error_response(&state, &selector, &message) {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            if kind == "milestone" {
+                return match render_insights_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &message,
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            return AppError::BadRequest(message).into_response();
+        }
+    };
+
+    if let Err(err) = db::insert_event(&conn, &new_event).await {
+        return AppError::from(err).into_response();
+    }
+
+    if is_htmx(&headers) {
+        match home_content_partial(
+            &state,
+            &user,
+            &child,
+            &headers,
+            Some(logged_message(&kind)),
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        }
+    } else if kind == "milestone" {
+        Redirect::to("/insights").into_response()
+    } else {
+        Redirect::to("/app").into_response()
+    }
+}
+
+pub(super) fn parse_epoch(raw: Option<&str>, name: &str) -> Result<i64, String> {
+    let Some(text) = clean_opt(raw) else {
+        return Err(format!("Missing {name}."));
+    };
+    text.parse::<i64>()
+        .map_err(|_| format!("Invalid {name}."))
+}
+
+pub(super) fn parse_timer_seconds(raw: Option<&str>, name: &str) -> Result<i64, String> {
+    let value = parse_epoch(raw, name)?;
+    if value < 0 {
+        return Err(format!("Invalid {name}."));
+    }
+    Ok(value)
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct DeleteQuery {
+    mode: Option<String>,
+    date: Option<String>,
+    next: Option<String>,
+}
+
+fn safe_next(raw: Option<&str>) -> String {
+    match raw.unwrap_or("") {
+        "/insights" => "/insights".to_string(),
+        "/settings" => "/settings".to_string(),
+        "/reports" => "/reports".to_string(),
+        _ => "/app".to_string(),
+    }
+}
+
+pub(super) async fn delete_event(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Query(query): Query<DeleteQuery>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    match db::delete_event(&conn, user.family_id, id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+
+    let mode = query.mode.as_deref().unwrap_or("home");
+    if mode == "reports" {
+        if is_htmx(&headers) {
+            let mut response = StatusCode::OK.into_response();
+            set_header(&mut response, "hx-refresh", "true");
+            return response;
+        }
+        let date = query.date.as_deref().and_then(parse_date);
+        let location = match date {
+            Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
+            None => "/reports".to_string(),
+        };
+        return Redirect::to(&location).into_response();
+    }
+
+    if mode == "redirect" {
+        let target = safe_next(query.next.as_deref());
+        return error_redirect(&state, &headers, &target);
+    }
+
+    if is_htmx(&headers) {
+        let children = match db::list_children(&conn, user.family_id).await {
+            Ok(children) => children,
+            Err(err) => return AppError::from(err).into_response(),
+        };
+        let Some(child) = pick_selected_child(&children, &headers) else {
+            return error_redirect(&state, &headers, "/app");
+        };
+        match home_content_partial(&state, &user, &child, &headers, Some("Log deleted.")).await {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        }
+    } else {
+        Redirect::to("/app").into_response()
+    }
+}
