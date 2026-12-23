@@ -1,0 +1,387 @@
+use axum::{
+    extract::{Form, State},
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
+    Extension,
+};
+use minijinja::{context, value::Serde};
+use serde::{Deserialize, Serialize};
+
+use super::error::{render, AppError};
+use super::helpers::{
+    append_header, clear_child_cookie, maybe_fragment, pick_selected_child, tracker_title,
+};
+use super::import::import_job_views;
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db;
+use crate::domain::{self, child_views, local_date, tz_offset};
+
+#[derive(Clone, Debug, Serialize)]
+struct MemberView {
+    name: String,
+    email: String,
+    initial: String,
+    is_you: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct TrackingOptionView {
+    kind: String,
+    title: String,
+    description: String,
+    enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct SettingsView {
+    members: Vec<MemberView>,
+    children: Vec<domain::ChildView>,
+    is_metric: bool,
+    tracking_options: Vec<TrackingOptionView>,
+    error: String,
+    notice: String,
+}
+
+fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .map(|kind| {
+            let description = match *kind {
+                "sleep" => "Naps, nights and SweetSpot prediction",
+                "nursing" => "Left/right nursing timer",
+                "bottle" => "Bottle feeds",
+                "diaper" => "Wet and dirty changes",
+                "pumping" => "Pumping sessions",
+                "solids" => "Meals and foods",
+                "growth" => "Weight, height and head measurements",
+                "medicine" => "Medicine doses",
+                "temperature" => "Temperature checks",
+                "milestone" => "Milestones",
+                _ => "",
+            };
+            TrackingOptionView {
+                kind: kind.to_string(),
+                title: tracker_title(kind).to_string(),
+                description: description.to_string(),
+                enabled: user.tracks(kind),
+            }
+        })
+        .collect()
+}
+
+pub(super) async fn render_settings_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    error: &str,
+    notice: &str,
+    status: StatusCode,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let members = db::list_members(&conn, user.family_id)
+        .await?
+        .into_iter()
+        .map(|member| MemberView {
+            initial: auth::social_initial(&member.name),
+            is_you: member.id == user.id,
+            name: member.name,
+            email: member.email,
+        })
+        .collect();
+    let children_raw = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children_raw, headers);
+    let children = child_views(
+        &children_raw,
+        selected.as_ref().map(|child| child.id),
+        offset,
+        now,
+    );
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| children.iter().find(|view| view.id == child.id).cloned());
+    let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
+    let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
+    let ctx = context! {
+        title => "Settings",
+        active_nav => "settings",
+        user => Serde(user),
+        children => Serde(children.clone()),
+        selected_child => Serde(selected_view),
+        settings => Serde(SettingsView {
+            members,
+            children,
+            is_metric: user.is_metric(),
+            tracking_options: tracking_option_views(user),
+            error: error.to_string(),
+            notice: notice.to_string(),
+        }),
+        import_jobs => Serde(import_jobs),
+        import_jobs_active => import_jobs_active,
+        today_date => today_date,
+    };
+    let html = maybe_fragment(headers, render(state, "settings.html", ctx)?);
+    Ok((status, Html(html)).into_response())
+}
+
+pub(super) async fn settings_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_settings_page(&state, &user, &headers, "", "", StatusCode::OK).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct UserNameForm {
+    name: Option<String>,
+}
+
+pub(super) async fn update_user_name(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<UserNameForm>,
+) -> Response {
+    let name = form.name.unwrap_or_default();
+    match auth::update_user_name(&state.db, &user, &name).await {
+        Ok(()) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct FamilyNameForm {
+    name: Option<String>,
+}
+
+pub(super) async fn update_family_name(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<FamilyNameForm>,
+) -> Response {
+    let name = form.name.unwrap_or_default();
+    match auth::update_family_name(&state.db, &user, &name).await {
+        Ok(()) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct UnitsForm {
+    units: Option<String>,
+}
+
+pub(super) async fn update_units(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<UnitsForm>,
+) -> Response {
+    let units = form.units.unwrap_or_default();
+    match auth::update_units(&state.db, &user, &units).await {
+        Ok(()) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+fn url_decode_form_component(s: &str) -> String {
+    let mut out = Vec::new();
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let h = (bytes[i + 1] as char).to_digit(16);
+                let l = (bytes[i + 2] as char).to_digit(16);
+                if let (Some(h), Some(l)) = (h, l) {
+                    out.push((h * 16 + l) as u8);
+                    i += 3;
+                    continue;
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Extracts all `tracked=` values from a urlencoded form body. We parse this
+/// manually because HTML checkboxes submit the same key multiple times (one per
+/// checked box), which serde_urlencoded rejects as a duplicate field.
+fn parse_tracked_form(body: &str) -> Vec<String> {
+    let mut tracked = Vec::new();
+    for pair in body.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if url_decode_form_component(key) == "tracked" {
+            let value = url_decode_form_component(value);
+            if !value.is_empty() {
+                tracked.push(value);
+            }
+        }
+    }
+    tracked
+}
+
+pub(super) async fn update_tracking(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let tracked = parse_tracked_form(&body);
+    match auth::update_tracked_kinds(&state.db, &user, &tracked).await {
+        Ok(stored) => {
+            // Turning sleep or nursing off cancels any timer still running
+            // for it, so caregivers are not left with an invisible timer.
+            let now_off: Vec<String> = db::parse_tracked_kinds(&stored);
+            let sleep_off = !now_off.iter().any(|kind| kind == "sleep");
+            let nursing_off = !now_off.iter().any(|kind| kind == "nursing");
+            if sleep_off || nursing_off {
+                if let Ok(conn) = state.db.conn() {
+                    if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                        for child in &children {
+                            if sleep_off {
+                                let _ = db::delete_open_sleeps(&conn, user.family_id, child.id)
+                                    .await;
+                            }
+                            if nursing_off {
+                                let _ = db::delete_nursing_for_child(
+                                    &conn,
+                                    user.family_id,
+                                    child.id,
+                                )
+                                .await;
+                            }
+                        }
+                    }
+                }
+            }
+            Redirect::to("/settings").into_response()
+        }
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct JoinForm {
+    invite_code: Option<String>,
+}
+
+pub(super) async fn join_family(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<JoinForm>,
+) -> Response {
+    let code = form.invite_code.unwrap_or_default();
+    match auth::join_family(&state.db, &user, &code).await {
+        Ok(()) => {
+            let mut response = Redirect::to("/app").into_response();
+            append_header(&mut response, "set-cookie", &clear_child_cookie());
+            response
+        }
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_tracked_form;
+
+    #[test]
+    fn tracking_form_accepts_one_many_or_none() {
+        assert_eq!(
+            parse_tracked_form("tracked=sleep"),
+            vec!["sleep".to_string()]
+        );
+        assert_eq!(
+            parse_tracked_form("tracked=sleep&tracked=diaper&tracked=bottle"),
+            vec![
+                "sleep".to_string(),
+                "diaper".to_string(),
+                "bottle".to_string()
+            ]
+        );
+        assert!(parse_tracked_form("").is_empty());
+        assert!(parse_tracked_form("other=1").is_empty());
+    }
+}

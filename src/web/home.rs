@@ -1,0 +1,378 @@
+use axum::{
+    extract::{Form, State},
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
+    Extension,
+};
+use chrono::NaiveDate;
+use libsql::Connection;
+use minijinja::{context, value::Serde};
+use serde::{Deserialize, Serialize};
+
+use super::error::{render, AppError};
+use super::helpers::{
+    child_cookie, current_path, error_redirect, htmx_redirect, is_htmx, maybe_fragment,
+    pick_selected_child, redirect_with_cookie, set_header, trigger,
+};
+use super::settings::render_settings_page;
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db::{self, Child};
+use crate::domain::{
+    self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
+    format_duration_short, format_local_input, local_date, parse_date, sweetspot, tile_summary,
+    time_ago, today_summary, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
+    TrackingFlags,
+};
+
+#[derive(Clone, Debug, Serialize)]
+struct SleepTileView {
+    headline: String,
+    summary: String,
+    timer_started_at: Option<i64>,
+    timer_started_by: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct TimerNursingView {
+    started_at: i64,
+    left_seconds: i64,
+    right_seconds: i64,
+    active_side: String,
+    side_since: Option<i64>,
+    started_by: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct NursingTileView {
+    summary: String,
+    timer: Option<TimerNursingView>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct HomeView {
+    child_id: i64,
+    units: String,
+    is_metric: bool,
+    now_local: String,
+    sleep_start_default: String,
+    sleep_end_default: String,
+    age_label: String,
+    tracking: TrackingFlags,
+    sweetspot: SweetSpotView,
+    sleep: SleepTileView,
+    nursing: NursingTileView,
+    tiles: Vec<TileView>,
+    today: TodaySummary,
+    recent: Vec<EventView>,
+}
+
+pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
+    if seconds <= 0 {
+        0
+    } else {
+        (seconds + 59) / 60
+    }
+}
+
+async fn build_home_view(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    offset: i32,
+    now: i64,
+) -> Result<HomeView, AppError> {
+    let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let today = local_date(now, offset);
+    let (day_start, day_end) = day_bounds(today, offset);
+
+    let active = db::active_sleep(conn, user.family_id, child.id).await?;
+    let recent_sleeps =
+        db::recent_sleeps(conn, user.family_id, child.id, now - 14 * 86400).await?;
+    let age_days_value = age_days(&child.birth_date, today);
+    let sweetspot_view = sweetspot(
+        age_days_value,
+        &recent_sleeps,
+        active.as_ref(),
+        now,
+        offset,
+    );
+
+    // A disabled tracker never surfaces its timer to the page, even if a
+    // device still has one running; turning it off clears open timers.
+    let timer_sleep_start = if tracking.sleep {
+        active.as_ref().map(|sleep| sleep.started_at)
+    } else {
+        None
+    };
+    let timer_sleep_by = if tracking.sleep {
+        active
+            .as_ref()
+            .map(|sleep| sleep.created_by_name.clone())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let latest_sleep =
+        db::latest_completed_by_kind(conn, user.family_id, child.id, "sleep").await?;
+    let sleep_tile = if let Some(sleep) = latest_sleep.as_ref() {
+        let end = sleep.ended_at.unwrap_or(sleep.started_at);
+        SleepTileView {
+            headline: "Start sleep".to_string(),
+            summary: format!(
+                "Woke {} · slept {}",
+                time_ago(end, now),
+                format_duration_short(end - sleep.started_at)
+            ),
+            timer_started_at: timer_sleep_start,
+            timer_started_by: timer_sleep_by,
+        }
+    } else {
+        SleepTileView {
+            headline: "Start sleep".to_string(),
+            summary: "No sleep logged yet".to_string(),
+            timer_started_at: timer_sleep_start,
+            timer_started_by: timer_sleep_by,
+        }
+    };
+
+    let active_nursing = db::active_nursing(conn, user.family_id, child.id).await?;
+    let latest_nursing = db::latest_by_kind(conn, user.family_id, child.id, "nursing").await?;
+    let nursing_timer = if tracking.nursing {
+        active_nursing.as_ref().map(|session| TimerNursingView {
+            started_at: session.started_at,
+            left_seconds: session.left_seconds.max(0),
+            right_seconds: session.right_seconds.max(0),
+            active_side: session.active_side.clone().unwrap_or_default(),
+            side_since: session.side_since,
+            started_by: session.created_by_name.clone(),
+        })
+    } else {
+        None
+    };
+    let nursing_tile = NursingTileView {
+        summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
+        timer: nursing_timer,
+    };
+
+    let mut tiles = Vec::new();
+    for (kind, title) in [
+        ("bottle", "Bottle"),
+        ("diaper", "Diaper"),
+        ("pumping", "Pumping"),
+        ("solids", "Solids"),
+        ("growth", "Growth"),
+        ("medicine", "Medicine"),
+    ] {
+        if !tracking.contains(kind) {
+            continue;
+        }
+        let latest = db::latest_by_kind(conn, user.family_id, child.id, kind).await?;
+        tiles.push(TileView {
+            kind: kind.to_string(),
+            title: title.to_string(),
+            summary: tile_summary(kind, latest.as_ref(), now, metric),
+        });
+    }
+
+    let raw_today_events = db::events_in_range(
+        conn,
+        user.family_id,
+        child.id,
+        day_start - 2 * 86400,
+        day_end + 60,
+    )
+    .await?;
+    let today_events = filter_tracked_events(
+        &events_for_day(&raw_today_events, day_start, day_end, now),
+        &tracking,
+    );
+    let summary = today_summary(&today_events, day_start, day_end, now, metric);
+
+    // Fetch extra rows so filtering out untracked kinds still fills the list.
+    let recent_events = db::recent_events(conn, user.family_id, child.id, 25).await?;
+    let recent = filter_tracked_events(&recent_events, &tracking)
+        .iter()
+        .take(5)
+        .map(|event| event_view(event, offset, now, metric))
+        .collect();
+
+    Ok(HomeView {
+        child_id: child.id,
+        units: user.units.clone(),
+        is_metric: metric,
+        now_local: format_local_input(now, offset),
+        sleep_start_default: format_local_input(now - 3600, offset),
+        sleep_end_default: format_local_input(now, offset),
+        age_label: domain::age_label(&child.birth_date, today),
+        tracking,
+        sweetspot: sweetspot_view,
+        sleep: sleep_tile,
+        nursing: nursing_tile,
+        tiles,
+        today: summary,
+        recent,
+    })
+}
+
+async fn render_home_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    home_error: &str,
+    child_error: &str,
+    status: StatusCode,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children, headers);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
+    let home = match selected.as_ref() {
+        Some(child) => Some(build_home_view(&conn, user, child, offset, now).await?),
+        None => None,
+    };
+    let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
+    let ctx = context! {
+        title => "Today",
+        active_nav => "home",
+        user => Serde(user),
+        children => Serde(views),
+        selected_child => Serde(selected_view),
+        home => Serde(home),
+        child_error => child_error,
+        home_error => home_error,
+        today_date => today_date,
+    };
+    let html = maybe_fragment(headers, render(state, "home.html", ctx)?);
+    Ok((status, Html(html)).into_response())
+}
+
+pub(super) async fn app_home(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Extension(user): Extension<CurrentUser>,
+) -> Response {
+    match render_home_page(&state, &user, &headers, "", "", StatusCode::OK).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn home_content_partial(
+    state: &AppState,
+    user: &CurrentUser,
+    child: &Child,
+    headers: &HeaderMap,
+    toast: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let home = build_home_view(&conn, user, child, offset, now).await?;
+    let html = render(state, "home_content.html", context! { home => Serde(home) })?;
+    let mut response = Html(html).into_response();
+    if let Some(message) = toast {
+        set_header(&mut response, "hx-trigger", &trigger(message, true));
+    }
+    Ok(response)
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct ChildForm {
+    name: Option<String>,
+    birth_date: Option<String>,
+    next: Option<String>,
+}
+
+pub(super) async fn create_child(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<ChildForm>,
+) -> Response {
+    let wants_settings = form.next.as_deref() == Some("/settings");
+    let name = form.name.unwrap_or_default();
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let birth_raw = form.birth_date.unwrap_or_default();
+    let offset = tz_offset(&headers);
+    let today = local_date(auth::now_ts(), offset);
+
+    let error = if name.is_empty() {
+        Some("Enter your child's name.".to_string())
+    } else if name.chars().count() > 40 {
+        Some("Name must be 40 characters or fewer.".to_string())
+    } else {
+        match parse_date(&birth_raw) {
+            None => Some("Enter a valid birth date.".to_string()),
+            Some(date) if date > today => Some("Birth date cannot be in the future.".to_string()),
+            Some(date) if date < NaiveDate::from_ymd_opt(1990, 1, 1).unwrap() => {
+                Some("Enter a valid birth date.".to_string())
+            }
+            Some(_) => None,
+        }
+    };
+
+    if let Some(message) = error {
+        let response = if wants_settings {
+            render_settings_page(&state, &user, &headers, &message, "", StatusCode::BAD_REQUEST).await
+        } else {
+            render_home_page(&state, &user, &headers, "", &message, StatusCode::BAD_REQUEST).await
+        };
+        return match response {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        };
+    }
+
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    match db::create_child(&conn, user.family_id, &name, &birth_raw, auth::now_ts()).await {
+        Ok(child_id) => {
+            let location = if wants_settings { "/settings" } else { "/app" };
+            redirect_with_cookie(location, &child_cookie(child_id))
+        }
+        Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct SelectChildForm {
+    child_id: Option<String>,
+}
+
+pub(super) async fn select_child(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<SelectChildForm>,
+) -> Response {
+    let Some(child_id) = form.child_id.and_then(|value| value.parse::<i64>().ok()) else {
+        return error_redirect(&state, &headers, "/app");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    match db::get_child(&conn, user.family_id, child_id).await {
+        Ok(Some(_)) => {
+            let target = current_path(&headers);
+            if is_htmx(&headers) {
+                let mut response = htmx_redirect(&target);
+                set_header(&mut response, "set-cookie", &child_cookie(child_id));
+                response
+            } else {
+                redirect_with_cookie(&target, &child_cookie(child_id))
+            }
+        }
+        Ok(None) => error_redirect(&state, &headers, "/app"),
+        Err(err) => AppError::from(err).into_response(),
+    }
+}
