@@ -33,7 +33,7 @@ use assets::{
 };
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
 use error::AppError;
-use events::{create_event, delete_event};
+use events::{create_event, delete_event, edit_event_page, update_event};
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
@@ -94,6 +94,8 @@ pub fn router(state: AppState) -> Router {
         .route("/timers/nursing/side", post(nursing_timer_side))
         .route("/timers/nursing/save", post(nursing_timer_save))
         .route("/timers/nursing/discard", post(nursing_timer_discard))
+        .route("/events/{id}/edit", get(edit_event_page))
+        .route("/events/{id}", post(update_event))
         .route("/events/{id}/delete", post(delete_event))
         .route("/reports", get(reports_page))
         .route("/insights", get(insights_page))

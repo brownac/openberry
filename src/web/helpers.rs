@@ -185,6 +185,7 @@ pub(super) fn tracker_title(kind: &str) -> &'static str {
         "medicine" => "Medicine",
         "temperature" => "Temperature",
         "milestone" => "Milestone",
+        "activity" => "Activity",
         _ => "That",
     }
 }

@@ -1,0 +1,128 @@
+<form class="dialog-card" hx-post="/events/{{ edit.id }}" hx-target="#edit-error" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+  <input type="hidden" name="next" value="{{ edit.next }}">
+  <div class="dialog-head">
+    <div><span class="eyebrow">{{ edit.eyebrow }}</span><h2 id="edit-event-title">Edit {{ edit.title }}</h2></div>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+  </div>
+  <div class="form-error" id="edit-error" aria-live="polite"></div>
+
+  {% if edit.kind == 'sleep' %}
+  <div class="field-row">
+    <label>Fell asleep <input type="datetime-local" name="started_at" value="{{ edit.at }}" required></label>
+    <label>Woke up <input type="datetime-local" name="ended_at" value="{{ edit.ended_at }}" {% if not edit.sleep_open %}required{% endif %}></label>
+  </div>
+  {% if edit.sleep_open %}<p class="field-hint">Leave woke up blank to keep this sleep timer running.</p>{% endif %}
+
+  {% elif edit.kind == 'nursing' %}
+  <label>Started <input type="datetime-local" name="started_at" value="{{ edit.at }}" required></label>
+  <div class="field-row">
+    <label>Left (min) <input type="number" name="left_minutes" value="{{ edit.left_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+    <label>Right (min) <input type="number" name="right_minutes" value="{{ edit.right_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+  </div>
+  <p class="field-hint">Add minutes for at least one side.</p>
+
+  {% elif edit.kind == 'bottle' %}
+  <div class="field-row">
+    <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>Amount
+      <span class="input-unit">
+        <input type="number" name="amount" value="{{ edit.amount }}" min="0.1" step="any" inputmode="decimal" required>
+        <span>{% if edit.is_metric %}ml{% else %}oz{% endif %}</span>
+      </span>
+    </label>
+  </div>
+  <label>Type
+    <select name="subtype">
+      <option value="" {% if not edit.subtype %}selected{% endif %}>Milk</option>
+      <option value="breast_milk" {% if edit.subtype == 'breast_milk' %}selected{% endif %}>Breast milk</option>
+      <option value="formula" {% if edit.subtype == 'formula' %}selected{% endif %}>Formula</option>
+      <option value="mixed" {% if edit.subtype == 'mixed' %}selected{% endif %}>Mixed</option>
+    </select>
+  </label>
+
+  {% elif edit.kind == 'diaper' %}
+  <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+  <fieldset class="segmented">
+    <legend>What was in it?</legend>
+    <label><input type="radio" name="subtype" value="wet" {% if edit.subtype == 'wet' or not edit.subtype %}checked{% endif %}><span>Wet</span></label>
+    <label><input type="radio" name="subtype" value="dirty" {% if edit.subtype == 'dirty' %}checked{% endif %}><span>Dirty</span></label>
+    <label><input type="radio" name="subtype" value="both" {% if edit.subtype == 'both' %}checked{% endif %}><span>Wet + dirty</span></label>
+  </fieldset>
+
+  {% elif edit.kind == 'pumping' %}
+  <div class="field-row">
+    <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>Amount
+      <span class="input-unit">
+        <input type="number" name="amount" value="{{ edit.amount }}" min="0.1" step="any" inputmode="decimal" placeholder="Optional">
+        <span>{% if edit.is_metric %}ml{% else %}oz{% endif %}</span>
+      </span>
+    </label>
+  </div>
+  <label>Duration (min) <input type="number" name="duration_minutes" value="{{ edit.duration_minutes }}" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional"></label>
+  <p class="field-hint">Add an amount, a duration, or both.</p>
+
+  {% elif edit.kind == 'solids' %}
+  <div class="field-row">
+    <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>Foods <input type="text" name="label" value="{{ edit.label }}" required maxlength="120"></label>
+  </div>
+
+  {% elif edit.kind == 'growth' %}
+  <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+  <div class="field-row three">
+    <label>Weight
+      <span class="input-unit">
+        <input type="number" name="weight" value="{{ edit.weight }}" min="0.1" step="any" inputmode="decimal" placeholder="{% if edit.is_metric %}6.35{% else %}14.0{% endif %}">
+        <span>{% if edit.is_metric %}kg{% else %}lb{% endif %}</span>
+      </span>
+    </label>
+    <label>Height
+      <span class="input-unit">
+        <input type="number" name="height" value="{{ edit.height }}" min="0.1" step="any" inputmode="decimal" placeholder="{% if edit.is_metric %}64.0{% else %}25.2{% endif %}">
+        <span>{% if edit.is_metric %}cm{% else %}in{% endif %}</span>
+      </span>
+    </label>
+    <label>Head
+      <span class="input-unit">
+        <input type="number" name="head" value="{{ edit.head }}" min="0.1" step="any" inputmode="decimal" placeholder="{% if edit.is_metric %}41.0{% else %}16.1{% endif %}">
+        <span>{% if edit.is_metric %}cm{% else %}in{% endif %}</span>
+      </span>
+    </label>
+  </div>
+  <p class="field-hint">Add at least one measurement. Leave the others blank.</p>
+
+  {% elif edit.kind == 'medicine' %}
+  <div class="field-row">
+    <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>Medicine <input type="text" name="label" value="{{ edit.label }}" required maxlength="80"></label>
+  </div>
+  <label>Dose <input type="text" name="dose" value="{{ edit.dose }}" maxlength="80" placeholder="e.g. 1 drop or 2.5 ml"></label>
+
+  {% elif edit.kind == 'temperature' %}
+  <div class="field-row">
+    <label>Time <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>Temperature
+      <span class="input-unit">
+        <input type="number" name="temperature" value="{{ edit.temperature }}" min="{% if edit.is_metric %}30{% else %}86{% endif %}" max="{% if edit.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required>
+        <span>{% if edit.is_metric %}°C{% else %}°F{% endif %}</span>
+      </span>
+    </label>
+  </div>
+
+  {% elif edit.kind == 'milestone' %}
+  <div class="field-row">
+    <label>Milestone <input type="text" name="label" value="{{ edit.label }}" required maxlength="100"></label>
+    <label>When <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+  </div>
+
+  {% else %}
+  <div class="field-row">
+    <label>Activity <input type="text" name="label" value="{{ edit.label }}" maxlength="120" placeholder="Activity"></label>
+    <label>When <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+  </div>
+  {% endif %}
+
+  <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional">{{ edit.note }}</textarea></label>
+  <button type="submit" class="btn btn-primary btn-block">Save changes</button>
+</form>

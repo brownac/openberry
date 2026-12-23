@@ -46,6 +46,27 @@
     });
   });
 
+  document.body.addEventListener("htmx:afterSwap", function (event) {
+    var target = event.target;
+    if (!target || target.id !== "edit-dialog") return;
+    if (!target.querySelector("form")) return;
+    if (typeof target.showModal === "function") {
+      if (!target.open) target.showModal();
+    } else if (!target.open) {
+      target.setAttribute("open", "");
+    }
+  });
+
+  document.addEventListener(
+    "close",
+    function (event) {
+      if (event.target && event.target.id === "edit-dialog") {
+        event.target.innerHTML = "";
+      }
+    },
+    true
+  );
+
   document.body.addEventListener("htmx:responseError", function () {
     showToast("Something went wrong. Try again.");
   });

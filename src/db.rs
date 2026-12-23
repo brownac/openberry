@@ -923,6 +923,19 @@ pub async fn recent_by_kind(
     collect_events(rows).await
 }
 
+pub async fn get_event(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<Option<Event>> {
+    let sql = format!("{EVENT_SELECT} WHERE e.family_id = ?1 AND e.id = ?2 LIMIT 1");
+    let mut rows = conn.query(&sql, params![family_id, event_id]).await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(event_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
 pub async fn events_in_range(
     conn: &Connection,
     family_id: i64,
@@ -1262,6 +1275,43 @@ pub async fn delete_open_sleeps(
         [family_id, child_id],
     )
     .await
+}
+
+pub async fn update_event(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+    event: &NewEvent,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE events SET
+                started_at = ?1, ended_at = ?2, amount_ml = ?3, duration_minutes = ?4,
+                left_minutes = ?5, right_minutes = ?6, label = ?7, dose = ?8,
+                subtype = ?9, note = ?10, weight_g = ?11, height_mm = ?12,
+                head_mm = ?13, temperature_c = ?14
+             WHERE id = ?15 AND family_id = ?16",
+            params![
+                event.started_at,
+                event.ended_at,
+                event.amount_ml,
+                event.duration_minutes,
+                event.left_minutes,
+                event.right_minutes,
+                event.label.as_deref(),
+                event.dose.as_deref(),
+                event.subtype.as_deref(),
+                event.note.as_deref(),
+                event.weight_g,
+                event.height_mm,
+                event.head_mm,
+                event.temperature_c,
+                event_id,
+                family_id,
+            ],
+        )
+        .await?;
+    Ok(changed > 0)
 }
 
 pub async fn delete_event(

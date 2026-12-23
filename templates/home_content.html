@@ -196,9 +196,12 @@
               <strong>{{ event.title }}</strong>
               <span>{{ event.summary }} · {{ event.when_label }}</span>
             </div>
-            <form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Delete this log?">
-              <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
-            </form>
+            <div class="log-actions">
+              <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+              <form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Delete this log?">
+                <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+              </form>
+            </div>
           </li>
           {% endfor %}
         </ul>
