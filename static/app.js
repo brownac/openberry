@@ -63,6 +63,25 @@
     }
   });
 
+  // ---------------------------------------------------------------- Number inputs
+  // Reject scientific notation, signs or decimals in whole-number fields
+  // before the form submits. Values are kept so the user can correct them.
+  function numberPattern(input) {
+    return input.getAttribute("inputmode") === "numeric" ? /^[0-9]*$/ : /^[0-9]*\.?[0-9]*$/;
+  }
+
+  document.addEventListener("input", function (event) {
+    var input = event.target;
+    if (!input || input.tagName !== "INPUT" || input.type !== "number") return;
+    if (input.value === "" || numberPattern(input).test(input.value)) {
+      input.setCustomValidity("");
+    } else {
+      input.setCustomValidity(
+        input.getAttribute("inputmode") === "numeric" ? "Enter a whole number." : "Enter a number."
+      );
+    }
+  });
+
   // ---------------------------------------------------------------- Dialogs
   function pad(value) {
     return String(value).padStart(2, "0");
