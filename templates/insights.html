@@ -92,9 +92,12 @@
         <small>{{ event.when_label }} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
-      <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
-        <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
-      </form>
+      <div class="log-actions">
+        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit milestone"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+          <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+        </form>
+      </div>
     </li>
     {% endfor %}
   </ul>

@@ -136,9 +136,12 @@
           <small>{{ event.when_label }} · {{ event.caregiver }}</small>
           {% if event.note %}<p>{{ event.note }}</p>{% endif %}
         </div>
-        <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
-          <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
-        </form>
+        <div class="log-actions">
+          <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/reports%3Fdate%3D{{ reports.date_value }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+          <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
+            <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+          </form>
+        </div>
       </li>
       {% endfor %}
     </ul>

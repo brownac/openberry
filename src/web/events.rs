@@ -1,25 +1,28 @@
 use axum::{
     extract::{Form, Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Redirect, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     Extension,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::error::AppError;
+use super::error::{render, AppError};
 use super::helpers::{
-    error_redirect, form_error_response, is_htmx, pick_selected_child, set_header,
-    tracker_off_message,
+    current_path, error_redirect, form_error_response, is_htmx, pick_selected_child,
+    set_header, tracker_title, tracker_off_message,
 };
 use super::home::home_content_partial;
 use super::insights::render_insights_page;
 use super::AppState;
 use crate::auth::{self, CurrentUser};
-use crate::db::{self, Child, NewEvent};
+use crate::db::{self, Child, Event, NewEvent};
 use crate::domain::{
-    day_bounds, input_length_to_mm, input_temperature_to_c, input_volume_to_ml,
-    input_weight_to_g, parse_date, parse_local_datetime, tz_offset,
+    day_bounds, format_local_input, input_length_from_mm, input_length_to_mm,
+    input_temperature_from_c, input_temperature_to_c, input_volume_from_ml,
+    input_volume_to_ml, input_weight_from_g, input_weight_to_g, parse_date,
+    parse_local_datetime, tz_offset,
 };
+use minijinja::{context, value::Serde};
 
 #[derive(Deserialize, Default)]
 pub(super) struct EventForm {
@@ -29,6 +32,8 @@ pub(super) struct EventForm {
     ended_at: Option<String>,
     amount: Option<String>,
     duration_minutes: Option<String>,
+    left_minutes: Option<String>,
+    right_minutes: Option<String>,
     subtype: Option<String>,
     label: Option<String>,
     dose: Option<String>,
@@ -37,6 +42,7 @@ pub(super) struct EventForm {
     height: Option<String>,
     head: Option<String>,
     temperature: Option<String>,
+    next: Option<String>,
 }
 
 pub(super) fn clean_opt(raw: Option<&str>) -> Option<String> {
@@ -111,54 +117,89 @@ pub(crate) fn birth_start_ts(child: &Child, offset: i32) -> Result<i64, String> 
     Ok(day_bounds(date, offset).0)
 }
 
-fn build_new_event(
+fn build_event(
     form: &EventForm,
+    kind: &str,
     user: &CurrentUser,
     child: &Child,
     offset: i32,
     now: i64,
+    require_sleep_end: bool,
 ) -> Result<NewEvent, String> {
-    let kind = form
-        .kind
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "Choose a log type.".to_string())?
-        .to_string();
     let metric = user.is_metric();
     let earliest = birth_start_ts(child, offset)?;
 
     let mut out = NewEvent {
         family_id: user.family_id,
         child_id: child.id,
-        kind: kind.clone(),
+        kind: kind.to_string(),
         created_by: user.id,
         created_at: now,
         ..Default::default()
     };
 
-    match kind.as_str() {
+    match kind {
         "sleep" => {
             let start = clean_opt(form.started_at.as_deref())
                 .and_then(|raw| parse_local_datetime(&raw, offset))
                 .ok_or_else(|| "Enter a valid sleep start time.".to_string())?;
-            let end = clean_opt(form.ended_at.as_deref())
-                .and_then(|raw| parse_local_datetime(&raw, offset))
-                .ok_or_else(|| "Enter a valid wake-up time.".to_string())?;
             if start < earliest {
                 return Err("Sleep time cannot be before the birth date.".to_string());
             }
-            if end > now + 300 {
-                return Err("Wake-up time cannot be in the future.".to_string());
+            if start > now + 300 {
+                return Err("Sleep start time cannot be in the future.".to_string());
             }
-            if end <= start {
-                return Err("Wake-up time must be after the sleep start time.".to_string());
-            }
-            if end - start > 24 * 3600 {
-                return Err("A sleep longer than 24 hours looks wrong. Check the times.".to_string());
+            let end_raw = clean_opt(form.ended_at.as_deref());
+            let end = match end_raw {
+                Some(raw) => Some(
+                    parse_local_datetime(&raw, offset)
+                        .ok_or_else(|| "Enter a valid wake-up time.".to_string())?,
+                ),
+                None if require_sleep_end => {
+                    return Err("Enter a valid wake-up time.".to_string())
+                }
+                None => None,
+            };
+            if let Some(end) = end {
+                if end > now + 300 {
+                    return Err("Wake-up time cannot be in the future.".to_string());
+                }
+                if end <= start {
+                    return Err("Wake-up time must be after the sleep start time.".to_string());
+                }
+                if end - start > 24 * 3600 {
+                    return Err(
+                        "A sleep longer than 24 hours looks wrong. Check the times.".to_string(),
+                    );
+                }
             }
             out.started_at = start;
-            out.ended_at = Some(end);
+            out.ended_at = end;
+        }
+        "nursing" => {
+            let start = clean_opt(form.started_at.as_deref())
+                .and_then(|raw| parse_local_datetime(&raw, offset))
+                .ok_or_else(|| "Enter a valid start time.".to_string())?;
+            if start < earliest {
+                return Err("Nursing time cannot be before the birth date.".to_string());
+            }
+            if start > now + 300 {
+                return Err("Start time cannot be in the future.".to_string());
+            }
+            let left = parse_opt_minutes(form.left_minutes.as_deref(), "left minutes")?
+                .unwrap_or(0);
+            let right = parse_opt_minutes(form.right_minutes.as_deref(), "right minutes")?
+                .unwrap_or(0);
+            if left <= 0 && right <= 0 {
+                return Err("Add left or right minutes.".to_string());
+            }
+            if left > 600 || right > 600 {
+                return Err("Nursing time must be 600 minutes or less per side.".to_string());
+            }
+            out.started_at = start;
+            out.ended_at = Some(start + (left + right) * 60);
+            out.left_minutes = Some(left);
+            out.right_minutes = Some(right);
         }
         "bottle" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
@@ -316,6 +357,14 @@ fn build_new_event(
             out.started_at = at;
             out.label = Some(title);
         }
+        "activity" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err("Time cannot be before the birth date.".to_string());
+            }
+            out.started_at = at;
+            out.label = clean_label(form.label.as_deref(), "Activity", 120)?;
+        }
         _ => return Err("Unknown log type.".to_string()),
     }
 
@@ -379,10 +428,12 @@ pub(super) async fn create_event(
 
     // A tracker the family turned off cannot be logged, even from a stale
     // page or another device that has not refreshed yet.
-    let build_result = if known_kind && !user.tracks(&kind) {
+    let build_result = if !known_kind {
+        Err("Unknown log type.".to_string())
+    } else if !user.tracks(&kind) {
         Err(tracker_off_message(&kind))
     } else {
-        build_new_event(&form, &user, &child, offset, now)
+        build_event(&form, &kind, &user, &child, offset, now, true)
     };
     let new_event = match build_result {
         Ok(event) => event,
@@ -437,6 +488,207 @@ pub(super) async fn create_event(
         Redirect::to("/insights").into_response()
     } else {
         Redirect::to("/app").into_response()
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct EditQuery {
+    next: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct EditEventView {
+    id: i64,
+    kind: String,
+    title: String,
+    eyebrow: String,
+    next: String,
+    at: String,
+    ended_at: String,
+    sleep_open: bool,
+    amount: String,
+    duration_minutes: String,
+    left_minutes: String,
+    right_minutes: String,
+    subtype: String,
+    label: String,
+    dose: String,
+    note: String,
+    weight: String,
+    height: String,
+    head: String,
+    temperature: String,
+    is_metric: bool,
+}
+
+fn editable_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "sleep"
+            | "nursing"
+            | "bottle"
+            | "diaper"
+            | "pumping"
+            | "solids"
+            | "growth"
+            | "medicine"
+            | "temperature"
+            | "milestone"
+            | "activity"
+    )
+}
+
+fn positive_number(value: Option<i64>) -> String {
+    value
+        .filter(|number| *number > 0)
+        .map(|number| number.to_string())
+        .unwrap_or_default()
+}
+
+fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str) -> EditEventView {
+    let title = match event.kind.as_str() {
+        "solids" => "meal".to_string(),
+        other => tracker_title(other).to_lowercase(),
+    };
+    EditEventView {
+        id: event.id,
+        kind: event.kind.clone(),
+        title,
+        eyebrow: tracker_title(&event.kind).to_string(),
+        next: next.to_string(),
+        at: format_local_input(event.started_at, offset),
+        ended_at: event
+            .ended_at
+            .map(|ts| format_local_input(ts, offset))
+            .unwrap_or_default(),
+        sleep_open: event.kind == "sleep" && event.ended_at.is_none(),
+        amount: event
+            .amount_ml
+            .map(|ml| input_volume_from_ml(ml, metric))
+            .unwrap_or_default(),
+        duration_minutes: positive_number(event.duration_minutes),
+        left_minutes: positive_number(event.left_minutes),
+        right_minutes: positive_number(event.right_minutes),
+        subtype: event.subtype.clone().unwrap_or_default(),
+        label: event.label.clone().unwrap_or_default(),
+        dose: event.dose.clone().unwrap_or_default(),
+        note: event.note.clone().unwrap_or_default(),
+        weight: event
+            .weight_g
+            .map(|grams| input_weight_from_g(grams, metric))
+            .unwrap_or_default(),
+        height: event
+            .height_mm
+            .map(|mm| input_length_from_mm(mm, metric))
+            .unwrap_or_default(),
+        head: event
+            .head_mm
+            .map(|mm| input_length_from_mm(mm, metric))
+            .unwrap_or_default(),
+        temperature: event
+            .temperature_c
+            .map(|celsius| input_temperature_from_c(celsius, metric))
+            .unwrap_or_default(),
+        is_metric: metric,
+    }
+}
+
+fn return_path(raw: Option<&str>, headers: &HeaderMap) -> String {
+    if let Some(path) = raw.map(str::trim).filter(|value| {
+        value.starts_with('/') && !value.starts_with("//") && !value.contains(['\r', '\n'])
+    }) {
+        return path.to_string();
+    }
+    let current = current_path(headers);
+    if current.starts_with('/') && !current.starts_with("//") {
+        current
+    } else {
+        "/app".to_string()
+    }
+}
+
+pub(super) async fn edit_event_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Query(query): Query<EditQuery>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let event = match db::get_event(&conn, user.family_id, id).await {
+        Ok(Some(event)) if editable_kind(&event.kind) => event,
+        Ok(_) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let offset = tz_offset(&headers);
+    let next = return_path(query.next.as_deref(), &headers);
+    let edit = edit_event_view(&event, offset, user.is_metric(), &next);
+    let ctx = context! { edit => Serde(edit) };
+    match render(&state, "edit_event.html", ctx) {
+        Ok(html) => Html(html).into_response(),
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn update_event(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Form(form): Form<EventForm>,
+) -> Response {
+    let now = auth::now_ts();
+    let offset = tz_offset(&headers);
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let existing = match db::get_event(&conn, user.family_id, id).await {
+        Ok(Some(event)) if editable_kind(&event.kind) => event,
+        Ok(_) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
+        Ok(Some(child)) => child,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let require_sleep_end = existing.ended_at.is_some();
+    let event = match build_event(
+        &form,
+        &existing.kind,
+        &user,
+        &child,
+        offset,
+        now,
+        require_sleep_end,
+    ) {
+        Ok(event) => event,
+        Err(message) => {
+            if is_htmx(&headers) {
+                return match form_error_response(&state, "#edit-error", &message) {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            return AppError::BadRequest(message).into_response();
+        }
+    };
+    match db::update_event(&conn, user.family_id, id, &event).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+    let target = return_path(form.next.as_deref(), &headers);
+    if is_htmx(&headers) {
+        let mut response = StatusCode::OK.into_response();
+        set_header(&mut response, "hx-redirect", &target);
+        response
+    } else {
+        Redirect::to(&target).into_response()
     }
 }
 

@@ -397,6 +397,8 @@ label {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.8rem;
   font-weight: 700;
   color: #4d4261;
@@ -420,6 +422,7 @@ textarea {
   /* Native date/file controls have wide intrinsic minimums; let them
      shrink to their container instead of forcing the page wider. */
   min-width: 0;
+  max-width: 100%;
   border: 1px solid #e2d9f0;
   border-radius: 14px;
   padding: 11px 13px;
@@ -429,6 +432,21 @@ textarea {
   font-weight: 600;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+input[type="date"],
+input[type="datetime-local"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
 }
 
 textarea {
@@ -478,6 +496,13 @@ input[type="radio"]:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field-row > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field-row.three {
@@ -1969,6 +1994,13 @@ button.tile .tile-plus {
   border-bottom: 1px solid #f0ebf7;
 }
 
+.log-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
 .log-row:first-child {
   padding-top: 0;
 }
@@ -2870,6 +2902,14 @@ button.tile .tile-plus {
 
   .field-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* iOS Safari keeps a wide intrinsic width on native date controls.
+     Removing the native appearance lets them follow the column width. */
+  input[type="date"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
   }
 
   .field-row.three {

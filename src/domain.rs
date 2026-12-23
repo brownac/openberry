@@ -174,6 +174,51 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
     }
 }
 
+fn trim_decimal(value: f64, digits: usize) -> String {
+    let mut text = format!("{value:.digits$}");
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    if text.is_empty() || text == "-0" {
+        "0".to_string()
+    } else {
+        text
+    }
+}
+
+/// Stored values formatted back into the unit an edit form shows.
+pub fn input_volume_from_ml(ml: i64, metric: bool) -> String {
+    if metric {
+        ml.to_string()
+    } else {
+        trim_decimal(ml as f64 / 29.573_529_562_5, 1)
+    }
+}
+
+pub fn input_weight_from_g(grams: i64, metric: bool) -> String {
+    if metric {
+        trim_decimal(grams as f64 / 1000.0, 2)
+    } else {
+        trim_decimal(grams as f64 / 453.592_37, 1)
+    }
+}
+
+pub fn input_length_from_mm(mm: i64, metric: bool) -> String {
+    if metric {
+        trim_decimal(mm as f64 / 10.0, 1)
+    } else {
+        trim_decimal(mm as f64 / 25.4, 1)
+    }
+}
+
+pub fn input_temperature_from_c(celsius: f64, metric: bool) -> String {
+    if metric {
+        trim_decimal(celsius, 1)
+    } else {
+        trim_decimal(celsius * 9.0 / 5.0 + 32.0, 1)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Which trackers a family has on
 // ---------------------------------------------------------------------------
