@@ -281,6 +281,10 @@ button, input, select, textarea {
   padding: 0;
 }
 
+.review-list:last-child {
+  margin-bottom: 0;
+}
+
 .review-list li {
   display: flex;
   justify-content: space-between;
@@ -316,6 +320,14 @@ button, input, select, textarea {
 .review-actions .btn {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.review-actions-card {
+  margin-top: 18px;
+}
+
+.review-actions-card .field-hint {
+  margin-top: 12px;
 }
 
 .fine {
@@ -473,10 +485,14 @@ input[type="radio"]:focus-visible {
 }
 
 .field-hint {
-  margin: -2px 0 0;
+  margin: 0;
   font-size: 0.76rem;
   color: var(--muted);
   line-height: 1.45;
+}
+
+.bars + .field-hint {
+  margin-top: 10px;
 }
 
 .form-error {
@@ -497,6 +513,7 @@ input[type="radio"]:focus-visible {
   border: 0;
   padding: 0;
   margin: 0;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -606,7 +623,7 @@ input[type="radio"]:focus-visible {
   position: sticky;
   top: 0;
   height: 100vh;
-  padding: calc(28px + env(safe-area-inset-top, 0px)) 18px 28px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -685,6 +702,9 @@ input[type="radio"]:focus-visible {
 }
 
 .topbar {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -886,7 +906,7 @@ input[type="radio"]:focus-visible {
   gap: 28px;
   padding: 28px 32px;
   border-radius: 32px;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
   color: #fff;
   background: linear-gradient(135deg, #2a1d45 0%, #3c2768 55%, #57329c 100%);
   box-shadow: 0 22px 50px rgba(42, 29, 69, 0.25);
@@ -1006,7 +1026,7 @@ input[type="radio"]:focus-visible {
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 22px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -1026,7 +1046,7 @@ input[type="radio"]:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 4px 12px;
+  margin: 0 2px 12px;
 }
 
 .section-head h2 {
@@ -1044,6 +1064,10 @@ input[type="radio"]:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.tiles > .tile:only-child {
+  grid-column: 1 / -1;
 }
 
 .tile {
@@ -1141,6 +1165,10 @@ input[type="radio"]:focus-visible {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+.tile-head .tile-sub {
+  min-width: 0;
 }
 
 .tile-plus {
@@ -1396,7 +1424,7 @@ button.tile .tile-plus {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 14px 4px 0;
+  margin: 14px 2px 0;
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: 600;
@@ -1455,6 +1483,10 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.today-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .today-item {
@@ -1638,19 +1670,27 @@ button.tile .tile-plus {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin: 6px 2px 20px;
+  margin: 0 0 20px;
 }
 
 .page-head h1 {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: clamp(1.7rem, 3vw, 2.3rem);
   letter-spacing: -0.035em;
+}
+
+.page-head h1:first-child {
+  margin-top: 0;
 }
 
 .page-sub {
   margin: 6px 0 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.page-head + .page-sub {
+  margin: 0 0 18px;
 }
 
 /* Page-head copy (child name, email) must shrink and wrap within the
@@ -1678,12 +1718,12 @@ button.tile .tile-plus {
 }
 
 .day-links {
-  margin: -10px 0 16px;
+  margin: 0 0 16px;
 }
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }
@@ -1849,6 +1889,11 @@ button.tile .tile-plus {
   margin-bottom: 18px;
 }
 
+.reports-grid > :only-child,
+.insights-grid > :only-child {
+  grid-column: 1 / -1;
+}
+
 .bars {
   display: flex;
   align-items: flex-end;
@@ -1970,7 +2015,7 @@ button.tile .tile-plus {
 /* ------------------------------------------------------------------ Insights */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }
@@ -2089,6 +2134,10 @@ button.tile .tile-plus {
   background: #f8f5fd;
 }
 
+.invite-box .field-hint {
+  margin-top: 8px;
+}
+
 .invite-code {
   display: flex;
   align-items: center;
@@ -2188,6 +2237,10 @@ button.tile .tile-plus {
   margin-top: 10px;
 }
 
+.join-details .field-hint {
+  margin-top: 10px;
+}
+
 .unit-form {
   display: flex;
   flex-direction: column;
@@ -2281,11 +2334,16 @@ button.tile .tile-plus {
   line-height: 1.35;
 }
 
-.install-card p {
+.install-card > p:not(.field-hint),
+.import-card > p:not(.field-hint) {
   margin: 0 0 12px;
   font-size: 0.86rem;
   color: #5b5070;
   line-height: 1.5;
+}
+
+.import-card .field-hint {
+  margin-top: 10px;
 }
 
 .install-card .btn {
@@ -2294,7 +2352,12 @@ button.tile .tile-plus {
 
 .account-card p {
   font-size: 0.86rem;
-  margin-bottom: 12px;
+  margin: 12px 0;
+}
+
+.account-card .btn-ghost {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .account-card small {
@@ -2312,7 +2375,7 @@ button.tile .tile-plus {
 
 .auth-shell {
   min-height: 100vh;
-  padding: 28px 18px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) calc(18px + env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) calc(18px + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2329,6 +2392,11 @@ button.tile .tile-plus {
   margin: 6px 0 4px;
   font-size: 1.9rem;
   letter-spacing: -0.04em;
+}
+
+.auth-card h1 + .auth-form,
+.auth-card h1 + .alert {
+  margin-top: 16px;
 }
 
 .auth-sub {
@@ -2432,7 +2500,7 @@ button.tile .tile-plus {
 .offline-shell,
 .error-shell {
   min-height: 100vh;
-  padding: 28px 20px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2512,10 +2580,8 @@ button.tile .tile-plus {
 
 /* ------------------------------------------------------------------ Toast & banners */
 .offline-banner {
-  position: fixed;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: 100;
   padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
   background: #2a1d45;
@@ -2525,10 +2591,25 @@ button.tile .tile-plus {
   font-weight: 700;
 }
 
+.offline-banner:not([hidden]) ~ .app-shell {
+  min-height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+}
+
+.offline-banner:not([hidden]) ~ .app-shell .side-nav {
+  top: calc(36px + env(safe-area-inset-top, 0px));
+  height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+}
+
+.offline-banner:not([hidden]) ~ .auth-shell,
+.offline-banner:not([hidden]) ~ .offline-shell,
+.offline-banner:not([hidden]) ~ .error-shell {
+  min-height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+}
+
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 26px;
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   z-index: 120;
   max-width: calc(100% - 32px);
   padding: 11px 18px;
@@ -2561,6 +2642,9 @@ button.tile .tile-plus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .home-side > :only-child,
+  .home-side > :first-child:nth-last-child(2),
+  .home-side > :nth-child(2):last-child,
   .home-side .tip-card {
     grid-column: 1 / -1;
   }
@@ -2595,7 +2679,7 @@ button.tile .tile-plus {
   }
 
   .content {
-    padding: 16px 18px 104px;
+    padding: 16px 18px calc(96px + env(safe-area-inset-bottom, 0px));
   }
 
   .bottom-nav {
@@ -2605,7 +2689,8 @@ button.tile .tile-plus {
     bottom: 0;
     z-index: 50;
     display: flex;
-    justify-content: space-around;
+    justify-content: center;
+    gap: 4px;
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
     background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(16px);
@@ -2613,11 +2698,13 @@ button.tile .tile-plus {
   }
 
   .bottom-link {
+    flex: 1 1 0;
+    max-width: 120px;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    padding: 5px 12px;
+    padding: 6px 8px;
     border-radius: 14px;
     color: var(--muted);
     font-size: 0.64rem;
@@ -2636,7 +2723,7 @@ button.tile .tile-plus {
   }
 
   .toast {
-    bottom: 94px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
   .settings-grid {
@@ -2647,13 +2734,12 @@ button.tile .tile-plus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .stat-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 
   .milestone-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .milestone-form .btn {
-    grid-column: 1 / -1;
   }
 }
 
@@ -2666,6 +2752,9 @@ button.tile .tile-plus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .summary-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 
   .milestone-form {
     grid-template-columns: minmax(0, 1fr);
@@ -2757,6 +2846,10 @@ button.tile .tile-plus {
 }
 
 @media (max-width: 560px) {
+  .card {
+    padding: 18px;
+  }
+
   .tracking-list {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -2807,13 +2900,43 @@ button.tile .tile-plus {
 
   .sweetspot .ring {
     align-self: flex-end;
-    margin-top: -22px;
+    margin-top: 0;
   }
 
-  .sweetspot-meta {
-    padding-right: 90px;
+  .tip-card {
+    padding: 16px;
   }
 
+  .review-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .review-actions .btn {
+    width: 100%;
+  }
+
+  .empty-hero {
+    margin-top: 12px;
+  }
+
+  .empty-card {
+    margin: 24px auto;
+    padding: 22px;
+  }
+
+  .offline-shell,
+  .error-shell {
+    padding: calc(20px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  }
+
+  .error-card {
+    padding: 22px;
+  }
+
+  .error-page {
+    padding: 16px;
+  }
 
   .auth-card {
     padding: 22px;
@@ -2893,6 +3016,24 @@ button.tile .tile-plus {
 
   .legend {
     display: none;
+  }
+
+  .bars {
+    gap: 6px;
+  }
+
+  .nursing-side {
+    padding: 10px 9px;
+  }
+
+  .nursing-time {
+    font-size: 1.18rem;
+  }
+
+  .empty-art,
+  .offline-art {
+    width: 88px;
+    height: 88px;
   }
 
   .page-head h1 {
