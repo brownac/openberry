@@ -130,6 +130,17 @@ pub fn tool_scope(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Kinds visible to the family: every tracked kind plus imported activities,
+/// matching `domain::TrackingFlags::contains`.
+fn visible_event_kinds(user: &CurrentUser) -> Vec<String> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .filter(|kind| user.tracks(kind))
+        .map(|kind| (*kind).to_string())
+        .chain(std::iter::once("activity".to_string()))
+        .collect()
+}
+
 fn child_prop() -> Value {
     json!({
         "type": "integer",
@@ -1430,11 +1441,17 @@ pub async fn call_tool(
             let to = time_arg(&args, "to", utc_off)?;
             let limit = args.integer("limit")?.unwrap_or(50).clamp(1, 200);
             let offset = args.integer("offset")?.unwrap_or(0).max(0);
-            let mut events = db::list_events_filtered(
+            let allowed_kinds = if kind.is_none() {
+                Some(visible_event_kinds(user))
+            } else {
+                None
+            };
+            let events = db::list_events_filtered(
                 &conn,
                 user.family_id,
                 child.id,
                 kind.as_deref(),
+                allowed_kinds.as_deref(),
                 from,
                 to,
                 limit,
@@ -1442,10 +1459,6 @@ pub async fn call_tool(
             )
             .await
             .map_err(|_| "database error".to_string())?;
-            if kind.is_none() {
-                let tracking = domain::TrackingFlags::from_kinds(&user.tracked_kinds);
-                events = domain::filter_tracked_events(&events, &tracking);
-            }
             let text = if events.is_empty() {
                 format!("No logs found for {}.", child.name)
             } else {
@@ -1949,6 +1962,27 @@ mod tests {
         assert_eq!(parse_time_value(&json!(1_700_000_000), 0).unwrap(), 1_700_000_000);
         assert_eq!(parse_time_value(&json!("1700000000"), 0).unwrap(), 1_700_000_000);
         assert!(parse_time_value(&json!("not a time"), 0).is_err());
+    }
+
+    #[test]
+    fn visible_kinds_include_tracked_and_activity_only() {
+        let user = CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: vec!["sleep".to_string(), "bottle".to_string()],
+            initial: "A".to_string(),
+        };
+        let kinds = visible_event_kinds(&user);
+        assert!(kinds.iter().any(|kind| kind == "sleep"));
+        assert!(kinds.iter().any(|kind| kind == "bottle"));
+        assert!(kinds.iter().any(|kind| kind == "activity"));
+        assert!(!kinds.iter().any(|kind| kind == "diaper"));
+        assert!(!kinds.iter().any(|kind| kind == "milestone"));
     }
 
     #[test]
