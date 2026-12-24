@@ -1109,6 +1109,7 @@ pub async fn list_events_filtered(
     family_id: i64,
     child_id: i64,
     kind: Option<&str>,
+    allowed_kinds: Option<&[String]>,
     from_ts: Option<i64>,
     to_ts: Option<i64>,
     limit: i64,
@@ -1122,10 +1123,22 @@ pub async fn list_events_filtered(
         libsql::Value::Integer(child_id),
     ];
     let mut next = 3;
-    if kind.is_some() {
+    if let Some(kind) = kind {
         sql.push_str(&format!(" AND e.kind = ?{next}"));
-        params.push(libsql::Value::Text(kind.unwrap().to_string()));
+        params.push(libsql::Value::Text(kind.to_string()));
         next += 1;
+    } else if let Some(allowed) = allowed_kinds {
+        if allowed.is_empty() {
+            sql.push_str(" AND 0");
+        } else {
+            let mut placeholders = Vec::with_capacity(allowed.len());
+            for value in allowed {
+                placeholders.push(format!("?{next}"));
+                params.push(libsql::Value::Text(value.clone()));
+                next += 1;
+            }
+            sql.push_str(&format!(" AND e.kind IN ({})", placeholders.join(",")));
+        }
     }
     if from_ts.is_some() {
         sql.push_str(&format!(" AND e.started_at >= ?{next}"));
