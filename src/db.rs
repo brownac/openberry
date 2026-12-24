@@ -185,6 +185,11 @@ CREATE INDEX IF NOT EXISTS idx_push_deliveries_due ON push_deliveries(status, ne
 CREATE INDEX IF NOT EXISTS idx_push_deliveries_event ON push_deliveries(family_id, event_id, status);
 CREATE INDEX IF NOT EXISTS idx_push_deliveries_subscription ON push_deliveries(subscription_id, status, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS push_clears (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+    cleared_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS oauth_clients (
     client_id TEXT PRIMARY KEY,
     client_secret_hash TEXT,

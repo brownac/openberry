@@ -626,6 +626,80 @@ pub async fn list_user_subscriptions(
     attach_rules(conn, subscriptions).await
 }
 
+#[derive(Clone, Debug)]
+pub struct RecentNotification {
+    pub kind: String,
+    pub action: String,
+    pub snapshot: EventSnapshot,
+    pub sent_at: i64,
+}
+
+/// Sent notifications for this user's devices, newest first. Notifications
+/// sent to several of the user's devices for the same event are shown once.
+pub async fn recent_notifications_for_user(
+    conn: &Connection,
+    user_id: i64,
+    limit: i64,
+) -> Result<Vec<RecentNotification>, String> {
+    let mut rows = conn
+        .query(
+            "SELECT d.id, d.event_id, d.kind, d.action, d.snapshot_json, COALESCE(d.sent_at, d.deliver_at)
+             FROM push_deliveries d
+             JOIN push_subscriptions s ON s.id = d.subscription_id
+             LEFT JOIN push_clears c ON c.user_id = s.user_id
+             WHERE s.user_id = ?1 AND d.status = 'sent'
+               AND COALESCE(d.sent_at, d.deliver_at) > COALESCE(c.cleared_at, 0)
+             ORDER BY COALESCE(d.sent_at, d.deliver_at) DESC, d.id DESC
+             LIMIT ?2",
+            params![user_id, limit],
+        )
+        .await
+        .map_err(|err| err.to_string())?;
+    let mut items = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    while let Some(row) = rows.next().await.map_err(|err| err.to_string())? {
+        let id: i64 = row.get(0).map_err(|err| err.to_string())?;
+        let event_id: Option<i64> = row.get(1).map_err(|err| err.to_string())?;
+        let kind: String = row.get(2).map_err(|err| err.to_string())?;
+        let action: String = row.get(3).map_err(|err| err.to_string())?;
+        let snapshot_json: String = row.get(4).map_err(|err| err.to_string())?;
+        let sent_at: i64 = row.get(5).map_err(|err| err.to_string())?;
+        let snapshot: EventSnapshot = serde_json::from_str(&snapshot_json).unwrap_or_default();
+        let key = match event_id {
+            Some(event_id) => format!("e{event_id}:{kind}:{action}"),
+            None => format!("d{id}"),
+        };
+        if !seen.insert(key) {
+            continue;
+        }
+        items.push(RecentNotification {
+            kind,
+            action,
+            snapshot,
+            sent_at,
+        });
+        if items.len() as i64 >= limit {
+            break;
+        }
+    }
+    Ok(items)
+}
+
+pub async fn mark_notifications_cleared(
+    conn: &Connection,
+    user_id: i64,
+    now: i64,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO push_clears (user_id, cleared_at) VALUES (?1, ?2)
+         ON CONFLICT(user_id) DO UPDATE SET cleared_at = excluded.cleared_at",
+        params![user_id, now],
+    )
+    .await
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
 async fn seed_default_rules(conn: &Connection, subscription_id: i64) -> Result<(), String> {
     for rule in default_rules() {
         conn.execute(

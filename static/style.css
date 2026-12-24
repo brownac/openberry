@@ -1636,6 +1636,8 @@ button.tile .tile-plus {
 .badge-medicine { background: #bc5050; }
 .badge-temperature { background: #d07a2c; }
 .badge-milestone { background: #7147ff; }
+.badge-activity { background: #3f8d68; }
+.badge-bell { background: #7147ff; }
 
 .tip-card {
   border-radius: 24px;
@@ -2152,11 +2154,112 @@ button.tile .tile-plus {
 }
 
 /* ------------------------------------------------------------------ Settings */
-.settings-grid {
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.settings-tab {
+  flex: 1 0 auto;
+  border: 0;
+  background: transparent;
+  color: #5e5372;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.84rem;
+  padding: 10px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.settings-tab:hover {
+  background: rgba(113, 71, 255, 0.08);
+  color: var(--plum);
+}
+
+.settings-tab.is-active {
+  background: var(--plum);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(36, 26, 56, 0.18);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--berry);
+  outline-offset: 2px;
+}
+
+.settings-panel[hidden] {
+  display: none;
+}
+
+.settings-grid,
+.notifications-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
+}
+
+.card-wide {
+  grid-column: 1 / -1;
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f8f5fd;
+}
+
+.notification-item > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notification-item strong {
+  font-size: 0.86rem;
+  color: var(--plum);
+  overflow-wrap: anywhere;
+}
+
+.notification-item p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #4d4261;
+  overflow-wrap: anywhere;
+}
+
+.notification-item small {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.account-signout {
+  margin-top: 14px;
 }
 
 .inline-form {
@@ -2921,8 +3024,15 @@ button.tile .tile-plus {
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
-  .settings-grid {
+  .settings-grid,
+  .notifications-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bottom-link {
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 0.58rem;
   }
 
   .stat-grid {

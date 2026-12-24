@@ -1,0 +1,201 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Notifications</span>
+    <h1>Notifications</h1>
+    <p class="page-sub">Recent alerts, this device, and what you get notified about.</p>
+  </div>
+</div>
+
+{% if push.configured %}
+<div id="push-card" class="notifications-layout" data-current-id="{{ push.current_id }}"
+  {% if push.vapid_public_key %}data-vapid-public-key="{{ push.vapid_public_key }}"{% endif %}>
+{% else %}
+<div class="notifications-layout">
+{% endif %}
+  {% if push.configured %}
+  <section class="card">
+    <div class="card-head">
+      <h2>This device</h2>
+      <span>Web Push</span>
+    </div>
+    <p class="field-hint" id="push-status" role="status">
+      {% if push.subscribed %}Notifications are set up on this device.{% else %}Notifications are not enabled on this device yet.{% endif %}
+    </p>
+    <div class="push-actions">
+      <button type="button" class="btn btn-primary" id="push-enable-btn" {% if push.subscribed %}hidden{% endif %}>Enable notifications</button>
+      <button type="button" class="btn btn-secondary" id="push-test-btn" {% if not push.subscribed %}hidden{% endif %}>Send test</button>
+      <button type="button" class="btn btn-secondary" id="push-clear-btn">Clear notifications</button>
+      <button type="button" class="btn btn-ghost" id="push-disable-btn" {% if not push.subscribed %}hidden{% endif %}>Turn off this device</button>
+    </div>
+    <p class="field-hint">Clear notifications closes shown notifications on this device, clears the recent list below, and resets the app icon badge.</p>
+    <p class="field-hint">On iPhone/iPad, notifications require “Add to Home Screen” first, then reopen OpenBerry from that icon.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>My notification devices</h2>
+      <span>{{ push.devices|length }}</span>
+    </div>
+    {% if push.devices %}
+    <ul class="member-list">
+      {% for device in push.devices %}
+      <li>
+        <span class="avatar avatar-small">{{ device.label[:1] }}</span>
+        <div>
+          <strong>{{ device.label }}{% if device.is_current %} <em>this device</em>{% endif %}</strong>
+          <small>Last seen {{ device.last_seen_label }}{% if not device.enabled %} · paused{% endif %}</small>
+        </div>
+        <button type="button" class="btn btn-ghost" data-push-remove-device="{{ device.id }}">Remove</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="field-hint">No devices yet. Enable notifications on a device to see it here.</p>
+    {% endif %}
+  </section>
+
+  <section class="card card-wide">
+    <div class="card-head">
+      <h2>Notification settings</h2>
+      <span>Applies to this device</span>
+    </div>
+    <form id="push-prefs-form" class="push-form" data-settings-form>
+      <div class="field-row">
+        <label>Preset
+          <select id="push-preset">
+            <option value="custom">Custom</option>
+            <option value="partner">Partner alerts</option>
+            <option value="everything">Everything, including me</option>
+            <option value="self">Only me</option>
+            <option value="quiet">Quiet — nothing</option>
+          </select>
+        </label>
+        <label>Message detail
+          <select id="push-detail-level">
+            <option value="minimal" {% if push.prefs.detail_level == 'minimal' %}selected{% endif %}>Minimal</option>
+            <option value="standard" {% if push.prefs.detail_level == 'standard' %}selected{% endif %}>Standard</option>
+            <option value="detailed" {% if push.prefs.detail_level == 'detailed' %}selected{% endif %}>Detailed</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="push-fieldset" role="group" aria-labelledby="push-notify-title">
+        <span class="push-fieldset-title" id="push-notify-title">Notify me about</span>
+        <div class="push-check-group">
+          <label class="push-check"><input type="checkbox" id="push-notify-others" {% if push.prefs.notify_others %}checked{% endif %}> <span>Other caregivers</span></label>
+          <label class="push-check"><input type="checkbox" id="push-notify-self-other" {% if push.prefs.notify_self_other_devices %}checked{% endif %}> <span>My activity on other devices</span></label>
+          <label class="push-check"><input type="checkbox" id="push-notify-origin" {% if push.prefs.notify_origin_device %}checked{% endif %}> <span>My activity on this device</span></label>
+          <label class="push-check"><input type="checkbox" id="push-notify-external" {% if push.prefs.notify_external_self %}checked{% endif %}> <span>AI/API actions taken as me</span></label>
+          <label class="push-check"><input type="checkbox" id="push-notify-import" {% if push.prefs.notify_import_summary %}checked{% endif %}> <span>When a Huckleberry import finishes</span></label>
+          <label class="push-check"><input type="checkbox" id="push-enabled" {% if push.prefs.enabled %}checked{% endif %}> <span>Enabled on this device</span></label>
+        </div>
+      </div>
+
+      <div class="push-fieldset" role="group" aria-labelledby="push-children-title">
+        <span class="push-fieldset-title" id="push-children-title">Children</span>
+        <div class="push-check-group">
+          <label class="push-check"><input type="checkbox" id="push-child-all" {% if not push.prefs.child_ids %}checked{% endif %}> <span>All children</span></label>
+          {% for child in children %}
+          <label class="push-check"><input type="checkbox" class="push-child-choice" value="{{ child.id }}" {% if not push.prefs.child_ids or child.id in push.prefs.child_ids %}checked{% endif %}> <span>{{ child.name }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <details class="push-details" open>
+        <summary>Activities and delays</summary>
+        <div class="push-details-body">
+          <p class="field-hint">Delay is in minutes, from the moment the entry is saved. `0` means send as soon as due. Delays on a serverless host are delivered when OpenBerry next wakes.</p>
+          <div class="push-rules">
+            {% for rule in push.rules %}
+            <div class="push-rule" data-kind="{{ rule.kind }}" data-action="{{ rule.action }}">
+              <label class="push-check">
+                <input type="checkbox" class="push-rule-enabled" {% if rule.enabled %}checked{% endif %}>
+                <span><strong>{{ rule.kind_label }}</strong> · {{ rule.action_label }}</span>
+              </label>
+              <label class="push-delay">Delay <input type="number" class="push-rule-delay" value="{{ rule.delay_minutes }}" min="0" max="10080" step="1" inputmode="numeric"> min</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+
+      <details class="push-details">
+        <summary>Timing, badge and message</summary>
+        <div class="push-details-body">
+          <div class="field-row three">
+            <label>Quiet from <input type="time" id="push-quiet-start" value="{{ push.quiet_start_label }}"></label>
+            <label>Quiet until <input type="time" id="push-quiet-end" value="{{ push.quiet_end_label }}"></label>
+            <label>In quiet hours
+              <select id="push-quiet-mode">
+                <option value="defer" {% if push.prefs.quiet_mode == 'defer' %}selected{% endif %}>Defer</option>
+                <option value="drop" {% if push.prefs.quiet_mode == 'drop' %}selected{% endif %}>Drop</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row three">
+            <label>Time display
+              <select id="push-time-style">
+                <option value="relative" {% if push.prefs.time_style == 'relative' %}selected{% endif %}>Elapsed</option>
+                <option value="clock" {% if push.prefs.time_style == 'clock' %}selected{% endif %}>Clock time</option>
+              </select>
+            </label>
+            <label>Icon badge
+              <select id="push-badge-mode">
+                <option value="off" {% if push.prefs.badge_mode == 'off' %}selected{% endif %}>Off</option>
+                <option value="one" {% if push.prefs.badge_mode == 'one' %}selected{% endif %}>Show 1</option>
+                <option value="count" {% if push.prefs.badge_mode == 'count' %}selected{% endif %}>Unread count</option>
+              </select>
+            </label>
+          </div>
+          <div class="push-check-group">
+            <label class="push-check"><input type="checkbox" id="push-show-child" {% if push.prefs.show_child_name %}checked{% endif %}> <span>Show child name</span></label>
+            <label class="push-check"><input type="checkbox" id="push-show-actor" {% if push.prefs.show_actor_name %}checked{% endif %}> <span>Show who logged it</span></label>
+            <label class="push-check"><input type="checkbox" id="push-show-details" {% if push.prefs.show_details %}checked{% endif %}> <span>Show amounts, durations and measurements</span></label>
+            <label class="push-check"><input type="checkbox" id="push-show-free-text" {% if push.prefs.show_free_text %}checked{% endif %}> <span>Show food/medicine/milestone text (never notes)</span></label>
+          </div>
+        </div>
+      </details>
+
+      <div class="push-actions">
+        <button type="submit" class="btn btn-primary" id="push-save-btn">Save notification settings</button>
+        <button type="button" class="btn btn-secondary" id="push-copy-btn" {% if not push.subscribed %}hidden{% endif %}>Copy to my other devices</button>
+      </div>
+    </form>
+  </section>
+  {% else %}
+  <section class="card card-wide">
+    <div class="card-head">
+      <h2>Web Push</h2>
+      <span>Not configured</span>
+    </div>
+    <p class="field-hint">Web Push is not configured on this server. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and optionally `VAPID_SUBJECT`, then restart OpenBerry. See the README’s “Web Push notifications” section.</p>
+  </section>
+  {% endif %}
+
+  <section class="card card-wide">
+    <div class="card-head">
+      <h2>Recent notifications</h2>
+      <span>Sent to your devices</span>
+    </div>
+    {% if recent %}
+    <ul class="notification-list">
+      {% for item in recent %}
+      <li class="notification-item">
+        <span class="log-badge badge-{{ item.icon_kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ item.icon_kind }}"></use></svg></span>
+        <div>
+          <strong>{{ item.title }}</strong>
+          <p>{{ item.body }}</p>
+          <small>{{ item.time_label }}</small>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="field-hint">No notifications sent yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

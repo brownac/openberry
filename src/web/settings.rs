@@ -12,7 +12,6 @@ use super::helpers::{
     append_header, clear_child_cookie, maybe_fragment, pick_selected_child, tracker_title,
 };
 use super::import::import_job_views;
-use super::push::{settings_view as push_settings_view, PushSettingsView};
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db;
@@ -49,7 +48,6 @@ struct SettingsView {
     is_metric: bool,
     tracking_options: Vec<TrackingOptionView>,
     connections: Vec<ConnectionView>,
-    push: PushSettingsView,
     error: String,
     notice: String,
 }
@@ -146,9 +144,6 @@ pub(super) async fn render_settings_page(
         .await
         .map_err(AppError::Internal)?;
     let connections = connection_views(grants, now);
-    let push = push_settings_view(state, user, headers, &children_raw)
-        .await
-        .map_err(AppError::Internal)?;
     let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
         title => "Settings",
@@ -162,7 +157,6 @@ pub(super) async fn render_settings_page(
             is_metric: user.is_metric(),
             tracking_options: tracking_option_views(user),
             connections,
-            push,
             error: error.to_string(),
             notice: notice.to_string(),
         }),

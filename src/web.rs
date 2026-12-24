@@ -47,7 +47,8 @@ use settings::{
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
-    subscribe as push_subscribe, test_notification, update_preferences as push_update_preferences,
+    notifications_page, subscribe as push_subscribe, test_notification,
+    update_preferences as push_update_preferences,
 };
 use templates::TemplateCache;
 use timers::{
@@ -108,6 +109,7 @@ pub fn router(state: AppState) -> Router {
         .route("/events/{id}/delete", post(delete_event))
         .route("/reports", get(reports_page))
         .route("/insights", get(insights_page))
+        .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
         .route("/settings/name", post(update_user_name))
         .route("/settings/family", post(update_family_name))
