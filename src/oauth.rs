@@ -328,6 +328,13 @@ pub struct Grant {
     pub scope: Vec<String>,
     pub resource: String,
     pub refresh_expires_at: i64,
+    pub revoked_at: Option<i64>,
+}
+
+impl Grant {
+    fn is_active(&self, now: i64) -> bool {
+        self.revoked_at.is_none() && self.refresh_expires_at > now
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -398,10 +405,11 @@ fn grant_from_row(row: &libsql::Row) -> Result<Grant, String> {
         scope: parse_scope_list(&scope_raw),
         resource: row.get(4).map_err(|_| db_error("grant row"))?,
         refresh_expires_at: row.get(5).map_err(|_| db_error("grant row"))?,
+        revoked_at: row.get(6).map_err(|_| db_error("grant row"))?,
     })
 }
 
-const GRANT_SELECT: &str = "SELECT id, user_id, client_id, scope, resource, refresh_expires_at \
+const GRANT_SELECT: &str = "SELECT id, user_id, client_id, scope, resource, refresh_expires_at, revoked_at \
      FROM oauth_grants";
 
 async fn get_grant(conn: &Connection, grant_id: i64) -> Result<Option<Grant>, String> {
@@ -1309,7 +1317,10 @@ pub async fn token_endpoint(
                 Ok(None) => return invalid_grant("Grant no longer exists."),
                 Err(_) => return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "try again"),
             };
-            if grant.refresh_expires_at <= now {
+            if grant.revoked_at.is_some() {
+                return invalid_grant("Grant was revoked.");
+            }
+            if !grant.is_active(now) {
                 return invalid_grant("Grant expired.");
             }
             let changed = match conn
@@ -1374,7 +1385,10 @@ pub async fn token_endpoint(
                 let _ = revoke_grant(&conn, grant.id, now).await;
                 return invalid_grant("Refresh token was already used.");
             }
-            if token_expires <= now || grant.refresh_expires_at <= now {
+            if grant.revoked_at.is_some() {
+                return invalid_grant("Grant was revoked.");
+            }
+            if token_expires <= now || !grant.is_active(now) {
                 return invalid_grant("Refresh token expired. Please connect again.");
             }
             let scopes = match form.scope.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -1606,6 +1620,27 @@ mod tests {
         assert_eq!(normalize_scopes("openid"), Vec::<String>::new());
         assert!(scopes_superset(&["read".into(), "write".into()], &["read".into()]));
         assert!(!scopes_superset(&["read".into()], &["write".into()]));
+    }
+
+    #[test]
+    fn revoked_or_expired_grants_are_not_active() {
+        let now = 1_000;
+        let grant = Grant {
+            id: 1,
+            user_id: 2,
+            client_id: "client".into(),
+            scope: vec![READ_SCOPE.into()],
+            resource: "https://example.com/mcp".into(),
+            refresh_expires_at: now + 60,
+            revoked_at: None,
+        };
+        assert!(grant.is_active(now));
+        let mut revoked = grant.clone();
+        revoked.revoked_at = Some(now - 1);
+        assert!(!revoked.is_active(now));
+        let mut expired = grant.clone();
+        expired.refresh_expires_at = now;
+        assert!(!expired.is_active(now));
     }
 
     #[test]
