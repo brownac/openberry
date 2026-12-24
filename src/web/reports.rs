@@ -23,6 +23,7 @@ use crate::domain::{
 #[derive(Deserialize, Default)]
 pub(super) struct ReportQuery {
     date: Option<String>,
+    q: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -38,6 +39,8 @@ pub(crate) struct ReportsView {
     pub(crate) summary: TodaySummary,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
+    pub(crate) total_logs: usize,
+    pub(crate) query: String,
     pub(crate) week: Vec<DayBar>,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
@@ -86,10 +89,11 @@ pub(crate) async fn build_reports_view(
             .cmp(&left.started_at)
             .then(right.id.cmp(&left.id))
     });
-    let logs = day_events_desc
+    let logs: Vec<EventView> = day_events_desc
         .iter()
         .map(|event| event_view(event, offset, now, metric))
         .collect();
+    let total_logs = logs.len();
 
     let week_start_date = selected_date - Duration::days(6);
     let (week_start, _) = day_bounds(week_start_date, offset);
@@ -146,6 +150,8 @@ pub(crate) async fn build_reports_view(
         summary,
         lanes,
         logs,
+        total_logs,
+        query: String::new(),
         week,
         now_pct,
     })
@@ -157,10 +163,38 @@ pub(super) async fn reports_page(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_reports_page(&state, &user, &headers, query.date.as_deref()).await {
+    match render_reports_page(&state, &user, &headers, query.date.as_deref(), query.q.as_deref())
+        .await
+    {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
+}
+
+/// Returns true when any of the fields contains the query text, ignoring
+/// case and extra spaces. An empty query matches everything.
+pub(crate) fn query_matches(query: &str, fields: &[&str]) -> bool {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return true;
+    }
+    fields
+        .iter()
+        .any(|field| field.to_lowercase().contains(&needle))
+}
+
+fn log_matches_query(log: &EventView, query: &str) -> bool {
+    query_matches(
+        query,
+        &[
+            &log.title,
+            &log.summary,
+            &log.when_label,
+            &log.note,
+            &log.caregiver,
+            &log.kind,
+        ],
+    )
 }
 
 async fn render_reports_page(
@@ -168,6 +202,7 @@ async fn render_reports_page(
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
+    query_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
@@ -180,10 +215,17 @@ async fn render_reports_page(
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
-    let reports = match selected.as_ref() {
+    let query = query_raw.unwrap_or("").trim().to_string();
+    let mut reports = match selected.as_ref() {
         Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
         None => None,
     };
+    if let Some(view) = reports.as_mut() {
+        if !query.is_empty() {
+            view.logs.retain(|log| log_matches_query(log, &query));
+        }
+        view.query = query;
+    }
     let ctx = context! {
         title => "Reports",
         active_nav => "reports",
@@ -251,7 +293,16 @@ async fn render_export_csv(
 
 #[cfg(test)]
 mod tests {
-    use super::export_filename;
+    use super::{export_filename, query_matches};
+
+    #[test]
+    fn query_matches_is_case_insensitive_and_ignores_blank_queries() {
+        assert!(query_matches("", &["Bottle", "4 oz"]));
+        assert!(query_matches("   ", &["Bottle", "4 oz"]));
+        assert!(query_matches("BOTTLE", &["Bottle", "4 oz"]));
+        assert!(query_matches(" rash ", &["Diaper", "Rash cream"]));
+        assert!(!query_matches("tylenol", &["Bottle", "4 oz"]));
+    }
 
     #[test]
     fn export_filename_is_plain_ascii() {
