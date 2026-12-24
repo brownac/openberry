@@ -74,6 +74,14 @@
           <div>
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+            <details class="child-edit-details">
+              <summary>Edit {{ child.name }}</summary>
+              <form class="inline-form" method="post" action="/children/{{ child.id }}">
+                <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
+                <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
+                <button type="submit" class="btn btn-small btn-secondary">Save</button>
+              </form>
+            </details>
           </div>
         </li>
         {% endfor %}
