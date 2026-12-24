@@ -2601,6 +2601,22 @@ button.tile .tile-plus {
   margin-top: var(--space-sm);
 }
 
+.child-edit-details {
+  margin-top: var(--space-2xs);
+}
+
+.child-edit-details summary {
+  cursor: pointer;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--color-accent);
+}
+
+.child-edit-details .inline-form {
+  flex-wrap: wrap;
+  margin-top: var(--space-xs);
+}
+
 .unit-form {
   display: flex;
   flex-direction: column;
