@@ -1058,22 +1058,6 @@ pub async fn latest_completed_by_kind(
     }
 }
 
-pub async fn recent_events(
-    conn: &Connection,
-    family_id: i64,
-    child_id: i64,
-    limit: i64,
-) -> libsql::Result<Vec<Event>> {
-    let sql = format!(
-        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
-         ORDER BY e.started_at DESC, e.id DESC LIMIT ?3"
-    );
-    let rows = conn
-        .query(&sql, params![family_id, child_id, limit])
-        .await?;
-    collect_events(rows).await
-}
-
 pub async fn recent_by_kind(
     conn: &Connection,
     family_id: i64,
