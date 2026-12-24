@@ -707,12 +707,6 @@ impl<'a> Args<'a> {
         }
         Ok(value)
     }
-
-    /// The internal JS-style offset (`getTimezoneOffset()` convention) used
-    /// by `crate::domain` helpers: the negation of the east-of-UTC value.
-    fn js_offset(&self) -> Result<i32, String> {
-        Ok(-(self.utc_offset_east()? as i32))
-    }
 }
 
 fn parse_time_value(value: &Value, utc_offset_east: i64) -> Result<i64, String> {
@@ -1230,8 +1224,8 @@ pub async fn call_tool(
     };
     let args = Args { map };
     let now = auth::now_ts();
-    let utc_off = args.utc_offset_east().unwrap_or(0);
-    let js_off = args.js_offset().unwrap_or(0);
+    let utc_off = args.utc_offset_east()?;
+    let js_off = -(utc_off as i32);
     let conn = db.conn().map_err(|_| "database unavailable".to_string())?;
 
     match name {
@@ -1992,6 +1986,19 @@ mod tests {
         assert_eq!(parse_time_value(&json!(1_700_000_000), 0).unwrap(), 1_700_000_000);
         assert_eq!(parse_time_value(&json!("1700000000"), 0).unwrap(), 1_700_000_000);
         assert!(parse_time_value(&json!("not a time"), 0).is_err());
+    }
+
+    #[test]
+    fn invalid_utc_offset_is_rejected() {
+        let valid = json!({ "utc_offset_minutes": -300 });
+        let args = Args { map: valid.as_object().unwrap() };
+        assert_eq!(args.utc_offset_east().unwrap(), -300);
+        let out_of_range = json!({ "utc_offset_minutes": 900 });
+        let args = Args { map: out_of_range.as_object().unwrap() };
+        assert!(args.utc_offset_east().is_err());
+        let wrong_type = json!({ "utc_offset_minutes": "north" });
+        let args = Args { map: wrong_type.as_object().unwrap() };
+        assert!(args.utc_offset_east().is_err());
     }
 
     #[test]
