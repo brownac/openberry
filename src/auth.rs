@@ -418,6 +418,22 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     )
     .await
     .map_err(internal_user_error)?;
+    // Move the user's notification devices to the new family so they follow
+    // the caregiver, and cancel deliveries queued for the old family's logs.
+    conn.execute(
+        "UPDATE push_deliveries SET status = 'cancelled', last_error = 'family changed'
+         WHERE status IN ('pending', 'sending')
+           AND subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
+        [user.id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    conn.execute(
+        "UPDATE push_subscriptions SET family_id = ?1 WHERE user_id = ?2",
+        [family_id, user.id],
+    )
+    .await
+    .map_err(internal_user_error)?;
     Ok(())
 }
 
