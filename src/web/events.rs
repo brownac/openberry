@@ -197,8 +197,12 @@ fn build_event(
             if left > 600 || right > 600 {
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
+            let ended_at = start + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = start;
-            out.ended_at = Some(start + (left + right) * 60);
+            out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -840,6 +844,31 @@ pub(super) async fn delete_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::CurrentUser;
+    use crate::db::Child;
+
+    fn test_user() -> CurrentUser {
+        CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "Test".to_string(),
+            email: "t@example.com".to_string(),
+            family_name: "Family".to_string(),
+            invite_code: "abc".to_string(),
+            units: "imperial".to_string(),
+            tracked_kinds: crate::db::default_tracked_kinds(),
+            initial: "T".to_string(),
+        }
+    }
+
+    fn test_child() -> Child {
+        Child {
+            id: 3,
+            family_id: 2,
+            name: "Baby".to_string(),
+            birth_date: "2025-01-01".to_string(),
+        }
+    }
 
     #[test]
     fn return_path_rejects_off_site_targets() {
@@ -849,9 +878,62 @@ mod tests {
             "/reports?date=2026-12-24"
         );
         assert_eq!(return_path(Some("//evil.com"), &headers), "/app");
-        assert_eq!(return_path(Some("/\\evil.com"), &headers), "/app");
+        assert_eq!(return_path(Some("/\\\\evil.com"), &headers), "/app");
         assert_eq!(return_path(Some("https://evil.com"), &headers), "/app");
-        assert_eq!(return_path(Some("/app\r\nSet-Cookie: x=1"), &headers), "/app");
+        assert_eq!(return_path(Some("/app\\r\\nSet-Cookie: x=1"), &headers), "/app");
         assert_eq!(return_path(None, &headers), "/app");
+    }
+
+    #[test]
+    fn nursing_manual_rejects_end_time_in_future() {
+        // now = 1_800_000_000 (2027-ish), offset 0 (UTC)
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        // Start 60s before now, left 20 min + right 20 min => ends 2340s in the future.
+        let start_ts = now - 60;
+        let start_str = crate::domain::format_local_input(start_ts, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            at: None,
+            started_at: Some(start_str),
+            ended_at: None,
+            amount: None,
+            duration_minutes: None,
+            left_minutes: Some("20".to_string()),
+            right_minutes: Some("20".to_string()),
+            subtype: None,
+            label: None,
+            dose: None,
+            note: None,
+            weight: None,
+            height: None,
+            head: None,
+            temperature: None,
+            next: None,
+        };
+        let err = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("future"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn nursing_manual_accepts_valid_times() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let start_ts = now - 3600;
+        let start_str = crate::domain::format_local_input(start_ts, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            started_at: Some(start_str),
+            left_minutes: Some("10".to_string()),
+            right_minutes: Some("5".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.kind, "nursing");
+        assert_eq!(event.left_minutes, Some(10));
+        assert_eq!(event.right_minutes, Some(5));
+        assert_eq!(event.ended_at, Some(start_ts + 15 * 60));
     }
 }
