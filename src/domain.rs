@@ -83,7 +83,7 @@ pub fn time_ago(ts: i64, now: i64) -> String {
         return "just now".to_string();
     }
     if diff < 3600 {
-        return format!("{}m ago", diff / 60);
+        return format!("{}m ago", (diff / 60).max(1));
     }
     if diff < 86400 {
         let hours = diff / 3600;
@@ -1518,6 +1518,14 @@ mod tests {
             ended_at: end,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn time_ago_never_shows_zero_minutes() {
+        assert_eq!(time_ago(1_000, 1_044), "just now");
+        assert_eq!(time_ago(1_000, 1_045), "1m ago");
+        assert_eq!(time_ago(1_000, 1_059), "1m ago");
+        assert_eq!(time_ago(1_000, 1_060), "1m ago");
     }
 
     #[test]
