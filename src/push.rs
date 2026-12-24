@@ -747,7 +747,11 @@ pub async fn upsert_subscription(
         }
         Some(existing) => {
             // The same browser subscription has been claimed by a different
-            // account. Never carry the previous account's preferences over.
+            // account. Never carry the previous account's preferences or
+            // queued/sent delivery history over.
+            conn.execute("DELETE FROM push_deliveries WHERE subscription_id = ?1", [existing.id])
+                .await
+                .map_err(|err| err.to_string())?;
             conn.execute("DELETE FROM push_rules WHERE subscription_id = ?1", [existing.id])
                 .await
                 .map_err(|err| err.to_string())?;
@@ -1680,6 +1684,10 @@ async fn process_delivery(
         tracing::info!(delivery_id = delivery.id, subscription_id = delivery.subscription_id, reason = "subscription missing", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription missing").await;
     };
+    if subscription.family_id != delivery.family_id {
+        tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "family changed", "push delivery dropped");
+        return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "family changed").await;
+    }
     if !subscription.enabled {
         tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "subscription paused", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription paused").await;
