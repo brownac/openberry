@@ -1958,6 +1958,13 @@ button.tile .tile-plus {
   gap: var(--space-xs);
 }
 
+.export-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .date-pill {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-pill);

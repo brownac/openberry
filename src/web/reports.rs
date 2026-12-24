@@ -197,7 +197,7 @@ async fn render_reports_page(
     Ok(Html(html).into_response())
 }
 
-fn export_filename(child_name: &str) -> String {
+fn export_filename(child_name: &str, date: Option<NaiveDate>) -> String {
     let cleaned: String = child_name
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { '-' })
@@ -207,10 +207,14 @@ fn export_filename(child_name: &str) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    if cleaned.is_empty() {
-        "openberry-logs.csv".to_string()
+    let base = if cleaned.is_empty() {
+        "openberry".to_string()
     } else {
-        format!("openberry-{cleaned}-logs.csv")
+        format!("openberry-{cleaned}")
+    };
+    match date {
+        Some(date) => format!("{base}-logs-{}.csv", date.format("%Y-%m-%d")),
+        None => format!("{base}-logs.csv"),
     }
 }
 
@@ -218,8 +222,9 @@ pub(super) async fn export_csv(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_export_csv(&state, &user, &headers).await {
+    match render_export_csv(&state, &user, &headers, query.date.as_deref()).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -229,6 +234,7 @@ async fn render_export_csv(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
+    date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
@@ -236,14 +242,32 @@ async fn render_export_csv(
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let events = db::events_for_child(&conn, user.family_id, child.id).await?;
+    let selected_date = date_raw.and_then(parse_date);
+    let events = if let Some(selected_date) = selected_date {
+        let (day_start, day_end) = day_bounds(selected_date, offset);
+        let raw = db::events_in_range(
+            &conn,
+            user.family_id,
+            child.id,
+            day_start - 2 * 86400,
+            day_end + 60,
+        )
+        .await?;
+        let now = auth::now_ts();
+        events_for_day(&raw, day_start, day_end, now)
+    } else {
+        db::events_for_child(&conn, user.family_id, child.id).await?
+    };
     let body = domain::events_csv(&events, offset, user.is_metric());
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "text/csv; charset=utf-8");
     set_header(
         &mut response,
         "content-disposition",
-        &format!("attachment; filename=\"{}\"", export_filename(&child.name)),
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, selected_date)
+        ),
     );
     set_header(&mut response, "cache-control", "no-store");
     Ok(response)
@@ -252,14 +276,24 @@ async fn render_export_csv(
 #[cfg(test)]
 mod tests {
     use super::export_filename;
+    use chrono::NaiveDate;
 
     #[test]
     fn export_filename_is_plain_ascii() {
-        assert_eq!(export_filename("Berry"), "openberry-berry-logs.csv");
+        assert_eq!(export_filename("Berry", None), "openberry-berry-logs.csv");
         assert_eq!(
-            export_filename("Anne Marie / O'Neil"),
+            export_filename("Anne Marie / O'Neil", None),
             "openberry-anne-marie-o-neil-logs.csv"
         );
-        assert_eq!(export_filename("   "), "openberry-logs.csv");
+        assert_eq!(export_filename("   ", None), "openberry-logs.csv");
+    }
+
+    #[test]
+    fn export_filename_includes_date_when_scoped() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        assert_eq!(
+            export_filename("Berry", Some(date)),
+            "openberry-berry-logs-2026-12-24.csv"
+        );
     }
 }
