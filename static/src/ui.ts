@@ -177,8 +177,9 @@ document.addEventListener("click", (event) => {
     const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");
     if (source) {
       const text = (source.textContent || "").trim();
+      const message = copy.getAttribute("data-copy-message") || "Copied.";
       const notify = () => {
-        showToast("Invite code copied.");
+        showToast(message);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(notify).catch(() => {
