@@ -244,6 +244,11 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
     revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_grant ON oauth_refresh_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    name TEXT PRIMARY KEY,
+    applied_at INTEGER NOT NULL
+);
 "#;
 
 /// Every log kind a family can choose to track. Stored on the family as a
@@ -404,11 +409,23 @@ impl Db {
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
         }
         // Devices saved under the old elapsed-time default now show clock time.
-        conn.execute_batch(
-            "UPDATE push_subscriptions SET time_style = 'clock' WHERE time_style = 'relative'",
-        )
-        .await
-        .map_err(|err| format!("could not migrate push time display: {err}"))?;
+        // Run this once: users may later choose elapsed time on purpose, and a
+        // repeated update on every boot would silently reset that choice.
+        let marked = conn
+            .execute(
+                "INSERT INTO schema_migrations (name, applied_at) VALUES (?1, ?2)
+                 ON CONFLICT(name) DO NOTHING",
+                params!["push_time_style_clock", chrono::Utc::now().timestamp()],
+            )
+            .await
+            .map_err(|err| format!("could not record migration: {err}"))?;
+        if marked > 0 {
+            conn.execute_batch(
+                "UPDATE push_subscriptions SET time_style = 'clock' WHERE time_style = 'relative'",
+            )
+            .await
+            .map_err(|err| format!("could not migrate push time display: {err}"))?;
+        }
         Ok(())
     }
 }
