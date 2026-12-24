@@ -1571,11 +1571,14 @@ pub fn render_notification(
         snapshot.started_at
     };
     if subscription.time_style == "clock" {
+        let event_at = Event {
+            started_at: reference,
+            ..snapshot.as_event()
+        };
         body.push_str(&format!(
             " · {}",
-            domain::when_label(&snapshot.as_event(), subscription.tz_offset_minutes, now)
+            domain::when_label(&event_at, subscription.tz_offset_minutes, now)
         ));
-        let _ = reference;
     } else {
         body.push_str(&format!(" · {}", domain::time_ago(reference, now)));
     }
@@ -2002,6 +2005,31 @@ mod tests {
         sub.detail_level = "minimal".into();
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert_eq!(body, "New OpenBerry update");
+    }
+
+    #[test]
+    fn finished_notification_clock_time_uses_end_time() {
+        let mut sub = subscription();
+        sub.time_style = "clock".into();
+        sub.tz_offset_minutes = 0;
+        let mut snapshot = EventSnapshot::default();
+        snapshot.child_id = 1;
+        snapshot.child_name = "Ava".into();
+        snapshot.actor_user_id = 10;
+        snapshot.kind = "sleep".into();
+        // 22:13:20 UTC start, 23:20:00 UTC end.
+        snapshot.started_at = 1_700_000_000;
+        snapshot.ended_at = Some(1_700_004_000);
+        let (_, body) = render_notification(
+            &snapshot,
+            ACTION_FINISHED,
+            &sub,
+            10,
+            false,
+            1_700_004_060,
+        );
+        assert!(body.contains("11:20 PM"), "{body}");
+        assert!(!body.contains("10:13 PM"), "{body}");
     }
 
     #[test]
