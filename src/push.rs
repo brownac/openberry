@@ -63,6 +63,43 @@ pub fn default_rule_enabled(kind: &str, action: &str) -> bool {
 // VAPID configuration
 // ---------------------------------------------------------------------------
 
+fn valid_vapid_subject(subject: &str) -> bool {
+    if subject.is_empty() || subject.len() > 200 {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(subject) else {
+        return false;
+    };
+    match url.scheme() {
+        "mailto" => {
+            let email = subject.trim_start_matches("mailto:").trim_start_matches("MAILTO:");
+            if email.is_empty() || email.chars().any(char::is_whitespace) {
+                return false;
+            }
+            let Some((local, domain)) = email.rsplit_once('@') else {
+                return false;
+            };
+            if local.is_empty() || domain.is_empty() || domain.contains('@') {
+                return false;
+            }
+            let host = domain.to_ascii_lowercase();
+            !(host == "localhost" || host.ends_with(".localhost"))
+        }
+        "https" => {
+            let Some(host) = url.host_str() else {
+                return false;
+            };
+            let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+            !(host == "localhost"
+                || host.ends_with(".localhost")
+                || host == "127.0.0.1"
+                || host == "0.0.0.0"
+                || host == "::1")
+        }
+        _ => false,
+    }
+}
+
 #[derive(Clone)]
 pub struct PushConfig {
     pub public_key: String,
@@ -74,8 +111,7 @@ impl PushConfig {
     pub fn from_env() -> Option<Arc<Self>> {
         let public_key = std::env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
         let private_key = std::env::var("VAPID_PRIVATE_KEY").unwrap_or_default();
-        let subject =
-            std::env::var("VAPID_SUBJECT").unwrap_or_else(|_| "mailto:openberry@localhost".into());
+        let subject = std::env::var("VAPID_SUBJECT").unwrap_or_default();
         Self::from_parts(&public_key, &private_key, &subject)
     }
 
@@ -87,8 +123,12 @@ impl PushConfig {
             tracing::info!("web push disabled: VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY are not set");
             return None;
         }
-        if !(subject.starts_with("mailto:") || subject.starts_with("https://")) || subject.len() > 200 {
-            tracing::warn!("web push disabled: VAPID_SUBJECT must be a mailto: or https:// contact");
+        if subject.is_empty() {
+            tracing::warn!("web push disabled: VAPID_SUBJECT is not set");
+            return None;
+        }
+        if !valid_vapid_subject(&subject) {
+            tracing::warn!("web push disabled: VAPID_SUBJECT must be a real mailto: email or https:// URL (localhost is rejected by Apple's push service)");
             return None;
         }
         let vapid_key = match webpush::VapidKey::from_str(private_key) {
@@ -1173,7 +1213,7 @@ pub async fn cancel_for_event(db: &Db, family_id: i64, event_id: i64, reason: &s
     }
 }
 
-pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<(), String> {
+pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<i64, String> {
     let now = auth::now_ts();
     let snapshot = EventSnapshot {
         child_id: 0,
@@ -1199,7 +1239,39 @@ pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<()
     let conn = db.conn().map_err(|err| err.to_string())?;
     let key = dedupe_key(subscription.id, &context);
     insert_delivery(&conn, subscription.id, &context, now, &key).await?;
-    Ok(())
+    let mut rows = conn
+        .query(
+            "SELECT id FROM push_deliveries WHERE dedupe_key = ?1 LIMIT 1",
+            [key.as_str()],
+        )
+        .await
+        .map_err(|err| err.to_string())?;
+    rows.next()
+        .await
+        .map_err(|err| err.to_string())?
+        .and_then(|row| row.get::<i64>(0).ok())
+        .ok_or_else(|| "test notification delivery not found".to_string())
+}
+
+pub async fn delivery_status(
+    db: &Db,
+    delivery_id: i64,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let conn = db.conn().map_err(|err| err.to_string())?;
+    let mut rows = conn
+        .query(
+            "SELECT status, last_error FROM push_deliveries WHERE id = ?1 LIMIT 1",
+            [delivery_id],
+        )
+        .await
+        .map_err(|err| err.to_string())?;
+    match rows.next().await.map_err(|err| err.to_string())? {
+        Some(row) => Ok(Some((
+            row.get(0).map_err(|err| err.to_string())?,
+            row.get(1).map_err(|err| err.to_string())?,
+        ))),
+        None => Ok(None),
+    }
 }
 
 pub async fn enqueue_import_summary(

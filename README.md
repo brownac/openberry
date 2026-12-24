@@ -110,7 +110,7 @@ make clean     # remove target/ and local database files
 | `PUBLIC_BASE_URL` | derived | Optional pin for the public origin used in OAuth discovery. Unset (recommended for self-hosting): derived per request from `X-Forwarded-Proto`/`X-Forwarded-Host`/`Host` |
 | `VAPID_PUBLIC_KEY` | — | Web Push: base64url uncompressed P-256 public key. Push stays disabled unless both VAPID keys are set |
 | `VAPID_PRIVATE_KEY` | — | Web Push: base64url raw 32-byte VAPID private key. Keep secret and stable; rotating it invalidates existing browser subscriptions |
-| `VAPID_SUBJECT` | `mailto:openberry@localhost` | Web Push contact claim (`mailto:` or `https://` URL) sent to push services |
+| `VAPID_SUBJECT` | — | Web Push contact claim: a real `mailto:` email or `https://` URL. Required for push; Apple rejects localhost. |
 | `RUST_LOG` | `info` | Tracing filter |
 | `DEV_RELOAD` | off | `1` = read templates/static from disk and watch for changes (development only) |
 
@@ -282,7 +282,7 @@ The service worker requires HTTPS (or `localhost`) to register.
 
 If `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are set, caregivers can enable notifications per device in **Settings → Notifications on this device**. Each device has its own rules: who to notify (other caregivers, yourself on other devices, yourself on the originating device, MCP/API actions, import summaries), which children, which activities/actions, a per-activity delay in minutes, quiet hours, message detail, badge behaviour, and timezone. Delayed notifications are stored in a durable outbox (`push_deliveries`) and sent by a background worker; on serverless hosts a delayed push may not be sent until the app next wakes, so a long-running Docker/VPS deployment gives exact timing. Notes are never included in push payloads. On iOS, the PWA must be added to the Home Screen and notifications enabled from that installed app (iOS 16.4+).
 
-Generate keys once, for example with `npx web-push generate-vapid-keys --json`, then set the public/private values and `VAPID_SUBJECT` (a `mailto:` or `https://` contact) in the server environment. Rotating the key pair invalidates existing browser subscriptions; users then need to turn notifications off/on again in Settings.
+Generate keys once, for example with `npx web-push generate-vapid-keys --json`, then set the public/private values and `VAPID_SUBJECT` (a real `mailto:` email or `https://` URL; Apple rejects `localhost` with `403 BadJwtToken`) in the server environment. Rotating the key pair invalidates existing browser subscriptions; users then need to turn notifications off/on again in Settings.
 
 ## Project layout
 
