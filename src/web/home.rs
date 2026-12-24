@@ -67,6 +67,17 @@ pub(crate) struct HomeView {
     pub(crate) recent: Vec<EventView>,
 }
 
+/// Kinds visible on the home page: the family's enabled trackers plus
+/// imported activities, matching `TrackingFlags::contains`.
+fn tracked_event_kinds(tracking: &TrackingFlags) -> Vec<String> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .filter(|kind| tracking.contains(kind))
+        .map(|kind| (*kind).to_string())
+        .chain(std::iter::once("activity".to_string()))
+        .collect()
+}
+
 pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
     if seconds <= 0 {
         0
@@ -198,11 +209,21 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
 
-    // Fetch extra rows so filtering out untracked kinds still fills the list.
-    let recent_events = db::recent_events(conn, user.family_id, child.id, 25).await?;
-    let recent = filter_tracked_events(&recent_events, &tracking)
+    let recent_kinds = tracked_event_kinds(&tracking);
+    let recent_events = db::list_events_filtered(
+        conn,
+        user.family_id,
+        child.id,
+        None,
+        Some(&recent_kinds),
+        None,
+        None,
+        5,
+        0,
+    )
+    .await?;
+    let recent = recent_events
         .iter()
-        .take(5)
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
@@ -382,5 +403,19 @@ pub(super) async fn select_child(
         }
         Ok(None) => error_redirect(&state, &headers, "/app"),
         Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tracked_event_kinds;
+    use crate::domain::TrackingFlags;
+
+    #[test]
+    fn home_recent_kinds_include_enabled_trackers_and_activity() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string(), "bottle".to_string()]);
+        let kinds = tracked_event_kinds(&tracking);
+        assert_eq!(kinds, vec!["sleep".to_string(), "bottle".to_string(), "activity".to_string()]);
+        assert!(!kinds.iter().any(|kind| kind == "diaper"));
     }
 }
