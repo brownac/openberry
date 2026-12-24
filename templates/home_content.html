@@ -195,6 +195,7 @@
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
               <span>{{ event.summary }} · {{ event.when_label }}</span>
+              {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
             </div>
             <div class="log-actions">
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
