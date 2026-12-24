@@ -274,7 +274,9 @@ async fn confirm_huckleberry_import(
         .await
         .map_err(|err| format!("database: {err}"))?
     {
-        return Ok(import_job_notice(&job));
+        if job_belongs_to_user(&job, user) {
+            return Ok(import_job_notice(&job));
+        }
     }
     let preview = db::get_import_preview(&conn, token, user.family_id, user.id, now)
         .await
@@ -304,6 +306,10 @@ async fn confirm_huckleberry_import(
     // One-time use: the job now holds the CSV text, so the preview can go.
     let _ = db::delete_import_preview(&conn, token, user.family_id, user.id).await;
     Ok("Import queued. It runs in the background; its status is shown below.".to_string())
+}
+
+fn job_belongs_to_user(job: &db::Job, user: &CurrentUser) -> bool {
+    job.family_id == user.family_id && job.user_id == user.id
 }
 
 fn import_job_notice(job: &db::Job) -> String {
@@ -513,6 +519,54 @@ async fn read_import_upload(
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
     Ok((text, child_raw))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::job_belongs_to_user;
+    use crate::auth::CurrentUser;
+    use crate::db::Job;
+
+    fn user(id: i64, family_id: i64) -> CurrentUser {
+        CurrentUser {
+            id,
+            family_id,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: Vec::new(),
+            initial: "A".to_string(),
+        }
+    }
+
+    fn job(user_id: i64, family_id: i64) -> Job {
+        Job {
+            id: 1,
+            kind: "import_huckleberry".to_string(),
+            dedupe_key: "token".to_string(),
+            family_id,
+            user_id,
+            child_id: 1,
+            payload: "{}".to_string(),
+            status: "done".to_string(),
+            attempts: 1,
+            result: Some("Imported 1 entry for Berry.".to_string()),
+            error: None,
+            created_at: 0,
+            started_at: None,
+            finished_at: None,
+        }
+    }
+
+    #[test]
+    fn import_job_notice_only_reads_the_users_own_family_job() {
+        let me = user(1, 10);
+        assert!(job_belongs_to_user(&job(1, 10), &me));
+        assert!(!job_belongs_to_user(&job(2, 10), &me));
+        assert!(!job_belongs_to_user(&job(1, 20), &me));
+    }
 }
 
 async fn resolve_import_child(
