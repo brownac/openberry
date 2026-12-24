@@ -244,6 +244,11 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
     revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_grant ON oauth_refresh_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    name TEXT PRIMARY KEY,
+    applied_at INTEGER NOT NULL
+);
 "#;
 
 /// Every log kind a family can choose to track. Stored on the family as a
@@ -404,11 +409,23 @@ impl Db {
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
         }
         // Devices saved under the old elapsed-time default now show clock time.
-        conn.execute_batch(
-            "UPDATE push_subscriptions SET time_style = 'clock' WHERE time_style = 'relative'",
-        )
-        .await
-        .map_err(|err| format!("could not migrate push time display: {err}"))?;
+        // Run this once: users may later choose elapsed time on purpose, and a
+        // repeated update on every boot would silently reset that choice.
+        let marked = conn
+            .execute(
+                "INSERT INTO schema_migrations (name, applied_at) VALUES (?1, ?2)
+                 ON CONFLICT(name) DO NOTHING",
+                params!["push_time_style_clock", chrono::Utc::now().timestamp()],
+            )
+            .await
+            .map_err(|err| format!("could not record migration: {err}"))?;
+        if marked > 0 {
+            conn.execute_batch(
+                "UPDATE push_subscriptions SET time_style = 'clock' WHERE time_style = 'relative'",
+            )
+            .await
+            .map_err(|err| format!("could not migrate push time display: {err}"))?;
+        }
         Ok(())
     }
 }
@@ -904,7 +921,7 @@ pub async fn toggle_nursing_side(
 }
 
 pub enum NursingFinishOutcome {
-    Saved,
+    Saved(i64),
     Empty,
     TooLong,
     None,
@@ -933,7 +950,7 @@ pub async fn finish_nursing(
     if left_minutes > 600 || right_minutes > 600 {
         return Ok(NursingFinishOutcome::TooLong);
     }
-    insert_event(
+    let event_id = insert_event(
         conn,
         &NewEvent {
             family_id,
@@ -951,7 +968,7 @@ pub async fn finish_nursing(
     )
     .await?;
     delete_nursing_for_child(conn, family_id, child_id).await?;
-    Ok(NursingFinishOutcome::Saved)
+    Ok(NursingFinishOutcome::Saved(event_id))
 }
 
 pub async fn delete_nursing_for_child(
@@ -1109,6 +1126,7 @@ pub async fn list_events_filtered(
     family_id: i64,
     child_id: i64,
     kind: Option<&str>,
+    allowed_kinds: Option<&[String]>,
     from_ts: Option<i64>,
     to_ts: Option<i64>,
     limit: i64,
@@ -1122,10 +1140,22 @@ pub async fn list_events_filtered(
         libsql::Value::Integer(child_id),
     ];
     let mut next = 3;
-    if kind.is_some() {
+    if let Some(kind) = kind {
         sql.push_str(&format!(" AND e.kind = ?{next}"));
-        params.push(libsql::Value::Text(kind.unwrap().to_string()));
+        params.push(libsql::Value::Text(kind.to_string()));
         next += 1;
+    } else if let Some(allowed) = allowed_kinds {
+        if allowed.is_empty() {
+            sql.push_str(" AND 0");
+        } else {
+            let mut placeholders = Vec::with_capacity(allowed.len());
+            for value in allowed {
+                placeholders.push(format!("?{next}"));
+                params.push(libsql::Value::Text(value.clone()));
+                next += 1;
+            }
+            sql.push_str(&format!(" AND e.kind IN ({})", placeholders.join(",")));
+        }
     }
     if from_ts.is_some() {
         sql.push_str(&format!(" AND e.started_at >= ?{next}"));

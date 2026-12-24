@@ -132,6 +132,16 @@ fn load_templates() -> Result<Environment<'static>, String> {
     Ok(env)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::TemplateCache;
+
+    #[test]
+    fn embedded_templates_parse() {
+        assert!(TemplateCache::from_embedded().is_ok());
+    }
+}
+
 fn load_disk_templates() -> Result<Environment<'static>, String> {
     let dir = dev::manifest_dir().join("templates");
     let mut env = base_environment();

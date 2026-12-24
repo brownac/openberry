@@ -722,6 +722,9 @@ pub(super) async fn nursing_timer_save(
     headers: HeaderMap,
     Form(form): Form<NursingTimerSaveForm>,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -733,10 +736,8 @@ pub(super) async fn nursing_timer_save(
     let now = auth::now_ts();
     let before = db::active_nursing(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::finish_nursing(&conn, user.family_id, child.id, user.id, now, note).await {
-        Ok(db::NursingFinishOutcome::Saved) => {
-            if let Ok(Some(saved)) =
-                db::latest_by_kind(&conn, user.family_id, child.id, "nursing").await
-            {
+        Ok(db::NursingFinishOutcome::Saved(event_id)) => {
+            if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
                 push::enqueue_for_event(
                     &state.db,
                     &saved,

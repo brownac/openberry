@@ -25,7 +25,7 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
-- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars, and a log list for the selected day with delete.
+- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars, and a log list for the selected day with delete. **Export CSV** downloads all of the selected child's logs as a spreadsheet-friendly CSV file.
 - **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
 - **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add child), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, sign out).
@@ -94,6 +94,7 @@ make dev       # cargo run with hot reload (DEV_RELOAD=1)
 make test      # cargo test
 make check     # cargo check
 make build     # cargo build --release (templates and static files are embedded)
+make test-e2e  # headless browser smoke tests (Playwright)
 make clean     # remove target/ and local database files
 ```
 
@@ -242,6 +243,22 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
 
+### Headless browser tests
+
+Playwright drives headless Chromium against a temporary app instance on
+`http://127.0.0.1:3100`, with its own SQLite database under `target/e2e/`
+(your local `openberry.db` is not touched).
+
+```bash
+npm ci
+npx playwright install chromium   # once, downloads the browser
+npm run test:e2e                  # or: make test-e2e
+```
+
+Tests live in `e2e/` and run headless by default. To watch a run, use
+`npx playwright test --headed`; for the interactive runner, use
+`npx playwright test --ui`.
+
 ### Suggested CI (optional)
 
 OpenBerry ships without CI configuration; add your own if you want it. A minimal GitHub Actions workflow (`.github/workflows/ci.yml`) that runs the same checks:
@@ -286,7 +303,7 @@ The service worker requires HTTPS (or `localhost`) to register.
 
 If `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are set, caregivers can manage notifications in the **Notifications** page in the main navigation. It shows recent notifications sent to your devices, controls for this device (enable notifications, send test, clear notifications, turn off this device), the list of your notification devices, and per-device Web Push rules. Each device has its own rules: who to notify (other caregivers, yourself on other devices, yourself on the originating device, MCP/API actions, import summaries), which children, which activities/actions, a per-activity delay in minutes, quiet hours, message detail, badge behaviour, and timezone. Delayed notifications are stored in a durable outbox (`push_deliveries`) and sent by a background worker; on serverless hosts a delayed push may not be sent until the app next wakes, so a long-running Docker/VPS deployment gives exact timing. Notes are never included in push payloads. Use **Clear notifications** in the **Notifications** page to close shown notifications on that device, clear the recent list, and reset the app icon badge. On iOS, the PWA must be added to the Home Screen and notifications enabled from that installed app (iOS 16.4+).
 
-Generate keys once, for example with `npx web-push generate-vapid-keys --json`, then set the public/private values and `VAPID_SUBJECT` (a real `mailto:` email or `https://` URL; Apple rejects `localhost` with `403 BadJwtToken`) in the server environment. Rotating the key pair invalidates existing browser subscriptions; users then need to turn notifications off/on again in Settings.
+Generate keys once, for example with `npx web-push generate-vapid-keys --json`, then set the public/private values and `VAPID_SUBJECT` (a real `mailto:` email or `https://` URL; Apple rejects `localhost` with `403 BadJwtToken`) in the server environment. Rotating the key pair invalidates existing browser subscriptions; users then need to turn notifications off/on again on the Notifications page.
 
 ## Project layout
 

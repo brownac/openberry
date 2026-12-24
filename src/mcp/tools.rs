@@ -130,6 +130,17 @@ pub fn tool_scope(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Kinds visible to the family: every tracked kind plus imported activities,
+/// matching `domain::TrackingFlags::contains`.
+fn visible_event_kinds(user: &CurrentUser) -> Vec<String> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .filter(|kind| user.tracks(kind))
+        .map(|kind| (*kind).to_string())
+        .chain(std::iter::once("activity".to_string()))
+        .collect()
+}
+
 fn child_prop() -> Value {
     json!({
         "type": "integer",
@@ -1315,15 +1326,19 @@ pub async fn call_tool(
             let view = build_home_view(&conn, user, &child, js_off, now)
                 .await
                 .map_err(|_| "database error".to_string())?;
+            let sweetspot_text = if user.tracks("sleep") {
+                format!("SweetSpot: {} — {}.", view.sweetspot.headline, view.sweetspot.subline)
+            } else {
+                "SweetSpot is off because sleep tracking is turned off.".to_string()
+            };
             let text = format!(
-                "{} today: sleep {}, feeds {}, diapers {}, pumping {}. SweetSpot: {} — {} Recent: {}.",
+                "{} today: sleep {}, feeds {}, diapers {}, pumping {}. {} Recent: {}.",
                 child.name,
                 view.today.sleep,
                 view.today.feeds,
                 view.today.diapers,
                 view.today.pumping,
-                view.sweetspot.headline,
-                view.sweetspot.subline,
+                sweetspot_text,
                 view.recent
                     .iter()
                     .map(|r| format!("{} {}", r.title, r.summary))
@@ -1333,6 +1348,12 @@ pub async fn call_tool(
             Ok((text, serde_json::to_value(&view).unwrap_or_else(|_| json!({}))))
         }
         "get_sweetspot_prediction" => {
+            if !user.tracks("sleep") {
+                return Err(
+                    "Sleep tracking is turned off. Turn it on with update_tracked_kinds to see a prediction."
+                        .to_string(),
+                );
+            }
             let child = resolve_child(&conn, user, &args).await?;
             let active = db::active_sleep(&conn, user.family_id, child.id)
                 .await
@@ -1430,11 +1451,17 @@ pub async fn call_tool(
             let to = time_arg(&args, "to", utc_off)?;
             let limit = args.integer("limit")?.unwrap_or(50).clamp(1, 200);
             let offset = args.integer("offset")?.unwrap_or(0).max(0);
-            let mut events = db::list_events_filtered(
+            let allowed_kinds = if kind.is_none() {
+                Some(visible_event_kinds(user))
+            } else {
+                None
+            };
+            let events = db::list_events_filtered(
                 &conn,
                 user.family_id,
                 child.id,
                 kind.as_deref(),
+                allowed_kinds.as_deref(),
                 from,
                 to,
                 limit,
@@ -1442,10 +1469,6 @@ pub async fn call_tool(
             )
             .await
             .map_err(|_| "database error".to_string())?;
-            if kind.is_none() {
-                let tracking = domain::TrackingFlags::from_kinds(&user.tracked_kinds);
-                events = domain::filter_tracked_events(&events, &tracking);
-            }
             let text = if events.is_empty() {
                 format!("No logs found for {}.", child.name)
             } else {
@@ -1477,6 +1500,25 @@ pub async fn call_tool(
         "get_latest_event" => {
             let child = resolve_child(&conn, user, &args).await?;
             let kind = args.required_string("kind")?;
+            if !matches!(
+                kind.as_str(),
+                "sleep"
+                    | "nursing"
+                    | "bottle"
+                    | "diaper"
+                    | "pumping"
+                    | "solids"
+                    | "growth"
+                    | "medicine"
+                    | "temperature"
+                    | "milestone"
+                    | "activity"
+            ) {
+                return Err(format!("Unknown kind: {kind}."));
+            }
+            if kind != "activity" && !user.tracks(&kind) {
+                return Err(tracker_off(&kind));
+            }
             let event = db::latest_by_kind(&conn, user.family_id, child.id, &kind)
                 .await
                 .map_err(|_| "database error".to_string())?;
@@ -1791,6 +1833,9 @@ pub async fn call_tool(
             Ok((format!("Nursing side: {side}."), value))
         }
         "finish_nursing_timer" => {
+            if !user.tracks("nursing") {
+                return Err(tracker_off("nursing"));
+            }
             let child = resolve_child(&conn, user, &args).await?;
             let note = clean_note(args.string("note")?.as_deref())?;
             let before = db::active_nursing(&conn, user.family_id, child.id)
@@ -1800,10 +1845,8 @@ pub async fn call_tool(
             let outcome = db::finish_nursing(&conn, user.family_id, child.id, user.id, now, note)
                 .await
                 .map_err(|_| "database error".to_string())?;
-            if matches!(outcome, db::NursingFinishOutcome::Saved) {
-                if let Ok(Some(saved)) =
-                    db::latest_by_kind(&conn, user.family_id, child.id, "nursing").await
-                {
+            if let db::NursingFinishOutcome::Saved(event_id) = &outcome {
+                if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, *event_id).await {
                     push::enqueue_for_event(
                         db,
                         &saved,
@@ -1821,7 +1864,7 @@ pub async fn call_tool(
                 }
             }
             let text = match outcome {
-                db::NursingFinishOutcome::Saved => "Nursing logged.".to_string(),
+                db::NursingFinishOutcome::Saved(_) => "Nursing logged.".to_string(),
                 db::NursingFinishOutcome::Empty => {
                     "That nursing session was empty, so it was not saved.".to_string()
                 }
@@ -1949,6 +1992,27 @@ mod tests {
         assert_eq!(parse_time_value(&json!(1_700_000_000), 0).unwrap(), 1_700_000_000);
         assert_eq!(parse_time_value(&json!("1700000000"), 0).unwrap(), 1_700_000_000);
         assert!(parse_time_value(&json!("not a time"), 0).is_err());
+    }
+
+    #[test]
+    fn visible_kinds_include_tracked_and_activity_only() {
+        let user = CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: vec!["sleep".to_string(), "bottle".to_string()],
+            initial: "A".to_string(),
+        };
+        let kinds = visible_event_kinds(&user);
+        assert!(kinds.iter().any(|kind| kind == "sleep"));
+        assert!(kinds.iter().any(|kind| kind == "bottle"));
+        assert!(kinds.iter().any(|kind| kind == "activity"));
+        assert!(!kinds.iter().any(|kind| kind == "diaper"));
+        assert!(!kinds.iter().any(|kind| kind == "milestone"));
     }
 
     #[test]
