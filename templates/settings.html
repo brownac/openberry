@@ -17,7 +17,7 @@
       <h2>Family</h2>
       <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
     </div>
-    <form class="inline-form" method="post" action="/settings/family">
+    <form class="inline-form" method="post" action="/settings/family" data-settings-form>
       <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
       <button type="submit" class="btn btn-secondary">Save</button>
     </form>
@@ -116,7 +116,7 @@
       <h2>Units</h2>
       <span>Used for all logs</span>
     </div>
-    <form method="post" action="/settings/units" class="unit-form">
+    <form method="post" action="/settings/units" class="unit-form" data-settings-form>
       <label class="segment">
         <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
         <span>Imperial (oz, lb, in, °F)</span>
@@ -135,7 +135,7 @@
       <span>Applies to all children</span>
     </div>
     <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
-    <form method="post" action="/settings/tracking" class="tracking-form">
+    <form method="post" action="/settings/tracking" class="tracking-form" data-settings-form>
       <div class="tracking-list">
         {% for option in settings.tracking_options %}
         <label class="tracking-option">
@@ -164,7 +164,7 @@
       <button type="button" class="btn btn-ghost" id="push-disable-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Turn off this device</button>
     </div>
 
-    <form id="push-prefs-form" class="push-form">
+    <form id="push-prefs-form" class="push-form" data-settings-form>
       <div class="field-row">
         <label>Preset
           <select id="push-preset">
@@ -337,7 +337,7 @@
     <div class="card-head">
       <h2>Account</h2>
     </div>
-    <form class="inline-form" method="post" action="/settings/name">
+    <form class="inline-form" method="post" action="/settings/name" data-settings-form>
       <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
       <button type="submit" class="btn btn-secondary">Save</button>
     </form>
@@ -347,4 +347,5 @@
     </form>
   </section>
 </div>
+<button type="button" id="settings-floating-save" class="btn btn-primary floating-save" hidden>Save changes</button>
 {% endblock %}

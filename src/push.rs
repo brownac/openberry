@@ -1454,7 +1454,7 @@ fn capitalize(text: &str) -> String {
 #[derive(Debug)]
 enum SendOutcome {
     Sent,
-    Gone,
+    Gone(String),
     Retryable(String, Option<Duration>),
     Fatal(String),
 }
@@ -1483,7 +1483,7 @@ async fn send_push(
         Ok(request) => request,
         Err(err) => {
             return if err.is_permanent() {
-                SendOutcome::Gone
+                SendOutcome::Gone(format!("build push: {err}"))
             } else {
                 SendOutcome::Fatal(format!("build push: {err}"))
             }
@@ -1509,7 +1509,7 @@ async fn send_push(
     let body = response.bytes().await.unwrap_or_default();
     match webpush::check_response(status, &body) {
         Ok(()) => SendOutcome::Sent,
-        Err(err) if err.is_permanent() => SendOutcome::Gone,
+        Err(err) if err.is_permanent() => SendOutcome::Gone(format!("http {}: {err}", status.as_u16())),
         Err(err) => match status.as_u16() {
             429 => SendOutcome::Retryable(err.to_string(), retry_after),
             500..=599 => SendOutcome::Retryable(err.to_string(), retry_after),
@@ -1535,27 +1535,34 @@ async fn process_delivery(
     let now = auth::now_ts();
     let conn = db.conn().map_err(|err| err.to_string())?;
     let Some(subscription) = get_subscription_by_id(&conn, delivery.subscription_id).await? else {
+        tracing::info!(delivery_id = delivery.id, subscription_id = delivery.subscription_id, reason = "subscription missing", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription missing").await;
     };
     if !subscription.enabled {
+        tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "subscription paused", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription paused").await;
     }
     if !subscription.wants_child(delivery.child_id) && delivery.action != ACTION_TEST {
+        tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "child muted", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "child muted").await;
     }
     if delivery.action != ACTION_TEST && delivery.source != SOURCE_IMPORT {
         let Some(rule) = subscription.rule(&delivery.kind, &delivery.action) else {
+            tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "rule missing", "push delivery dropped");
             return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "rule missing").await;
         };
         if !rule.enabled {
+            tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "rule disabled", "push delivery dropped");
             return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "rule disabled").await;
         }
     }
     match quiet_adjust(now, &subscription) {
         None => {
+            tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "quiet hours", "push delivery dropped");
             return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "quiet hours").await;
         }
         Some(adjusted) if adjusted > now => {
+            tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, until = adjusted, reason = "quiet hours", "push delivery deferred");
             return reschedule_delivery(&conn, delivery.id, adjusted, adjusted, delivery.attempts, "quiet hours").await;
         }
         _ => {}
@@ -1601,18 +1608,51 @@ async fn process_delivery(
             if subscription.badge_mode == "count" {
                 increment_badge(&conn, subscription.id).await?;
             }
+            tracing::info!(
+                delivery_id = delivery.id,
+                subscription_id = subscription.id,
+                kind = %delivery.kind,
+                action = %delivery.action,
+                source = %delivery.source,
+                "push delivery sent"
+            );
             Ok(())
         }
-        SendOutcome::Gone => {
+        SendOutcome::Gone(message) => {
+            tracing::warn!(
+                delivery_id = delivery.id,
+                subscription_id = subscription.id,
+                kind = %delivery.kind,
+                action = %delivery.action,
+                error = %message,
+                "push subscription gone; removing device"
+            );
             delete_subscription(&conn, subscription.id).await?;
             Ok(())
         }
         SendOutcome::Fatal(message) => {
+            tracing::warn!(
+                delivery_id = delivery.id,
+                subscription_id = subscription.id,
+                kind = %delivery.kind,
+                action = %delivery.action,
+                error = %message,
+                "push delivery failed permanently"
+            );
             finish_delivery_failed(&conn, delivery.id, delivery.attempts + 1, "failed", &message).await
         }
         SendOutcome::Retryable(message, retry_after) => {
             let attempts = delivery.attempts + 1;
             if attempts >= 5 {
+                tracing::warn!(
+                    delivery_id = delivery.id,
+                    subscription_id = subscription.id,
+                    kind = %delivery.kind,
+                    action = %delivery.action,
+                    attempts,
+                    error = %message,
+                    "push delivery failed after max attempts"
+                );
                 finish_delivery_failed(&conn, delivery.id, attempts, "failed", &message).await
             } else {
                 let backoff = retry_after.unwrap_or_else(|| {
@@ -1624,6 +1664,16 @@ async fn process_delivery(
                     })
                 });
                 let next = now + backoff.as_secs() as i64;
+                tracing::warn!(
+                    delivery_id = delivery.id,
+                    subscription_id = subscription.id,
+                    kind = %delivery.kind,
+                    action = %delivery.action,
+                    attempts,
+                    retry_in_secs = next - now,
+                    error = %message,
+                    "push delivery retry scheduled"
+                );
                 reschedule_delivery(&conn, delivery.id, delivery.deliver_at, next, attempts, &message).await
             }
         }

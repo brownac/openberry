@@ -1098,6 +1098,8 @@
     if (window.htmx && typeof window.htmx.process === "function") {
       window.htmx.process(main);
     }
+    markSettingsClean();
+    if (pushCard()) refreshPushState();
     syncHomeTimers();
     if (focusMain) {
       try {
@@ -1310,7 +1312,11 @@
   }
 
   // ---------------------------------------------------------- Web Push setup
-  var pushSection = document.getElementById("push-card");
+  var pushFormDirty = false;
+
+  function pushCard() {
+    return document.getElementById("push-card");
+  }
 
   function pushDeviceId() {
     var match = document.cookie.match(/(?:^|; )device_id=([A-Za-z0-9_-]{8,80})/);
@@ -1375,7 +1381,7 @@
   }
 
   function setPushStatus(message) {
-    if (!pushSection) return;
+    if (!pushCard()) return;
     var status = document.getElementById("push-status");
     if (status) status.textContent = message;
   }
@@ -1450,7 +1456,9 @@
   }
 
   function applyPushPrefs(sub) {
-    if (!sub || !pushSection) return;
+    var section = pushCard();
+    if (!sub || !section) return;
+    pushFormDirty = false;
     function setChecked(id, val) {
       var el = document.getElementById(id);
       if (el) el.checked = !!val;
@@ -1494,7 +1502,9 @@
       if (enabled) enabled.checked = !!rule.enabled;
       if (delay) delay.value = rule.delay_minutes || 0;
     });
-    pushSection.setAttribute("data-current-id", sub.id || "");
+    section.setAttribute("data-current-id", sub.id || "");
+    var preset = document.getElementById("push-preset");
+    if (preset) preset.value = "custom";
     setPushButtons(true);
   }
 
@@ -1564,7 +1574,7 @@
   }
 
   function refreshPushState() {
-    if (!pushSection) return Promise.resolve();
+    if (!pushCard()) return Promise.resolve();
     if (!pushSupported()) {
       setPushStatus("Web Push is not supported in this browser.");
       return Promise.resolve();
@@ -1590,7 +1600,8 @@
           "/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId())
         ).then(function (result) {
           if (result.ok) {
-            applyPushPrefs(result.json);
+            if (!pushFormDirty) applyPushPrefs(result.json);
+            else setPushButtons(true);
             setPushStatus("Notifications are enabled on this device.");
             return result.json;
           }
@@ -1606,7 +1617,8 @@
               })
             }).then(function (created) {
               if (created.ok) {
-                applyPushPrefs(created.json);
+                if (!pushFormDirty) applyPushPrefs(created.json);
+                else setPushButtons(true);
                 setPushStatus("Notifications are enabled on this device.");
               } else {
                 setPushButtons(true);
@@ -1650,171 +1662,196 @@
       .catch(function () {});
   }
 
-  if (pushSection) {
-    var presetSelect = document.getElementById("push-preset");
-    if (presetSelect) {
-      presetSelect.addEventListener("change", function () {
-        applyPushPreset(presetSelect.value);
-      });
+  function savePushPrefs() {
+    pushFormDirty = true;
+    var saveButton = settingsSaveButton();
+    if (saveButton && !saveButton.hidden) {
+      saveButton.disabled = true;
+      saveButton.textContent = "Saving…";
     }
-    var prefsForm = document.getElementById("push-prefs-form");
-    if (prefsForm) {
-      prefsForm.addEventListener("input", function (event) {
-        if (event.target && event.target.id !== "push-preset" && presetSelect) {
-          presetSelect.value = "custom";
-        }
-      });
-      prefsForm.addEventListener("submit", function (event) {
-        event.preventDefault();
-        pushRequest("/push/subscriptions/current/preferences", {
-          method: "POST",
-          body: JSON.stringify(collectPushPrefs())
-        }).then(function (result) {
-          if (result.ok) {
-            applyPushPrefs(result.json);
-            showToast("Notification settings saved.");
-          } else {
-            showToast(result.json.error || "Enable notifications on this device first.");
-          }
-        }).catch(function () {
-          showToast("Could not save notification settings.");
-        });
-      });
-    }
-    var childAll = document.getElementById("push-child-all");
-    if (childAll) {
-      childAll.addEventListener("change", function () {
-        document.querySelectorAll(".push-child-choice").forEach(function (input) {
-          input.disabled = childAll.checked;
-          input.checked = childAll.checked;
-        });
-      });
-    }
-    var enableBtn = document.getElementById("push-enable-btn");
-    if (enableBtn) {
-      enableBtn.addEventListener("click", function () {
-        if (!pushSupported()) {
-          setPushStatus("Web Push is not supported in this browser.");
-          return;
-        }
-        var publicKey = pushSection.getAttribute("data-vapid-public-key");
-        if (!publicKey) {
-          setPushStatus("Web Push is not configured on this server.");
-          return;
-        }
-        var prefsBefore = collectPushPrefs();
-        prefsBefore.enabled = true;
-        Notification.requestPermission()
-          .then(function (permission) {
-            if (permission !== "granted") {
-              setPushStatus("Notification permission was not granted.");
-              throw new Error("denied");
-            }
-            return navigator.serviceWorker.ready;
-          })
-          .then(function (registration) {
-            return registration.pushManager.subscribe({
-              userVisibleOnly: true,
-              applicationServerKey: urlBase64ToUint8Array(publicKey)
-            });
-          })
-          .then(function (subscription) {
-            window.hbPushSubscription = subscription;
-            return pushRequest("/push/subscriptions", {
-              method: "POST",
-              body: JSON.stringify({
-                endpoint: subscription.endpoint,
-                keys: subscription.toJSON().keys,
-                device_id: pushDeviceId(),
-                label: pushLabelGuess(),
-                tz_offset_minutes: pushTzOffset()
-              })
-            });
-          })
-          .then(function (result) {
-            if (!result.ok) throw new Error(result.json.error || "Could not register this device.");
-            return pushRequest("/push/subscriptions/current/preferences", {
-              method: "POST",
-              body: JSON.stringify(prefsBefore)
-            });
-          })
-          .then(function (result) {
-            if (!result.ok) throw new Error(result.json.error || "Could not save notification settings.");
-            applyPushPrefs(result.json);
-            setPushStatus("Notifications are enabled on this device.");
-            showToast("Notifications enabled.");
-          })
-          .catch(function (error) {
-            if (error && error.message && error.message !== "denied") {
-              setPushStatus(error.message || "Could not enable notifications.");
-            }
-          });
-      });
-    }
-    var testBtn = document.getElementById("push-test-btn");
-    if (testBtn) {
-      testBtn.addEventListener("click", function () {
-        pushRequest("/push/test", {
-          method: "POST",
-          body: JSON.stringify({ device_id: pushDeviceId() })
-        }).then(function (result) {
-          showToast(result.ok ? "Test notification queued." : result.json.error || "Could not queue test notification.");
-        }).catch(function () {
-          showToast("Could not queue test notification.");
-        });
-      });
-    }
-    var disableBtn = document.getElementById("push-disable-btn");
-    if (disableBtn) {
-      disableBtn.addEventListener("click", function () {
-        var done = function () { window.location.reload(); };
-        pushRequest("/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId()), {
-          method: "DELETE"
-        }).then(function () {
-          var sub = window.hbPushSubscription;
-          if (sub) return sub.unsubscribe();
-          return navigator.serviceWorker.ready.then(function (registration) {
-            return registration.pushManager.getSubscription();
-          }).then(function (found) {
-            return found ? found.unsubscribe() : null;
-          });
-        }).then(done, done);
-      });
-    }
-    var copyBtn = document.getElementById("push-copy-btn");
-    if (copyBtn) {
-      copyBtn.addEventListener("click", function () {
-        pushRequest("/push/subscriptions/apply-to-my-devices", {
-          method: "POST",
-          body: JSON.stringify({ device_id: pushDeviceId() })
-        }).then(function (result) {
-          if (result.ok) {
-            showToast("Copied to " + (result.json.updated || 0) + " other device(s).");
-          } else {
-            showToast(result.json.error || "Could not copy notification settings.");
-          }
-        }).catch(function () {
-          showToast("Could not copy notification settings.");
-        });
-      });
-    }
-    document.addEventListener("click", function (event) {
-      var button = event.target.closest ? event.target.closest("[data-push-remove-device]") : null;
-      if (!button) return;
-      var id = button.getAttribute("data-push-remove-device");
-      var currentId = pushSection.getAttribute("data-current-id") || "";
-      var finish = function () { window.location.reload(); };
-      if (String(id) === String(currentId)) {
-        var disable = document.getElementById("push-disable-btn");
-        if (disable) disable.click();
-        return;
+    var restoreButton = function () {
+      if (saveButton && !saveButton.hidden) {
+        saveButton.disabled = false;
+        saveButton.textContent = "Save changes";
       }
-      pushRequest("/push/subscriptions/by-id/" + encodeURIComponent(id) + "/delete", {
-        method: "POST",
-        body: JSON.stringify({})
-      }).then(finish, finish);
+    };
+    pushRequest("/push/subscriptions/current/preferences", {
+      method: "POST",
+      body: JSON.stringify(collectPushPrefs())
+    }).then(function (result) {
+      if (result.ok) {
+        applyPushPrefs(result.json);
+        clearNavCache();
+        markSettingsClean();
+        showToast("Notification settings saved.");
+      } else {
+        restoreButton();
+        showToast(result.json.error || "Enable notifications on this device first.");
+      }
+    }).catch(function () {
+      restoreButton();
+      showToast("Could not save notification settings.");
     });
   }
+
+  function enablePush() {
+    if (!pushSupported()) {
+      setPushStatus("Web Push is not supported in this browser.");
+      return;
+    }
+    var section = pushCard();
+    if (!section) return;
+    var publicKey = section.getAttribute("data-vapid-public-key");
+    if (!publicKey) {
+      setPushStatus("Web Push is not configured on this server.");
+      return;
+    }
+    var prefsBefore = collectPushPrefs();
+    prefsBefore.enabled = true;
+    Notification.requestPermission()
+      .then(function (permission) {
+        if (permission !== "granted") {
+          setPushStatus("Notification permission was not granted.");
+          throw new Error("denied");
+        }
+        return navigator.serviceWorker.ready;
+      })
+      .then(function (registration) {
+        return registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey)
+        });
+      })
+      .then(function (subscription) {
+        window.hbPushSubscription = subscription;
+        return pushRequest("/push/subscriptions", {
+          method: "POST",
+          body: JSON.stringify({
+            endpoint: subscription.endpoint,
+            keys: subscription.toJSON().keys,
+            device_id: pushDeviceId(),
+            label: pushLabelGuess(),
+            tz_offset_minutes: pushTzOffset()
+          })
+        });
+      })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.json.error || "Could not register this device.");
+        return pushRequest("/push/subscriptions/current/preferences", {
+          method: "POST",
+          body: JSON.stringify(prefsBefore)
+        });
+      })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.json.error || "Could not save notification settings.");
+        applyPushPrefs(result.json);
+        clearNavCache();
+        markSettingsClean();
+        setPushStatus("Notifications are enabled on this device.");
+        showToast("Notifications enabled.");
+      })
+      .catch(function (error) {
+        if (error && error.message && error.message !== "denied") {
+          setPushStatus(error.message || "Could not enable notifications.");
+        }
+      });
+  }
+
+  document.addEventListener("change", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.id === "push-preset") {
+      applyPushPreset(target.value);
+    }
+    if (target.id === "push-child-all") {
+      document.querySelectorAll(".push-child-choice").forEach(function (input) {
+        input.disabled = target.checked;
+        input.checked = target.checked;
+      });
+    }
+    if (target.closest("#push-prefs-form")) pushFormDirty = true;
+  });
+
+  document.addEventListener("input", function (event) {
+    var target = event.target;
+    if (!target || !target.closest || !target.closest("#push-prefs-form")) return;
+    pushFormDirty = true;
+    var preset = document.getElementById("push-preset");
+    if (preset && target.id !== "push-preset") preset.value = "custom";
+  });
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || form.id !== "push-prefs-form") return;
+    event.preventDefault();
+    savePushPrefs();
+  });
+
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest("#push-enable-btn")) {
+      enablePush();
+      return;
+    }
+    if (target.closest("#push-test-btn")) {
+      pushRequest("/push/test", {
+        method: "POST",
+        body: JSON.stringify({ device_id: pushDeviceId() })
+      }).then(function (result) {
+        showToast(result.ok ? "Test notification sent." : result.json.error || "Could not send test notification.");
+      }).catch(function () {
+        showToast("Could not send test notification.");
+      });
+      return;
+    }
+    if (target.closest("#push-disable-btn")) {
+      var done = function () { window.location.reload(); };
+      pushRequest("/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId()), {
+        method: "DELETE"
+      }).then(function () {
+        var sub = window.hbPushSubscription;
+        if (sub) return sub.unsubscribe();
+        return navigator.serviceWorker.ready.then(function (registration) {
+          return registration.pushManager.getSubscription();
+        }).then(function (found) {
+          return found ? found.unsubscribe() : null;
+        });
+      }).then(done, done);
+      return;
+    }
+    if (target.closest("#push-copy-btn")) {
+      pushRequest("/push/subscriptions/apply-to-my-devices", {
+        method: "POST",
+        body: JSON.stringify({ device_id: pushDeviceId() })
+      }).then(function (result) {
+        if (result.ok) {
+          showToast("Copied to " + (result.json.updated || 0) + " other device(s).");
+        } else {
+          showToast(result.json.error || "Could not copy notification settings.");
+        }
+      }).catch(function () {
+        showToast("Could not copy notification settings.");
+      });
+      return;
+    }
+    var button = target.closest("[data-push-remove-device]");
+    if (!button) return;
+    var section = pushCard();
+    if (!section) return;
+    var id = button.getAttribute("data-push-remove-device");
+    var currentId = section.getAttribute("data-current-id") || "";
+    var finish = function () { window.location.reload(); };
+    if (String(id) === String(currentId)) {
+      var disable = document.getElementById("push-disable-btn");
+      if (disable) disable.click();
+      return;
+    }
+    pushRequest("/push/subscriptions/by-id/" + encodeURIComponent(id) + "/delete", {
+      method: "POST",
+      body: JSON.stringify({})
+    }).then(finish, finish);
+  });
 
   document.addEventListener("submit", function (event) {
     var form = event.target;
@@ -1840,7 +1877,67 @@
 
   window.addEventListener("load", function () {
     syncExistingPushOnLoad();
-    if (pushSection) refreshPushState();
+    if (pushCard()) refreshPushState();
+  });
+
+  // ------------------------------------------------------- Floating settings save
+  var activeSettingsForm = null;
+
+  function settingsSaveButton() {
+    return document.getElementById("settings-floating-save");
+  }
+
+  function markSettingsClean() {
+    activeSettingsForm = null;
+    pushFormDirty = false;
+    var button = settingsSaveButton();
+    if (button) {
+      button.hidden = true;
+      button.disabled = false;
+      button.textContent = "Save changes";
+    }
+  }
+
+  function markSettingsDirty(target) {
+    if (!target || !target.closest) return;
+    var form = target.closest("form[data-settings-form]");
+    if (!form) return;
+    activeSettingsForm = form;
+    var button = settingsSaveButton();
+    if (button) {
+      button.hidden = false;
+      button.disabled = false;
+      button.textContent = "Save changes";
+    }
+  }
+
+  document.addEventListener("input", function (event) {
+    markSettingsDirty(event.target);
+  });
+  document.addEventListener("change", function (event) {
+    markSettingsDirty(event.target);
+  });
+
+  document.addEventListener("click", function (event) {
+    var button =
+      event.target && event.target.closest
+        ? event.target.closest("#settings-floating-save")
+        : null;
+    if (!button) return;
+    event.preventDefault();
+    var form = activeSettingsForm;
+    if (!form || !form.isConnected) {
+      form = document.querySelector("form[data-settings-form]");
+    }
+    if (!form) {
+      markSettingsClean();
+      return;
+    }
+    if (typeof form.requestSubmit === "function") {
+      form.requestSubmit();
+    } else {
+      form.submit();
+    }
   });
 
   // ---------------------------------------------------------------- Install prompt
