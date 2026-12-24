@@ -88,16 +88,24 @@ pub(crate) async fn build_home_view(
     let (day_start, day_end) = day_bounds(today, offset);
 
     let active = db::active_sleep(conn, user.family_id, child.id).await?;
-    let recent_sleeps =
-        db::recent_sleeps(conn, user.family_id, child.id, now - 14 * 86400).await?;
+    let recent_sleeps = if tracking.sleep {
+        db::recent_sleeps(conn, user.family_id, child.id, now - 14 * 86400).await?
+    } else {
+        Vec::new()
+    };
     let age_days_value = age_days(&child.birth_date, today);
-    let sweetspot_view = sweetspot(
-        age_days_value,
-        &recent_sleeps,
-        active.as_ref(),
-        now,
-        offset,
-    );
+    let sweetspot_view = if tracking.sleep {
+        sweetspot(
+            age_days_value,
+            &recent_sleeps,
+            active.as_ref(),
+            now,
+            offset,
+        )
+    } else {
+        // Do not build a prediction from sleep logs the family turned off.
+        sweetspot(age_days_value, &[], None, now, offset)
+    };
 
     // A disabled tracker never surfaces its timer to the page, even if a
     // device still has one running; turning it off clears open timers.
