@@ -1472,11 +1472,7 @@ fn action_text(
         }
         "medicine" => {
             if details && free_text {
-                let mut text = described.summary;
-                if let Some(dose) = &snapshot.dose {
-                    text.push_str(&format!(" · {dose}"));
-                }
-                text
+                described.summary
             } else {
                 "medicine logged".into()
             }
@@ -1998,7 +1994,7 @@ mod tests {
         sub.show_free_text = true;
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert!(body.contains("Vitamin D"));
-        assert!(body.contains("1 drop"));
+        assert_eq!(body.matches("1 drop").count(), 1, "{body}");
         sub.detail_level = "minimal".into();
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert_eq!(body, "New OpenBerry update");
