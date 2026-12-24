@@ -349,7 +349,7 @@ fn convert_row(row: &Row, ctx: &ImportContext) -> Result<Vec<NewEvent>, String> 
     if typ.contains("pump") {
         return convert_pump(row, ctx, start, end, duration_secs);
     }
-    if typ.contains("diaper") || typ.contains("nappy") || typ == "potty" {
+    if typ.contains("diaper") || typ.contains("nappy") {
         return Ok(vec![convert_diaper(row, ctx, start, false)]);
     }
     if typ.contains("potty") {
@@ -1732,6 +1732,18 @@ mod tests {
         ));
         assert_eq!(prepared.events[0].amount_ml, None);
         assert_eq!(prepared.events[0].duration_minutes, Some(15));
+    }
+
+    #[test]
+    fn potty_rows_are_kept_as_diapers_with_a_potty_note() {
+        let prepared = import(&format!(
+            "{HEADER}Potty,2026-01-05 09:15,,,Pee,,,,\n"
+        ));
+        assert_eq!(prepared.report.imported, 1);
+        let event = &prepared.events[0];
+        assert_eq!(event.kind, "diaper");
+        assert_eq!(event.subtype.as_deref(), Some("wet"));
+        assert_eq!(event.note.as_deref(), Some("Potty"));
     }
 
     #[test]
