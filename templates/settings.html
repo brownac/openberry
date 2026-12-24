@@ -161,6 +161,7 @@
     <div class="push-actions">
       <button type="button" class="btn btn-primary" id="push-enable-btn" {% if settings.push.subscribed %}hidden{% endif %}>Enable notifications</button>
       <button type="button" class="btn btn-secondary" id="push-test-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Send test</button>
+      <button type="button" class="btn btn-secondary" id="push-clear-btn">Clear notifications</button>
       <button type="button" class="btn btn-ghost" id="push-disable-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Turn off this device</button>
     </div>
 
