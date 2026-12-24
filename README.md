@@ -94,6 +94,7 @@ make dev       # cargo run with hot reload (DEV_RELOAD=1)
 make test      # cargo test
 make check     # cargo check
 make build     # cargo build --release (templates and static files are embedded)
+make test-e2e  # headless browser smoke tests (Playwright)
 make clean     # remove target/ and local database files
 ```
 
@@ -241,6 +242,22 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
+
+### Headless browser tests
+
+Playwright drives headless Chromium against a temporary app instance on
+`http://127.0.0.1:3100`, with its own SQLite database under `target/e2e/`
+(your local `openberry.db` is not touched).
+
+```bash
+npm ci
+npx playwright install chromium   # once, downloads the browser
+npm run test:e2e                  # or: make test-e2e
+```
+
+Tests live in `e2e/` and run headless by default. To watch a run, use
+`npx playwright test --headed`; for the interactive runner, use
+`npx playwright test --ui`.
 
 ### Suggested CI (optional)
 

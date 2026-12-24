@@ -23,6 +23,9 @@ live, and Rust edits rebuild and restart the server. For frontend work,
 run `npm install` once, then `npm run watch:js` in a second terminal (or
 `npm run build:js` after each edit) to rebuild `static/app.js`.
 
+For browser tests, install Chromium once with `npx playwright install chromium`,
+then run `npm run test:e2e` (or `make test-e2e`).
+
 ## Before opening a pull request
 
 ```bash
@@ -35,6 +38,7 @@ git diff --exit-code static/app.js          # committed bundle must be current
 node --check static/app.js
 node --check static/sw.js
 node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
+npm run test:e2e                            # headless browser smoke test
 ```
 
 Edit `static/src/*.ts` rather than `static/app.js` (the bundle is
