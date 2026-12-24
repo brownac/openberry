@@ -1326,15 +1326,19 @@ pub async fn call_tool(
             let view = build_home_view(&conn, user, &child, js_off, now)
                 .await
                 .map_err(|_| "database error".to_string())?;
+            let sweetspot_text = if user.tracks("sleep") {
+                format!("SweetSpot: {} — {}.", view.sweetspot.headline, view.sweetspot.subline)
+            } else {
+                "SweetSpot is off because sleep tracking is turned off.".to_string()
+            };
             let text = format!(
-                "{} today: sleep {}, feeds {}, diapers {}, pumping {}. SweetSpot: {} — {} Recent: {}.",
+                "{} today: sleep {}, feeds {}, diapers {}, pumping {}. {} Recent: {}.",
                 child.name,
                 view.today.sleep,
                 view.today.feeds,
                 view.today.diapers,
                 view.today.pumping,
-                view.sweetspot.headline,
-                view.sweetspot.subline,
+                sweetspot_text,
                 view.recent
                     .iter()
                     .map(|r| format!("{} {}", r.title, r.summary))
@@ -1344,6 +1348,12 @@ pub async fn call_tool(
             Ok((text, serde_json::to_value(&view).unwrap_or_else(|_| json!({}))))
         }
         "get_sweetspot_prediction" => {
+            if !user.tracks("sleep") {
+                return Err(
+                    "Sleep tracking is turned off. Turn it on with update_tracked_kinds to see a prediction."
+                        .to_string(),
+                );
+            }
             let child = resolve_child(&conn, user, &args).await?;
             let active = db::active_sleep(&conn, user.family_id, child.id)
                 .await
@@ -1490,6 +1500,25 @@ pub async fn call_tool(
         "get_latest_event" => {
             let child = resolve_child(&conn, user, &args).await?;
             let kind = args.required_string("kind")?;
+            if !matches!(
+                kind.as_str(),
+                "sleep"
+                    | "nursing"
+                    | "bottle"
+                    | "diaper"
+                    | "pumping"
+                    | "solids"
+                    | "growth"
+                    | "medicine"
+                    | "temperature"
+                    | "milestone"
+                    | "activity"
+            ) {
+                return Err(format!("Unknown kind: {kind}."));
+            }
+            if kind != "activity" && !user.tracks(&kind) {
+                return Err(tracker_off(&kind));
+            }
             let event = db::latest_by_kind(&conn, user.family_id, child.id, &kind)
                 .await
                 .map_err(|_| "database error".to_string())?;
