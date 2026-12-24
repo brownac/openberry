@@ -215,7 +215,11 @@ async fn render_notifications_page(
             NotificationItemView {
                 title,
                 body,
-                time_label: crate::domain::time_ago(item.sent_at, now),
+                time_label: crate::domain::when_label(
+                    &item.snapshot.as_event(),
+                    offset,
+                    now,
+                ),
                 icon_kind,
             }
         })

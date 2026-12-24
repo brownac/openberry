@@ -292,7 +292,7 @@ impl Default for PushPreferences {
             show_actor_name: true,
             show_details: true,
             show_free_text: false,
-            time_style: "relative".into(),
+            time_style: "clock".into(),
             badge_mode: "count".into(),
             quiet_start_minutes: None,
             quiet_end_minutes: None,
@@ -367,7 +367,7 @@ impl EventSnapshot {
         }
     }
 
-    fn as_event(&self) -> Event {
+    pub(crate) fn as_event(&self) -> Event {
         Event {
             id: self.event_id.unwrap_or(0),
             family_id: 0,
@@ -631,7 +631,6 @@ pub struct RecentNotification {
     pub kind: String,
     pub action: String,
     pub snapshot: EventSnapshot,
-    pub sent_at: i64,
 }
 
 /// Sent notifications for this user's devices, newest first. Notifications
@@ -643,7 +642,7 @@ pub async fn recent_notifications_for_user(
 ) -> Result<Vec<RecentNotification>, String> {
     let mut rows = conn
         .query(
-            "SELECT d.id, d.event_id, d.kind, d.action, d.snapshot_json, COALESCE(d.sent_at, d.deliver_at)
+            "SELECT d.id, d.event_id, d.kind, d.action, d.snapshot_json
              FROM push_deliveries d
              JOIN push_subscriptions s ON s.id = d.subscription_id
              LEFT JOIN push_clears c ON c.user_id = s.user_id
@@ -663,7 +662,6 @@ pub async fn recent_notifications_for_user(
         let kind: String = row.get(2).map_err(|err| err.to_string())?;
         let action: String = row.get(3).map_err(|err| err.to_string())?;
         let snapshot_json: String = row.get(4).map_err(|err| err.to_string())?;
-        let sent_at: i64 = row.get(5).map_err(|err| err.to_string())?;
         let snapshot: EventSnapshot = serde_json::from_str(&snapshot_json).unwrap_or_default();
         let key = match event_id {
             Some(event_id) => format!("e{event_id}:{kind}:{action}"),
@@ -676,7 +674,6 @@ pub async fn recent_notifications_for_user(
             kind,
             action,
             snapshot,
-            sent_at,
         });
         if items.len() as i64 >= limit {
             break;
@@ -1905,7 +1902,7 @@ pub fn default_subscription_view() -> PushSubscription {
         show_actor_name: true,
         show_details: true,
         show_free_text: false,
-        time_style: "relative".into(),
+        time_style: "clock".into(),
         badge_mode: "count".into(),
         badge_count: 0,
         quiet_start_minutes: None,

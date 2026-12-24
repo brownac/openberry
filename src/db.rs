@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     show_actor_name INTEGER NOT NULL DEFAULT 1,
     show_details INTEGER NOT NULL DEFAULT 1,
     show_free_text INTEGER NOT NULL DEFAULT 0,
-    time_style TEXT NOT NULL DEFAULT 'relative',
+    time_style TEXT NOT NULL DEFAULT 'clock',
     badge_mode TEXT NOT NULL DEFAULT 'count',
     badge_count INTEGER NOT NULL DEFAULT 0,
     quiet_start_minutes INTEGER,
@@ -403,6 +403,12 @@ impl Db {
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
         }
+        // Devices saved under the old elapsed-time default now show clock time.
+        conn.execute_batch(
+            "UPDATE push_subscriptions SET time_style = 'clock' WHERE time_style = 'relative'",
+        )
+        .await
+        .map_err(|err| format!("could not migrate push time display: {err}"))?;
         Ok(())
     }
 }

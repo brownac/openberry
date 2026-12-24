@@ -147,7 +147,7 @@ const collectPushPrefs = (): PushPrefs => {
     show_actor_name: checked("push-show-actor"),
     show_details: checked("push-show-details"),
     show_free_text: checked("push-show-free-text"),
-    time_style: value("push-time-style") || "relative",
+    time_style: value("push-time-style") || "clock",
     badge_mode: value("push-badge-mode") || "count",
     quiet_start: value("push-quiet-start") || null,
     quiet_end: value("push-quiet-end") || null,

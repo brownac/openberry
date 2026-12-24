@@ -2703,6 +2703,10 @@ button.tile .tile-plus {
   margin: 0 0 var(--space-sm);
 }
 
+#push-status {
+  margin: 0 0 var(--space-md);
+}
+
 .push-details .field-hint {
   margin: 0;
 }
