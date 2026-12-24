@@ -1,12 +1,15 @@
 # Contributing to OpenBerry
 
 Thanks for your interest! OpenBerry is a single-binary Rust web app
-(axum + minijinja + htmx + libSQL) with no separate frontend build step.
+(axum + minijinja + htmx + libSQL). The frontend script is written in
+TypeScript under `static/src/` and bundled into `static/app.js` with
+esbuild. The bundle is committed, so running or building the server needs
+no Node.js.
 
 ## Getting started
 
-You need a stable Rust toolchain (`rustup default stable`) and, for the
-frontend checks below, Node.js. Then:
+You need a stable Rust toolchain (`rustup default stable`). To edit the
+frontend script, you also need Node.js and npm. Then:
 
 ```bash
 git clone https://github.com/brownac/openberry.git
@@ -16,22 +19,30 @@ make dev               # hot-reload dev server on http://localhost:3000
 ```
 
 `make dev` runs with `DEV_RELOAD=1`: template/static edits are picked up
-live, and Rust edits rebuild and restart the server.
+live, and Rust edits rebuild and restart the server. For frontend work,
+run `npm install` once, then `npm run watch:js` in a second terminal (or
+`npm run build:js` after each edit) to rebuild `static/app.js`.
 
 ## Before opening a pull request
 
 ```bash
 make test                                   # cargo test
 make check                                  # cargo check
+npm ci
+npm run check:js                            # TypeScript type check
+npm run build:js                            # rebuild static/app.js
+git diff --exit-code static/app.js          # committed bundle must be current
 node --check static/app.js
 node --check static/sw.js
 node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
 ```
 
-Please keep changes focused, don't commit `.env`, database files, or build
-output (`target/`), and make sure release builds still work
-(`make build`) — release mode embeds `templates/` and `static/` into the
-binary, so a broken template path can pass in dev and fail in release.
+Edit `static/src/*.ts` rather than `static/app.js` (the bundle is
+overwritten by `npm run build:js`). Please keep changes focused, don't
+commit `.env`, database files, or build output (`target/`, `node_modules/`),
+and make sure release builds still work (`make build`) — release mode embeds
+`templates/` and `static/` into the binary, so a broken template path can
+pass in dev and fail in release.
 
 ## Reporting bugs
 

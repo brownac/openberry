@@ -240,7 +240,7 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
 
 ### Suggested CI (optional)
 
@@ -259,6 +259,9 @@ jobs:
       - run: cargo check
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run check:js
+      - run: npm run build:js && git diff --exit-code static/app.js
       - run: node --check static/app.js && node --check static/sw.js
       - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8'))"
   docker:
@@ -268,7 +271,7 @@ jobs:
       - run: docker build -t openberry .
 ```
 
-Equivalent GitLab CI / host-native pipelines just need those same five commands (plus `docker build` if you ship the image anywhere).
+Equivalent GitLab CI / host-native pipelines just need those same commands (plus `docker build` if you ship the image anywhere).
 
 ## PWA behavior
 
@@ -302,7 +305,10 @@ src/
   mcp/tools.rs  MCP tool definitions and implementations
   dev.rs        DEV_RELOAD file watcher
 templates/      minijinja HTML templates (compiled into the binary)
-static/         CSS, JS, htmx, SVG sprite, manifest, service worker, icons
+static/src/     TypeScript sources for the browser script
+static/         CSS, bundled app.js, htmx, SVG sprite, manifest, service worker, icons
+package.json    frontend dev tools (esbuild, TypeScript) and scripts
+tsconfig.json   TypeScript configuration
 docker-compose.yml  local Docker hosting (SQLite volume)
 ```
 
