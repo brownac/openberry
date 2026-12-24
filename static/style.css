@@ -2805,6 +2805,22 @@ button.tile .tile-plus {
   transform: translate(-50%, 0);
 }
 
+.floating-save {
+  position: fixed;
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 110;
+  min-width: 132px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  box-shadow: 0 16px 34px rgba(113, 71, 255, 0.36);
+}
+
+.floating-save:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
 /* ------------------------------------------------------------------ Responsive */
 @media (max-width: 1120px) {
   .home-grid {
@@ -2897,6 +2913,11 @@ button.tile .tile-plus {
   }
 
   .toast {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .floating-save {
+    right: calc(16px + env(safe-area-inset-right, 0px));
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 

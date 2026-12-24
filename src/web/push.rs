@@ -627,17 +627,33 @@ pub(super) async fn test_notification(
     };
     match push::enqueue_test(&state.db, &current).await {
         Ok(()) => {
-            // Spawn a best-effort immediate flush pass through the worker's
-            // outbox on the next tick; the test endpoint must not block, but
-            // a short spawn keeps manual testing snappy on serverless hosts.
-            if let Some(config) = state.push.clone() {
-                let db = state.db.clone();
-                tokio::spawn(async move {
-                    let _ = push::flush_due_now(&db, &config).await;
-                });
+            // Send before responding. On serverless hosts the instance can
+            // freeze or stop as soon as the response is sent, so a detached
+            // task may never run.
+            if let Some(config) = state.push.as_ref() {
+                if let Err(err) = push::flush_due_now(&state.db, config).await {
+                    tracing::warn!(
+                        error = %err,
+                        device_id = %current.device_id,
+                        subscription_id = current.id,
+                        "push test send failed"
+                    );
+                    return json_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Test notification was queued but could not be sent.",
+                    );
+                }
             }
+            tracing::info!(
+                subscription_id = current.id,
+                device_id = %current.device_id,
+                "push test notification sent"
+            );
             json_ok(serde_json::json!({ "ok": true }))
         }
-        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+        Err(err) => {
+            tracing::warn!(error = %err, subscription_id = current.id, "push test enqueue failed");
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, &err)
+        }
     }
 }
