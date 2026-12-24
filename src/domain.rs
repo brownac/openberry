@@ -836,6 +836,52 @@ pub struct EventView {
     pub caregiver: String,
 }
 
+fn csv_field(value: &str) -> String {
+    if value.contains(['"', ',', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn utc_rfc3339(ts: i64) -> String {
+    DateTime::<Utc>::from_timestamp(ts, 0)
+        .map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .unwrap_or_default()
+}
+
+/// Export a child's log history as CSV, oldest first, with local date/time
+/// and human-readable summaries alongside the UTC timestamps.
+pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
+    let mut out = String::from(
+        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n",
+    );
+    for event in events {
+        let text = describe_event(event, metric, offset);
+        let fields = [
+            local_date(event.started_at, offset)
+                .format("%Y-%m-%d")
+                .to_string(),
+            format_time(event.started_at, offset),
+            event.kind.clone(),
+            text.title,
+            text.summary,
+            event.note.clone().unwrap_or_default(),
+            event.created_by_name.clone(),
+            utc_rfc3339(event.started_at),
+            event.ended_at.map(utc_rfc3339).unwrap_or_default(),
+        ];
+        let line = fields
+            .iter()
+            .map(|field| csv_field(field))
+            .collect::<Vec<_>>()
+            .join(",");
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
 pub fn event_view(event: &Event, offset: i32, now: i64, metric: bool) -> EventView {
     let text = describe_event(event, metric, offset);
     EventView {
@@ -1603,6 +1649,41 @@ mod tests {
         let cards = build_insight_cards(&[], today, 0, now, false, &flags);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
         assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
+    }
+
+    #[test]
+    fn csv_export_escapes_fields_and_includes_utc_times() {
+        let event = Event {
+            id: 1,
+            kind: "bottle".to_string(),
+            started_at: parse_local_datetime("2026-12-17T09:30", 300).unwrap(),
+            amount_ml: Some(120),
+            note: Some("drank \"all\", then burped\nwell".to_string()),
+            created_by_name: "Sam".to_string(),
+            ..Default::default()
+        };
+        let csv = events_csv(&[event], 300, true);
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)"
+        );
+        assert!(lines[1].starts_with("2026-12-17,9:30 AM,bottle,Bottle,120 ml,"));
+        // The quoted note keeps its comma, doubled quotes and newline.
+        assert_eq!(
+            csv,
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n\
+             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,\n"
+        );
+    }
+
+    #[test]
+    fn csv_export_has_only_a_header_with_no_events() {
+        let csv = events_csv(&[], 0, false);
+        assert_eq!(
+            csv,
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n"
+        );
     }
 
     #[test]
