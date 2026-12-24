@@ -1504,7 +1504,7 @@
     });
     section.setAttribute("data-current-id", sub.id || "");
     var preset = document.getElementById("push-preset");
-    if (preset) preset.value = "custom";
+    if (preset) preset.value = detectPushPreset(sub);
     setPushButtons(true);
   }
 
@@ -1513,6 +1513,32 @@
     if (kind === "nursing") return action === "finished" || action === "created";
     if (kind === "bottle" || kind === "pumping") return action === "created";
     return false;
+  }
+
+  function pushRulesMatchPreset(rules, name) {
+    var list = rules || [];
+    if (!list.length) return false;
+    for (var i = 0; i < list.length; i++) {
+      var rule = list[i];
+      var want = name === "everything" ? true : name === "quiet" ? false : partnerDefaultRule(rule.kind, rule.action);
+      if (!!rule.enabled !== want) return false;
+    }
+    return true;
+  }
+
+  function detectPushPreset(sub) {
+    if (!sub) return "custom";
+    var enabled = !!sub.enabled;
+    var others = !!sub.notify_others;
+    var selfOther = !!sub.notify_self_other_devices;
+    var origin = !!sub.notify_origin_device;
+    var external = !!sub.notify_external_self;
+    var imp = !!sub.notify_import_summary;
+    if (!enabled && !others && !selfOther && !origin && !external && !imp && pushRulesMatchPreset(sub.rules, "quiet")) return "quiet";
+    if (enabled && others && selfOther && origin && external && imp && pushRulesMatchPreset(sub.rules, "everything")) return "everything";
+    if (enabled && others && !selfOther && !origin && external && !imp && pushRulesMatchPreset(sub.rules, "partner")) return "partner";
+    if (enabled && !others && selfOther && origin && external && !imp && pushRulesMatchPreset(sub.rules, "self")) return "self";
+    return "custom";
   }
 
   function applyPushPreset(name) {

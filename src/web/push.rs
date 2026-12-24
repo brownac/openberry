@@ -625,34 +625,68 @@ pub(super) async fn test_notification(
     }) else {
         return json_error(StatusCode::NOT_FOUND, "Enable notifications on this device first.");
     };
-    match push::enqueue_test(&state.db, &current).await {
-        Ok(()) => {
-            // Send before responding. On serverless hosts the instance can
-            // freeze or stop as soon as the response is sent, so a detached
-            // task may never run.
-            if let Some(config) = state.push.as_ref() {
-                if let Err(err) = push::flush_due_now(&state.db, config).await {
-                    tracing::warn!(
-                        error = %err,
-                        device_id = %current.device_id,
-                        subscription_id = current.id,
-                        "push test send failed"
-                    );
-                    return json_error(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Test notification was queued but could not be sent.",
-                    );
-                }
-            }
+    let delivery_id = match push::enqueue_test(&state.db, &current).await {
+        Ok(id) => id,
+        Err(err) => {
+            tracing::warn!(error = %err, subscription_id = current.id, "push test enqueue failed");
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err);
+        }
+    };
+    // Send before responding. On serverless hosts the instance can
+    // freeze or stop as soon as the response is sent, so a detached
+    // task may never run.
+    if let Some(config) = state.push.as_ref() {
+        if let Err(err) = push::flush_due_now(&state.db, config).await {
+            tracing::warn!(
+                error = %err,
+                device_id = %current.device_id,
+                subscription_id = current.id,
+                delivery_id,
+                "push test send failed"
+            );
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Test notification was queued but could not be sent.",
+            );
+        }
+    }
+    match push::delivery_status(&state.db, delivery_id).await {
+        Ok(Some((status, _))) if status == "sent" => {
             tracing::info!(
                 subscription_id = current.id,
                 device_id = %current.device_id,
+                delivery_id,
                 "push test notification sent"
             );
             json_ok(serde_json::json!({ "ok": true }))
         }
+        Ok(Some((status, error))) => {
+            let message = error
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| format!("Test notification was not sent (status: {status})."));
+            tracing::warn!(
+                subscription_id = current.id,
+                device_id = %current.device_id,
+                delivery_id,
+                status = %status,
+                error = %message,
+                "push test notification failed"
+            );
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, &message)
+        }
+        Ok(None) => {
+            tracing::warn!(
+                subscription_id = current.id,
+                delivery_id,
+                "push test delivery missing"
+            );
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Test notification was queued but could not be sent.",
+            )
+        }
         Err(err) => {
-            tracing::warn!(error = %err, subscription_id = current.id, "push test enqueue failed");
+            tracing::warn!(error = %err, delivery_id, "push test status check failed");
             json_error(StatusCode::INTERNAL_SERVER_ERROR, &err)
         }
     }
