@@ -96,6 +96,7 @@ const READ_TOOLS: &[&str] = &[
 
 const WRITE_TOOLS: &[&str] = &[
     "create_child",
+    "update_child",
     "log_sleep",
     "log_nursing",
     "log_bottle",
@@ -325,6 +326,21 @@ pub fn tool_definitions() -> Vec<Value> {
                     "utc_offset_minutes": utc_offset_prop(),
                 }),
                 &["name", "birth_date"],
+            ),
+            false,
+            false,
+        ),
+        tool(
+            "update_child",
+            "Change a child profile's name and/or birth date. Give at least one of name or birth_date.",
+            schema(
+                json!({
+                    "child_id": child_prop(),
+                    "name": { "type": "string", "description": "New name (max 40 characters)." },
+                    "birth_date": { "type": "string", "description": "New birth date, YYYY-MM-DD." },
+                    "utc_offset_minutes": utc_offset_prop(),
+                }),
+                &[],
             ),
             false,
             false,
@@ -706,12 +722,6 @@ impl<'a> Args<'a> {
             return Err("utc_offset_minutes must be between -840 and 840.".to_string());
         }
         Ok(value)
-    }
-
-    /// The internal JS-style offset (`getTimezoneOffset()` convention) used
-    /// by `crate::domain` helpers: the negation of the east-of-UTC value.
-    fn js_offset(&self) -> Result<i32, String> {
-        Ok(-(self.utc_offset_east()? as i32))
     }
 }
 
@@ -1230,8 +1240,8 @@ pub async fn call_tool(
     };
     let args = Args { map };
     let now = auth::now_ts();
-    let utc_off = args.utc_offset_east().unwrap_or(0);
-    let js_off = args.js_offset().unwrap_or(0);
+    let utc_off = args.utc_offset_east()?;
+    let js_off = -(utc_off as i32);
     let conn = db.conn().map_err(|_| "database unavailable".to_string())?;
 
     match name {
@@ -1317,6 +1327,58 @@ pub async fn call_tool(
             Ok((
                 format!("Added child {} (id {}).", child.name, child.id),
                 child_json(&child, js_off, now),
+            ))
+        }
+        "update_child" => {
+            let child = resolve_child(&conn, user, &args).await?;
+            let name = match args.string("name")? {
+                Some(raw) => {
+                    let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if name.is_empty() {
+                        return Err("Enter your child's name.".to_string());
+                    }
+                    if name.chars().count() > 40 {
+                        return Err("Name must be 40 characters or fewer.".to_string());
+                    }
+                    Some(name)
+                }
+                None => None,
+            };
+            let birth_date = match args.string("birth_date")? {
+                Some(raw) => {
+                    let today = local_date(now, js_off);
+                    let Some(date) = parse_date(&raw) else {
+                        return Err("birth_date must be YYYY-MM-DD.".to_string());
+                    };
+                    if date > today {
+                        return Err("Birth date cannot be in the future.".to_string());
+                    }
+                    let floor = chrono::NaiveDate::from_ymd_opt(1990, 1, 1).unwrap();
+                    if date < floor {
+                        return Err("Birth date looks wrong.".to_string());
+                    }
+                    Some(date.format("%Y-%m-%d").to_string())
+                }
+                None => None,
+            };
+            if name.is_none() && birth_date.is_none() {
+                return Err("Give at least one of name or birth_date to change.".to_string());
+            }
+            let new_name = name.unwrap_or_else(|| child.name.clone());
+            let new_birth = birth_date.unwrap_or_else(|| child.birth_date.clone());
+            let changed = db::update_child(&conn, user.family_id, child.id, &new_name, &new_birth)
+                .await
+                .map_err(|_| "database error".to_string())?;
+            if !changed {
+                return Err(format!("Child {} not found.", child.id));
+            }
+            let updated = db::get_child(&conn, user.family_id, child.id)
+                .await
+                .map_err(|_| "database error".to_string())?
+                .ok_or_else(|| format!("Child {} not found.", child.id))?;
+            Ok((
+                format!("Updated child {} (id {}).", updated.name, updated.id),
+                child_json(&updated, js_off, now),
             ))
         }
 
@@ -1492,6 +1554,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| format!("Log entry {event_id} not found."))?;
+            if event.kind != "activity" && !user.tracks(&event.kind) {
+                return Err(tracker_off(&event.kind));
+            }
             Ok((
                 event_text(&event, user, js_off, now),
                 event_json(&event, user, js_off, now),
@@ -1992,6 +2057,19 @@ mod tests {
         assert_eq!(parse_time_value(&json!(1_700_000_000), 0).unwrap(), 1_700_000_000);
         assert_eq!(parse_time_value(&json!("1700000000"), 0).unwrap(), 1_700_000_000);
         assert!(parse_time_value(&json!("not a time"), 0).is_err());
+    }
+
+    #[test]
+    fn invalid_utc_offset_is_rejected() {
+        let valid = json!({ "utc_offset_minutes": -300 });
+        let args = Args { map: valid.as_object().unwrap() };
+        assert_eq!(args.utc_offset_east().unwrap(), -300);
+        let out_of_range = json!({ "utc_offset_minutes": 900 });
+        let args = Args { map: out_of_range.as_object().unwrap() };
+        assert!(args.utc_offset_east().is_err());
+        let wrong_type = json!({ "utc_offset_minutes": "north" });
+        let args = Args { map: wrong_type.as_object().unwrap() };
+        assert!(args.utc_offset_east().is_err());
     }
 
     #[test]

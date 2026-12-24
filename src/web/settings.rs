@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Form, State},
+    extract::{Form, Path, State},
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
     Extension,
@@ -11,6 +11,7 @@ use super::error::{render, AppError};
 use super::helpers::{
     append_header, clear_child_cookie, maybe_fragment, pick_selected_child, tracker_title,
 };
+use super::home::validate_child_profile;
 use super::import::import_job_views;
 use super::AppState;
 use crate::auth::{self, CurrentUser};
@@ -237,6 +238,98 @@ pub(super) async fn update_family_name(
             Ok(response) => response,
             Err(err) => err.into_response(),
         },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct PasswordForm {
+    current_password: Option<String>,
+    new_password: Option<String>,
+    confirm_password: Option<String>,
+}
+
+pub(super) async fn change_password(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<PasswordForm>,
+) -> Response {
+    let current = form.current_password.unwrap_or_default();
+    let new = form.new_password.unwrap_or_default();
+    let confirm = form.confirm_password.unwrap_or_default();
+    let token = auth::session_token(&headers);
+    let result = if new != confirm {
+        Err("New passwords do not match.".to_string())
+    } else {
+        auth::update_password(&state.db, &user, &current, &new, token.as_deref()).await
+    };
+    match result {
+        Ok(()) => Redirect::to("/settings#account").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct ChildEditForm {
+    name: Option<String>,
+    birth_date: Option<String>,
+}
+
+pub(super) async fn update_child(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(child_id): Path<i64>,
+    Form(form): Form<ChildEditForm>,
+) -> Response {
+    let today = local_date(auth::now_ts(), tz_offset(&headers));
+    let (name, birth_date) = match validate_child_profile(
+        form.name.as_deref().unwrap_or_default(),
+        form.birth_date.as_deref().unwrap_or_default(),
+        today,
+    ) {
+        Ok(values) => values,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    match db::get_child(&conn, user.family_id, child_id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+    match db::update_child(&conn, user.family_id, child_id, &name, &birth_date).await {
+        Ok(true) => Redirect::to("/settings#family").into_response(),
+        Ok(false) => AppError::NotFound.into_response(),
+        Err(err) => AppError::from(err).into_response(),
     }
 }
 

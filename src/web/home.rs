@@ -67,6 +67,17 @@ pub(crate) struct HomeView {
     pub(crate) recent: Vec<EventView>,
 }
 
+/// Kinds visible on the home page: the family's enabled trackers plus
+/// imported activities, matching `TrackingFlags::contains`.
+fn tracked_event_kinds(tracking: &TrackingFlags) -> Vec<String> {
+    db::TRACKABLE_KINDS
+        .iter()
+        .filter(|kind| tracking.contains(kind))
+        .map(|kind| (*kind).to_string())
+        .chain(std::iter::once("activity".to_string()))
+        .collect()
+}
+
 pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
     if seconds <= 0 {
         0
@@ -198,11 +209,21 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
 
-    // Fetch extra rows so filtering out untracked kinds still fills the list.
-    let recent_events = db::recent_events(conn, user.family_id, child.id, 25).await?;
-    let recent = filter_tracked_events(&recent_events, &tracking)
+    let recent_kinds = tracked_event_kinds(&tracking);
+    let recent_events = db::list_events_filtered(
+        conn,
+        user.family_id,
+        child.id,
+        None,
+        Some(&recent_kinds),
+        None,
+        None,
+        5,
+        0,
+    )
+    .await?;
+    let recent = recent_events
         .iter()
-        .take(5)
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
@@ -298,6 +319,30 @@ pub(super) struct ChildForm {
     next: Option<String>,
 }
 
+/// Validates and normalizes a child name and birth date. Shared by the add
+/// and edit child forms.
+pub(crate) fn validate_child_profile(
+    name: &str,
+    birth_raw: &str,
+    today: NaiveDate,
+) -> Result<(String, String), String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return Err("Enter your child's name.".to_string());
+    }
+    if name.chars().count() > 40 {
+        return Err("Name must be 40 characters or fewer.".to_string());
+    }
+    match parse_date(birth_raw) {
+        None => Err("Enter a valid birth date.".to_string()),
+        Some(date) if date > today => Err("Birth date cannot be in the future.".to_string()),
+        Some(date) if date < NaiveDate::from_ymd_opt(1990, 1, 1).unwrap() => {
+            Err("Enter a valid birth date.".to_string())
+        }
+        Some(date) => Ok((name, date.format("%Y-%m-%d").to_string())),
+    }
+}
+
 pub(super) async fn create_child(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -305,44 +350,35 @@ pub(super) async fn create_child(
     Form(form): Form<ChildForm>,
 ) -> Response {
     let wants_settings = form.next.as_deref() == Some("/settings");
-    let name = form.name.unwrap_or_default();
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let birth_raw = form.birth_date.unwrap_or_default();
     let offset = tz_offset(&headers);
     let today = local_date(auth::now_ts(), offset);
+    let validated = validate_child_profile(
+        form.name.as_deref().unwrap_or_default(),
+        &birth_raw,
+        today,
+    );
 
-    let error = if name.is_empty() {
-        Some("Enter your child's name.".to_string())
-    } else if name.chars().count() > 40 {
-        Some("Name must be 40 characters or fewer.".to_string())
-    } else {
-        match parse_date(&birth_raw) {
-            None => Some("Enter a valid birth date.".to_string()),
-            Some(date) if date > today => Some("Birth date cannot be in the future.".to_string()),
-            Some(date) if date < NaiveDate::from_ymd_opt(1990, 1, 1).unwrap() => {
-                Some("Enter a valid birth date.".to_string())
-            }
-            Some(_) => None,
+    let (name, birth_date) = match validated {
+        Ok(values) => values,
+        Err(message) => {
+            let response = if wants_settings {
+                render_settings_page(&state, &user, &headers, &message, "", StatusCode::BAD_REQUEST).await
+            } else {
+                render_home_page(&state, &user, &headers, "", &message, StatusCode::BAD_REQUEST).await
+            };
+            return match response {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
         }
     };
-
-    if let Some(message) = error {
-        let response = if wants_settings {
-            render_settings_page(&state, &user, &headers, &message, "", StatusCode::BAD_REQUEST).await
-        } else {
-            render_home_page(&state, &user, &headers, "", &message, StatusCode::BAD_REQUEST).await
-        };
-        return match response {
-            Ok(response) => response,
-            Err(err) => err.into_response(),
-        };
-    }
 
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    match db::create_child(&conn, user.family_id, &name, &birth_raw, auth::now_ts()).await {
+    match db::create_child(&conn, user.family_id, &name, &birth_date, auth::now_ts()).await {
         Ok(child_id) => {
             let location = if wants_settings { "/settings" } else { "/app" };
             redirect_with_cookie(location, &child_cookie(child_id))
@@ -382,5 +418,34 @@ pub(super) async fn select_child(
         }
         Ok(None) => error_redirect(&state, &headers, "/app"),
         Err(err) => AppError::from(err).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{tracked_event_kinds, validate_child_profile};
+    use crate::domain::TrackingFlags;
+    use chrono::NaiveDate;
+
+    #[test]
+    fn home_recent_kinds_include_enabled_trackers_and_activity() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string(), "bottle".to_string()]);
+        let kinds = tracked_event_kinds(&tracking);
+        assert_eq!(kinds, vec!["sleep".to_string(), "bottle".to_string(), "activity".to_string()]);
+        assert!(!kinds.iter().any(|kind| kind == "diaper"));
+    }
+
+    #[test]
+    fn child_profile_validation_normalizes_and_rejects_bad_values() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        assert_eq!(
+            validate_child_profile("  Anne   Marie ", "2026-12-20", today).unwrap(),
+            ("Anne Marie".to_string(), "2026-12-20".to_string())
+        );
+        assert!(validate_child_profile("", "2026-12-20", today).is_err());
+        assert!(validate_child_profile(&"a".repeat(41), "2026-12-20", today).is_err());
+        assert!(validate_child_profile("Berry", "not-a-date", today).is_err());
+        assert!(validate_child_profile("Berry", "2026-12-25", today).is_err());
+        assert!(validate_child_profile("Berry", "1989-12-31", today).is_err());
     }
 }

@@ -120,7 +120,11 @@ fn path_from_url(raw: &str) -> Option<String> {
     } else {
         return None;
     };
-    if !path.starts_with('/') || path.starts_with("//") {
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || path.contains('\\')
+        || path.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+    {
         return None;
     }
     Some(path.to_string())
@@ -195,4 +199,20 @@ pub(super) fn tracker_off_message(kind: &str) -> String {
         "{} tracking is turned off. Turn it on in Settings to log one.",
         tracker_title(kind)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_from_url;
+
+    #[test]
+    fn path_from_url_rejects_off_site_paths() {
+        assert_eq!(
+            path_from_url("https://baby.example/app").as_deref(),
+            Some("/app")
+        );
+        assert_eq!(path_from_url("//evil.com/app"), None);
+        assert_eq!(path_from_url("https://baby.example/\\evil.com"), None);
+        assert_eq!(path_from_url("/app\nSet-Cookie: x=1"), None);
+    }
 }

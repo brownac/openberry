@@ -488,6 +488,73 @@ pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<()
     Ok(())
 }
 
+/// Validates a password change: the new password follows the signup rules
+/// and must differ from the current one.
+pub fn validate_password_change(current_password: &str, new_password: &str) -> Result<(), String> {
+    if current_password.is_empty() {
+        return Err("Enter your current password.".to_string());
+    }
+    validate_password(new_password)?;
+    if new_password == current_password {
+        return Err("Choose a new password that is different from the current one.".to_string());
+    }
+    Ok(())
+}
+
+/// Changes the signed-in user's password after checking the current one.
+/// Every other session for the user is signed out; the session named by
+/// `keep_session_token` (normally the current request's cookie) stays valid.
+pub async fn update_password(
+    db: &Db,
+    user: &CurrentUser,
+    current_password: &str,
+    new_password: &str,
+    keep_session_token: Option<&str>,
+) -> Result<(), String> {
+    validate_password_change(current_password, new_password)?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let mut rows = conn
+        .query(
+            "SELECT password_hash FROM users WHERE id = ?1 LIMIT 1",
+            [user.id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    let Some(row) = rows.next().await.map_err(internal_user_error)? else {
+        return Err("Account not found.".to_string());
+    };
+    let current_hash: String = row.get(0).map_err(internal_user_error)?;
+    if !verify_password(&current_hash, current_password) {
+        return Err("Current password is incorrect.".to_string());
+    }
+    let new_hash = hash_password(new_password)?;
+    conn.execute(
+        "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+        params![new_hash.as_str(), user.id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    match keep_session_token {
+        Some(token) => {
+            conn.execute(
+                "DELETE FROM sessions WHERE user_id = ?1 AND token != ?2",
+                params![user.id, token],
+            )
+            .await
+            .map_err(internal_user_error)?;
+        }
+        None => {
+            conn.execute("DELETE FROM sessions WHERE user_id = ?1", [user.id])
+                .await
+                .map_err(internal_user_error)?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn update_tracked_kinds(
     db: &Db,
     user: &CurrentUser,
@@ -523,5 +590,13 @@ mod tests {
         let hash = hash_password("correct horse").unwrap();
         assert!(verify_password(&hash, "correct horse"));
         assert!(!verify_password(&hash, "wrong horse"));
+    }
+
+    #[test]
+    fn password_change_requires_current_and_a_new_valid_password() {
+        assert!(validate_password_change("", "newpassword").is_err());
+        assert!(validate_password_change("oldpassword", "short").is_err());
+        assert!(validate_password_change("samepassword", "samepassword").is_err());
+        assert!(validate_password_change("oldpassword", "newpassword").is_ok());
     }
 }

@@ -74,6 +74,14 @@
           <div>
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+            <details class="child-edit-details">
+              <summary>Edit {{ child.name }}</summary>
+              <form class="inline-form" method="post" action="/children/{{ child.id }}">
+                <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
+                <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
+                <button type="submit" class="btn btn-small btn-secondary">Save</button>
+              </form>
+            </details>
           </div>
         </li>
         {% endfor %}
@@ -220,6 +228,16 @@
         <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
         <button type="submit" class="btn btn-secondary">Save</button>
       </form>
+      <div class="invite-box">
+        <span class="eyebrow">Change password</span>
+        <form class="auth-form" method="post" action="/settings/password">
+          <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+          <label>New password <input type="password" name="new_password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>
+          <label>Confirm new password <input type="password" name="confirm_password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+          <button type="submit" class="btn btn-secondary">Change password</button>
+        </form>
+        <p class="field-hint">Changing your password signs out your other devices.</p>
+      </div>
       <form method="post" action="/logout" class="account-signout">
         <button type="submit" class="btn btn-ghost">Sign out</button>
       </form>

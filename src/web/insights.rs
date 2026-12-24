@@ -16,8 +16,8 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
     self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds, event_view,
-    filter_tracked_events, format_local_input, guidance_for_age, local_date, tz_offset, DayBar,
-    EventView, Guidance, InsightCard, TrackingFlags,
+    filter_tracked_events, format_local_input, growth_summary, guidance_for_age, local_date,
+    tz_offset, DayBar, EventView, GrowthSummary, Guidance, InsightCard, TrackingFlags,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -28,6 +28,8 @@ pub(crate) struct InsightsView {
     pub(crate) week: Vec<DayBar>,
     pub(crate) guidance: Guidance,
     pub(crate) milestones: Vec<EventView>,
+    pub(crate) growth: GrowthSummary,
+    pub(crate) growth_logs: Vec<EventView>,
     pub(crate) now_local: String,
 }
 
@@ -86,6 +88,17 @@ pub(crate) async fn build_insights_view(
         .iter()
         .map(|event| event_view(event, offset, now, metric))
         .collect();
+    let growth_events = if tracking.growth {
+        db::recent_by_kind(conn, user.family_id, child.id, "growth", 50).await?
+    } else {
+        Vec::new()
+    };
+    let growth = growth_summary(&growth_events, metric, offset);
+    let growth_logs = growth_events
+        .iter()
+        .take(5)
+        .map(|event| event_view(event, offset, now, metric))
+        .collect();
 
     Ok(InsightsView {
         age_label: domain::age_label(&child.birth_date, today),
@@ -94,6 +107,8 @@ pub(crate) async fn build_insights_view(
         week,
         guidance,
         milestones,
+        growth,
+        growth_logs,
         now_local: format_local_input(now, offset),
     })
 }

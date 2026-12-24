@@ -83,7 +83,7 @@ pub fn time_ago(ts: i64, now: i64) -> String {
         return "just now".to_string();
     }
     if diff < 3600 {
-        return format!("{}m ago", diff / 60);
+        return format!("{}m ago", (diff / 60).max(1));
     }
     if diff < 86400 {
         let hours = diff / 3600;
@@ -988,6 +988,134 @@ pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) 
 }
 
 // ---------------------------------------------------------------------------
+// Growth summary
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize)]
+pub struct GrowthMetric {
+    pub label: String,
+    pub value: String,
+    pub change: String,
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+pub struct GrowthSummary {
+    pub metrics: Vec<GrowthMetric>,
+}
+
+fn signed_weight_delta(grams: i64, metric: bool) -> Option<String> {
+    let (value, unit) = if metric {
+        (grams as f64 / 1000.0, "kg")
+    } else {
+        (grams as f64 / 453.592_37, "lb")
+    };
+    let scale = if metric { 100.0 } else { 10.0 };
+    let rounded = (value * scale).round() / scale;
+    if rounded == 0.0 {
+        return None;
+    }
+    Some(if metric {
+        format!("{rounded:+.2} {unit}")
+    } else {
+        format!("{rounded:+.1} {unit}")
+    })
+}
+
+fn signed_length_delta(mm: i64, metric: bool) -> Option<String> {
+    let (value, unit) = if metric {
+        (mm as f64 / 10.0, "cm")
+    } else {
+        (mm as f64 / 25.4, "in")
+    };
+    let rounded = (value * 10.0).round() / 10.0;
+    if rounded == 0.0 {
+        return None;
+    }
+    Some(format!("{rounded:+.1} {unit}"))
+}
+
+fn growth_metric<F, D>(
+    label: &str,
+    events: &[Event],
+    field: F,
+    value_text: fn(i64, bool) -> String,
+    delta_text: D,
+    metric: bool,
+    offset: i32,
+) -> Option<GrowthMetric>
+where
+    F: Fn(&Event) -> Option<i64>,
+    D: Fn(i64, bool) -> Option<String>,
+{
+    let (index, value) = events
+        .iter()
+        .enumerate()
+        .find_map(|(index, event)| field(event).map(|value| (index, value)))?;
+    let change = match events[index + 1..]
+        .iter()
+        .find_map(|event| field(event).map(|previous| (previous, event.started_at)))
+    {
+        Some((previous, previous_at)) => {
+            let when = local_dt(previous_at, offset).format("%b %-d").to_string();
+            if value == previous {
+                format!("No change since {when}")
+            } else {
+                match delta_text(value - previous, metric) {
+                    Some(text) => format!("{text} since {when}"),
+                    None => format!("No change since {when}"),
+                }
+            }
+        }
+        None => "First measurement".to_string(),
+    };
+    Some(GrowthMetric {
+        label: label.to_string(),
+        value: value_text(value, metric),
+        change,
+    })
+}
+
+/// Latest weight, height and head measurement with the change since the
+/// previous record of that measurement. Events are newest first.
+pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSummary {
+    let mut metrics = Vec::new();
+    if let Some(weight) = growth_metric(
+        "Weight",
+        events,
+        |event| event.weight_g,
+        weight_text,
+        signed_weight_delta,
+        metric,
+        offset,
+    ) {
+        metrics.push(weight);
+    }
+    if let Some(height) = growth_metric(
+        "Height",
+        events,
+        |event| event.height_mm,
+        length_text,
+        signed_length_delta,
+        metric,
+        offset,
+    ) {
+        metrics.push(height);
+    }
+    if let Some(head) = growth_metric(
+        "Head",
+        events,
+        |event| event.head_mm,
+        length_text,
+        signed_length_delta,
+        metric,
+        offset,
+    ) {
+        metrics.push(head);
+    }
+    GrowthSummary { metrics }
+}
+
+// ---------------------------------------------------------------------------
 // Today / reports / timeline / week chart
 // ---------------------------------------------------------------------------
 
@@ -1521,6 +1649,14 @@ mod tests {
     }
 
     #[test]
+    fn time_ago_never_shows_zero_minutes() {
+        assert_eq!(time_ago(1_000, 1_044), "just now");
+        assert_eq!(time_ago(1_000, 1_045), "1m ago");
+        assert_eq!(time_ago(1_000, 1_059), "1m ago");
+        assert_eq!(time_ago(1_000, 1_060), "1m ago");
+    }
+
+    #[test]
     fn local_datetime_round_trips_with_offset() {
         // UTC-5: JS getTimezoneOffset() is +300.
         let ts = parse_local_datetime("2026-12-17T09:30", 300).unwrap();
@@ -1684,6 +1820,55 @@ mod tests {
             csv,
             "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n"
         );
+    }
+
+    #[test]
+    fn growth_summary_tracks_latest_measurement_and_change() {
+        let day = |d: u32| parse_local_datetime(&format!("2026-12-{d:02}T09:00"), 0).unwrap();
+        let events = vec![
+            Event {
+                id: 2,
+                kind: "growth".to_string(),
+                started_at: day(20),
+                weight_g: Some(6500),
+                height_mm: Some(640),
+                ..Default::default()
+            },
+            Event {
+                id: 1,
+                kind: "growth".to_string(),
+                started_at: day(10),
+                weight_g: Some(6000),
+                ..Default::default()
+            },
+        ];
+        let summary = growth_summary(&events, true, 0);
+        assert_eq!(summary.metrics.len(), 2);
+        assert_eq!(summary.metrics[0].label, "Weight");
+        assert_eq!(summary.metrics[0].value, "6.50 kg");
+        assert_eq!(summary.metrics[0].change, "+0.50 kg since Dec 10");
+        assert_eq!(summary.metrics[1].label, "Height");
+        assert_eq!(summary.metrics[1].change, "First measurement");
+
+        let imperial = growth_summary(&events, false, 0);
+        assert_eq!(imperial.metrics[0].value, "14.3 lb");
+        assert_eq!(imperial.metrics[0].change, "+1.1 lb since Dec 10");
+
+        let unchanged = vec![
+            Event {
+                id: 4,
+                kind: "growth".to_string(),
+                started_at: day(21),
+                weight_g: Some(6500),
+                ..Default::default()
+            },
+            events[0].clone(),
+        ];
+        assert_eq!(
+            growth_summary(&unchanged, true, 0).metrics[0].change,
+            "No change since Dec 20"
+        );
+        assert!(growth_summary(&[], true, 0).metrics.is_empty());
     }
 
     #[test]

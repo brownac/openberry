@@ -17,7 +17,10 @@
     <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
     {% endif %}
   </div>
-  <a class="btn btn-secondary" href="/export.csv" download>Export CSV</a>
+  <div class="export-actions">
+    <a class="btn btn-secondary" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
+    <a class="text-link" href="/export.csv" download>All logs</a>
+  </div>
 </div>
 {% if not reports.is_today %}
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
@@ -103,7 +106,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
-      <span>hours per day</span>
+      <span>{{ reports.week_sleep_total }} total · hours per day</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}
