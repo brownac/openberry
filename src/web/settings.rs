@@ -241,6 +241,46 @@ pub(super) async fn update_family_name(
 }
 
 #[derive(Deserialize, Default)]
+pub(super) struct PasswordForm {
+    current_password: Option<String>,
+    new_password: Option<String>,
+    confirm_password: Option<String>,
+}
+
+pub(super) async fn change_password(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<PasswordForm>,
+) -> Response {
+    let current = form.current_password.unwrap_or_default();
+    let new = form.new_password.unwrap_or_default();
+    let confirm = form.confirm_password.unwrap_or_default();
+    let token = auth::session_token(&headers);
+    let result = if new != confirm {
+        Err("New passwords do not match.".to_string())
+    } else {
+        auth::update_password(&state.db, &user, &current, &new, token.as_deref()).await
+    };
+    match result {
+        Ok(()) => Redirect::to("/settings#account").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
 pub(super) struct UnitsForm {
     units: Option<String>,
 }
