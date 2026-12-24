@@ -1663,6 +1663,49 @@
       });
   }
 
+  function clearPushNotifications() {
+    var jobs = [];
+    if ("clearAppBadge" in navigator) {
+      jobs.push(navigator.clearAppBadge().catch(function () {}));
+    } else if ("setAppBadge" in navigator) {
+      jobs.push(navigator.setAppBadge(0).catch(function () {}));
+    }
+    if ("serviceWorker" in navigator) {
+      jobs.push(
+        navigator.serviceWorker.ready
+          .then(function (registration) {
+            if (typeof registration.getNotifications !== "function") return [];
+            return registration.getNotifications();
+          })
+          .then(function (notifications) {
+            (notifications || []).forEach(function (notification) {
+              notification.close();
+            });
+          })
+          .catch(function () {})
+      );
+      jobs.push(
+        navigator.serviceWorker.ready
+          .then(function (registration) {
+            return registration.pushManager.getSubscription();
+          })
+          .then(function (subscription) {
+            if (!subscription) return null;
+            return pushRequest("/push/subscriptions/heartbeat", {
+              method: "POST",
+              body: JSON.stringify({
+                device_id: pushDeviceId(),
+                tz_offset_minutes: pushTzOffset(),
+                clear_badge: true
+              })
+            });
+          })
+          .catch(function () {})
+      );
+    }
+    return Promise.all(jobs);
+  }
+
   function syncExistingPushOnLoad() {
     if (!pushSupported()) return;
     pushDeviceId();
@@ -1818,6 +1861,12 @@
     if (!target || !target.closest) return;
     if (target.closest("#push-enable-btn")) {
       enablePush();
+      return;
+    }
+    if (target.closest("#push-clear-btn")) {
+      clearPushNotifications().then(function () {
+        showToast("Notifications cleared.");
+      });
       return;
     }
     if (target.closest("#push-test-btn")) {
