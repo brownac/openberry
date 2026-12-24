@@ -1560,6 +1560,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| format!("Log entry {event_id} not found."))?;
+            if event.kind != "activity" && !user.tracks(&event.kind) {
+                return Err(tracker_off(&event.kind));
+            }
             Ok((
                 event_text(&event, user, js_off, now),
                 event_json(&event, user, js_off, now),
