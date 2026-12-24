@@ -242,6 +242,18 @@
         <button type="submit" class="btn btn-ghost">Sign out</button>
       </form>
     </section>
+
+    <section class="card danger-card">
+      <div class="card-head">
+        <h2>Delete account</h2>
+        <span>Permanent</span>
+      </div>
+      <p class="field-hint">If you are the only caregiver, deleting your account also deletes your family, children and all logs. If another caregiver still uses this family, only your account is removed and their logs stay.</p>
+      <form class="auth-form" method="post" action="/settings/account/delete">
+        <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn btn-danger">Delete account</button>
+      </form>
+    </section>
   </div>
 </div>
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::error::{render, AppError};
 use super::helpers::{
-    append_header, clear_child_cookie, maybe_fragment, pick_selected_child, tracker_title,
+    append_header, clear_child_cookie, maybe_fragment, pick_selected_child, secured, tracker_title,
 };
 use super::home::validate_child_profile;
 use super::import::import_job_views;
@@ -448,6 +448,45 @@ pub(super) async fn update_tracking(
                 }
             }
             Redirect::to("/settings").into_response()
+        }
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct DeleteAccountForm {
+    password: Option<String>,
+}
+
+pub(super) async fn delete_account(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<DeleteAccountForm>,
+) -> Response {
+    let password = form.password.unwrap_or_default();
+    match auth::delete_account(&state.db, &user, &password).await {
+        Ok(()) => {
+            let mut response = Redirect::to("/login").into_response();
+            append_header(
+                &mut response,
+                "set-cookie",
+                &auth::clear_session_cookie(secured(&state, &headers)),
+            );
+            append_header(&mut response, "set-cookie", &clear_child_cookie());
+            response
         }
         Err(message) => match render_settings_page(
             &state,

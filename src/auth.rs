@@ -555,6 +555,136 @@ pub async fn update_password(
     Ok(())
 }
 
+/// Validates the password confirmation for account deletion.
+pub fn validate_account_delete(password: &str) -> Result<(), String> {
+    if password.is_empty() {
+        return Err("Enter your password to delete your account.".to_string());
+    }
+    Ok(())
+}
+
+/// Which rows an account deletion removes: only the user's own account, or
+/// the whole family when no other caregiver remains.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeletionScope {
+    AccountOnly,
+    Family,
+}
+
+pub fn deletion_scope(remaining_members: i64) -> DeletionScope {
+    if remaining_members > 0 {
+        DeletionScope::AccountOnly
+    } else {
+        DeletionScope::Family
+    }
+}
+
+/// Deletes the signed-in user's account after checking their password.
+/// When other caregivers remain in the family, their logs stay and only this
+/// user's account, sessions, connected apps and push devices are removed.
+/// When this is the last caregiver, the whole family and all its data go.
+pub async fn delete_account(
+    db: &Db,
+    user: &CurrentUser,
+    password: &str,
+) -> Result<(), String> {
+    validate_account_delete(password)?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let mut rows = conn
+        .query(
+            "SELECT password_hash FROM users WHERE id = ?1 LIMIT 1",
+            [user.id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    let Some(row) = rows.next().await.map_err(internal_user_error)? else {
+        return Err("Account not found.".to_string());
+    };
+    let password_hash: String = row.get(0).map_err(internal_user_error)?;
+    if !verify_password(&password_hash, password) {
+        return Err("Password is incorrect.".to_string());
+    }
+    let mut count_rows = conn
+        .query(
+            "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2",
+            params![user.family_id, user.id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    let remaining = match count_rows.next().await.map_err(internal_user_error)? {
+        Some(row) => row.get::<i64>(0).map_err(internal_user_error)?,
+        None => 0,
+    };
+
+    match deletion_scope(remaining) {
+        DeletionScope::AccountOnly => {
+            let statements = [
+                "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
+                "DELETE FROM push_rules WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
+                "DELETE FROM push_subscriptions WHERE user_id = ?1",
+                "DELETE FROM push_clears WHERE user_id = ?1",
+                "DELETE FROM oauth_access_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+                "DELETE FROM oauth_refresh_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+                "DELETE FROM oauth_auth_codes WHERE user_id = ?1 OR grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+                "DELETE FROM oauth_grants WHERE user_id = ?1",
+                "DELETE FROM sessions WHERE user_id = ?1",
+                "DELETE FROM import_previews WHERE user_id = ?1",
+                "DELETE FROM jobs WHERE user_id = ?1",
+                "DELETE FROM users WHERE id = ?1",
+            ];
+            for sql in statements {
+                conn.execute(sql, [user.id])
+                    .await
+                    .map_err(internal_user_error)?;
+            }
+        }
+        DeletionScope::Family => {
+            let family_members = "SELECT id FROM users WHERE family_id = ?1";
+            let statements = [
+                "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE family_id = ?1)",
+                "DELETE FROM push_rules WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE family_id = ?1)",
+                "DELETE FROM push_subscriptions WHERE family_id = ?1",
+            ];
+            for sql in statements {
+                conn.execute(sql, [user.family_id])
+                    .await
+                    .map_err(internal_user_error)?;
+            }
+            let member_statements = [
+                format!("DELETE FROM push_clears WHERE user_id IN ({family_members})"),
+                format!("DELETE FROM oauth_access_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id IN ({family_members}))"),
+                format!("DELETE FROM oauth_refresh_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id IN ({family_members}))"),
+                format!("DELETE FROM oauth_auth_codes WHERE user_id IN ({family_members}) OR grant_id IN (SELECT id FROM oauth_grants WHERE user_id IN ({family_members}))"),
+                format!("DELETE FROM oauth_grants WHERE user_id IN ({family_members})"),
+                format!("DELETE FROM sessions WHERE user_id IN ({family_members})"),
+            ];
+            for sql in member_statements {
+                conn.execute(&sql, [user.family_id])
+                    .await
+                    .map_err(internal_user_error)?;
+            }
+            let family_statements = [
+                "DELETE FROM import_previews WHERE family_id = ?1",
+                "DELETE FROM jobs WHERE family_id = ?1",
+                "DELETE FROM nursing_sessions WHERE family_id = ?1",
+                "DELETE FROM events WHERE family_id = ?1",
+                "DELETE FROM children WHERE family_id = ?1",
+                "DELETE FROM users WHERE family_id = ?1",
+                "DELETE FROM families WHERE id = ?1",
+            ];
+            for sql in family_statements {
+                conn.execute(sql, [user.family_id])
+                    .await
+                    .map_err(internal_user_error)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn update_tracked_kinds(
     db: &Db,
     user: &CurrentUser,
@@ -590,6 +720,14 @@ mod tests {
         let hash = hash_password("correct horse").unwrap();
         assert!(verify_password(&hash, "correct horse"));
         assert!(!verify_password(&hash, "wrong horse"));
+    }
+
+    #[test]
+    fn account_deletion_scope_and_password_check() {
+        assert_eq!(deletion_scope(0), DeletionScope::Family);
+        assert_eq!(deletion_scope(1), DeletionScope::AccountOnly);
+        assert!(validate_account_delete("").is_err());
+        assert!(validate_account_delete("secret").is_ok());
     }
 
     #[test]

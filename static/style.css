@@ -3630,3 +3630,14 @@ button.tile .tile-plus {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------------ Danger zone */
+.btn-danger {
+  background: var(--status-error-bg);
+  border-color: var(--status-error-border);
+  color: var(--status-error-text);
+}
+
+.btn-danger:hover {
+  border-color: var(--status-error-text);
+}
