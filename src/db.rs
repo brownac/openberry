@@ -921,7 +921,7 @@ pub async fn toggle_nursing_side(
 }
 
 pub enum NursingFinishOutcome {
-    Saved,
+    Saved(i64),
     Empty,
     TooLong,
     None,
@@ -950,7 +950,7 @@ pub async fn finish_nursing(
     if left_minutes > 600 || right_minutes > 600 {
         return Ok(NursingFinishOutcome::TooLong);
     }
-    insert_event(
+    let event_id = insert_event(
         conn,
         &NewEvent {
             family_id,
@@ -968,7 +968,7 @@ pub async fn finish_nursing(
     )
     .await?;
     delete_nursing_for_child(conn, family_id, child_id).await?;
-    Ok(NursingFinishOutcome::Saved)
+    Ok(NursingFinishOutcome::Saved(event_id))
 }
 
 pub async fn delete_nursing_for_child(
