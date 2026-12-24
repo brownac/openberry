@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
-.PHONY: help run dev build check test clean
+.PHONY: help run dev build check test test-e2e clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -22,6 +22,9 @@ check: ## Type-check the Rust code
 
 test: ## Run unit tests
 	cargo test
+
+test-e2e: ## Run headless browser smoke tests (Playwright)
+	npm run test:e2e
 
 clean: ## Remove build output and the local database
 	rm -rf target openberry.db openberry.db-shm openberry.db-wal

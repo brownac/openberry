@@ -19,16 +19,16 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 ## Features
 
 - **Family accounts and caregiver sharing:** every signup creates a family with an invite code. A second caregiver can enter the code during signup or from Settings, then sees the same children and logs.
-- **Multiple child profiles:** name and birth date, with age shown in days, weeks or months.
+- **Multiple child profiles:** name and birth date, with age shown in days, weeks or months. Edit a child's name or birth date from Settings.
 - **One-tap sleep timer:** runs on the device with local storage, then is saved when you tap **Wake up**. A same-second double-tap is discarded; any longer sleep is saved.
 - **Nursing timer:** a local left/right timer with switch, pause, save and discard. Saved when you tap **Save nursing** as whole minutes per side (rounded up); any session with at least one second is saved.
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
 - **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars, and a log list for the selected day with delete. **Export CSV** downloads all of the selected child's logs as a spreadsheet-friendly CSV file.
-- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, milestones list and add form.
+- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
-- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add child), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, sign out).
+- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out). Changing your password signs out your other devices.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.
 - **Local time display:** timestamps are stored in UTC. A `tz_offset` cookie set by the browser renders them in the caregiver's local time.
 - **Import from Huckleberry:** in Settings, upload the CSV that Huckleberry emails you ("Export tracking data as CSV" from a child's profile). OpenBerry stages a preview (in your browser's time zone) for review before anything is saved, then imports it in the background.
@@ -94,6 +94,7 @@ make dev       # cargo run with hot reload (DEV_RELOAD=1)
 make test      # cargo test
 make check     # cargo check
 make build     # cargo build --release (templates and static files are embedded)
+make test-e2e  # headless browser smoke tests (Playwright)
 make clean     # remove target/ and local database files
 ```
 
@@ -121,7 +122,7 @@ OpenBerry exposes a remote [Model Context Protocol](https://modelcontextprotocol
 
 - **Scopes:** `read` (children, logs, reports, insights, timers) and `write` (log/edit/delete, timers, settings). You choose at consent time; write implies read.
 - **Tokens:** access tokens live 1 hour and are silently refreshed; refresh tokens rotate and last ~1 year of activity (`MCP_*_TTL_SECS` above), so re-authentication is rare. Revoke any app instantly in **Settings → Connected AI apps**.
-- **Tools (34):** family profile and children (`create_child`), dashboard / SweetSpot prediction / day report / insights, event search and CRUD (`log_sleep`, `log_nursing`, `log_bottle`, `log_diaper`, `log_pumping`, `log_solids`, `log_growth`, `log_medicine`, `log_temperature`, `log_milestone`, `update_event`, `delete_event`), the live sleep/nursing timers, and settings (name, family name, units, tracked kinds). Times are RFC 3339 with a UTC offset; amounts are canonical metric (ml, g, mm, °C).
+- **Tools (35):** family profile and children (`create_child`, `update_child`), dashboard / SweetSpot prediction / day report / insights, event search and CRUD (`log_sleep`, `log_nursing`, `log_bottle`, `log_diaper`, `log_pumping`, `log_solids`, `log_growth`, `log_medicine`, `log_temperature`, `log_milestone`, `update_event`, `delete_event`), the live sleep/nursing timers, and settings (name, family name, units, tracked kinds). Times are RFC 3339 with a UTC offset; amounts are canonical metric (ml, g, mm, °C).
 - The public origin for discovery is derived from each request (`X-Forwarded-Proto`/`Host`), so no MCP configuration is needed behind a reverse proxy. Hosted Claude/ChatGPT connectors still need the app to be reachable at a stable public HTTPS URL.
 - The Huckleberry CSV import stays web-only (Settings), and joining a family by invite code is not exposed over MCP.
 
@@ -241,6 +242,22 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
+
+### Headless browser tests
+
+Playwright drives headless Chromium against a temporary app instance on
+`http://127.0.0.1:3100`, with its own SQLite database under `target/e2e/`
+(your local `openberry.db` is not touched).
+
+```bash
+npm ci
+npx playwright install chromium   # once, downloads the browser
+npm run test:e2e                  # or: make test-e2e
+```
+
+Tests live in `e2e/` and run headless by default. To watch a run, use
+`npx playwright test --headed`; for the interactive runner, use
+`npx playwright test --ui`.
 
 ### Suggested CI (optional)
 

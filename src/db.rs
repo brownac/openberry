@@ -652,6 +652,23 @@ pub async fn create_child(
     Ok(conn.last_insert_rowid())
 }
 
+pub async fn update_child(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    name: &str,
+    birth_date: &str,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET name = ?1, birth_date = ?2
+             WHERE id = ?3 AND family_id = ?4",
+            params![name, birth_date, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
 pub async fn list_members(
     conn: &Connection,
     family_id: i64,

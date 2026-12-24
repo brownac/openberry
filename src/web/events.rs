@@ -607,18 +607,27 @@ fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str) -> Edit
     }
 }
 
-fn return_path(raw: Option<&str>, headers: &HeaderMap) -> String {
-    if let Some(path) = raw.map(str::trim).filter(|value| {
-        value.starts_with('/') && !value.starts_with("//") && !value.contains(['\r', '\n'])
-    }) {
-        return path.to_string();
-    }
-    let current = current_path(headers);
-    if current.starts_with('/') && !current.starts_with("//") {
-        current
+/// Accept only a local path-and-query target. Reject protocol-relative
+/// (`//host`), backslash (`/\\host`, which browsers treat like `//host`),
+/// and control or whitespace characters.
+fn safe_local_path(raw: &str) -> Option<String> {
+    let path = raw.trim();
+    if path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains('\\')
+        && !path.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        Some(path.to_string())
     } else {
-        "/app".to_string()
+        None
     }
+}
+
+fn return_path(raw: Option<&str>, headers: &HeaderMap) -> String {
+    if let Some(path) = raw.and_then(safe_local_path) {
+        return path;
+    }
+    safe_local_path(&current_path(headers)).unwrap_or_else(|| "/app".to_string())
 }
 
 pub(super) async fn edit_event_page(
@@ -825,5 +834,24 @@ pub(super) async fn delete_event(
         }
     } else {
         Redirect::to("/app").into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn return_path_rejects_off_site_targets() {
+        let headers = HeaderMap::new();
+        assert_eq!(
+            return_path(Some("/reports?date=2026-12-24"), &headers),
+            "/reports?date=2026-12-24"
+        );
+        assert_eq!(return_path(Some("//evil.com"), &headers), "/app");
+        assert_eq!(return_path(Some("/\\evil.com"), &headers), "/app");
+        assert_eq!(return_path(Some("https://evil.com"), &headers), "/app");
+        assert_eq!(return_path(Some("/app\r\nSet-Cookie: x=1"), &headers), "/app");
+        assert_eq!(return_path(None, &headers), "/app");
     }
 }

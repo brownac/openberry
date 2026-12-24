@@ -67,6 +67,49 @@
   </section>
 </div>
 
+{% if insights.tracking.growth %}
+<section class="card growth-card" id="growth-card">
+  <div class="card-head">
+    <h2>Growth</h2>
+    <span>Latest measurements</span>
+  </div>
+  {% if insights.growth.metrics %}
+  <div class="summary-grid growth-metrics">
+    {% for metric in insights.growth.metrics %}
+    <div class="summary-card growth-metric">
+      <span class="today-label">{{ metric.label }}</span>
+      <strong>{{ metric.value }}</strong>
+      <small>{{ metric.change }}</small>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty-note">No growth measurements yet. Log weight, height or head circumference from <a href="/app">Today</a>.</p>
+  {% endif %}
+  {% if insights.growth_logs %}
+  <ul class="log-list growth-list">
+    {% for event in insights.growth_logs %}
+    <li class="log-row">
+      <span class="log-badge badge-growth" aria-hidden="true"><svg><use href="/static/icons.svg#i-growth"></use></svg></span>
+      <div class="log-copy">
+        <strong>{{ event.title }}</strong>
+        <span>{{ event.summary }}</span>
+        <small>{{ event.when_label }} · {{ event.caregiver }}</small>
+        {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+      </div>
+      <div class="log-actions">
+        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit growth entry"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+          <button type="submit" class="icon-btn" aria-label="Delete growth entry"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if insights.tracking.milestone %}
 <section class="card milestones-card" id="milestones-card">
   <div class="card-head">

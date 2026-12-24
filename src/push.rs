@@ -747,7 +747,11 @@ pub async fn upsert_subscription(
         }
         Some(existing) => {
             // The same browser subscription has been claimed by a different
-            // account. Never carry the previous account's preferences over.
+            // account. Never carry the previous account's preferences or
+            // queued/sent delivery history over.
+            conn.execute("DELETE FROM push_deliveries WHERE subscription_id = ?1", [existing.id])
+                .await
+                .map_err(|err| err.to_string())?;
             conn.execute("DELETE FROM push_rules WHERE subscription_id = ?1", [existing.id])
                 .await
                 .map_err(|err| err.to_string())?;
@@ -1472,11 +1476,7 @@ fn action_text(
         }
         "medicine" => {
             if details && free_text {
-                let mut text = described.summary;
-                if let Some(dose) = &snapshot.dose {
-                    text.push_str(&format!(" · {dose}"));
-                }
-                text
+                described.summary
             } else {
                 "medicine logged".into()
             }
@@ -1571,11 +1571,14 @@ pub fn render_notification(
         snapshot.started_at
     };
     if subscription.time_style == "clock" {
+        let event_at = Event {
+            started_at: reference,
+            ..snapshot.as_event()
+        };
         body.push_str(&format!(
             " · {}",
-            domain::when_label(&snapshot.as_event(), subscription.tz_offset_minutes, now)
+            domain::when_label(&event_at, subscription.tz_offset_minutes, now)
         ));
-        let _ = reference;
     } else {
         body.push_str(&format!(" · {}", domain::time_ago(reference, now)));
     }
@@ -1681,6 +1684,10 @@ async fn process_delivery(
         tracing::info!(delivery_id = delivery.id, subscription_id = delivery.subscription_id, reason = "subscription missing", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription missing").await;
     };
+    if subscription.family_id != delivery.family_id {
+        tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "family changed", "push delivery dropped");
+        return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "family changed").await;
+    }
     if !subscription.enabled {
         tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "subscription paused", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription paused").await;
@@ -1998,10 +2005,35 @@ mod tests {
         sub.show_free_text = true;
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert!(body.contains("Vitamin D"));
-        assert!(body.contains("1 drop"));
+        assert_eq!(body.matches("1 drop").count(), 1, "{body}");
         sub.detail_level = "minimal".into();
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert_eq!(body, "New OpenBerry update");
+    }
+
+    #[test]
+    fn finished_notification_clock_time_uses_end_time() {
+        let mut sub = subscription();
+        sub.time_style = "clock".into();
+        sub.tz_offset_minutes = 0;
+        let mut snapshot = EventSnapshot::default();
+        snapshot.child_id = 1;
+        snapshot.child_name = "Ava".into();
+        snapshot.actor_user_id = 10;
+        snapshot.kind = "sleep".into();
+        // 22:13:20 UTC start, 23:20:00 UTC end.
+        snapshot.started_at = 1_700_000_000;
+        snapshot.ended_at = Some(1_700_004_000);
+        let (_, body) = render_notification(
+            &snapshot,
+            ACTION_FINISHED,
+            &sub,
+            10,
+            false,
+            1_700_004_060,
+        );
+        assert!(body.contains("11:20 PM"), "{body}");
+        assert!(!body.contains("10:13 PM"), "{body}");
     }
 
     #[test]
