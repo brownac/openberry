@@ -17,6 +17,23 @@
     <script>
       (function () {
         try {
+          if (!document.cookie.match(/(?:^|; )device_id=[A-Za-z0-9_-]{8,80}/)) {
+            var deviceId = "";
+            if (window.crypto && typeof window.crypto.randomUUID === "function") {
+              deviceId = window.crypto.randomUUID();
+            } else {
+              var bytes = new Uint8Array(16);
+              if (window.crypto && window.crypto.getRandomValues) {
+                window.crypto.getRandomValues(bytes);
+              } else {
+                for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+              }
+              deviceId = Array.prototype.map.call(bytes, function (b) {
+                return ("0" + b.toString(16)).slice(-2);
+              }).join("");
+            }
+            document.cookie = "device_id=" + deviceId + "; path=/; max-age=31536000; SameSite=Lax";
+          }
           var offset = new Date().getTimezoneOffset();
           var match = document.cookie.match(/(?:^|; )tz_offset=(-?\d+)/);
           if (!match || Number(match[1]) !== offset) {

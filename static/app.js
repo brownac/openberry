@@ -1309,6 +1309,540 @@
     });
   }
 
+  // ---------------------------------------------------------- Web Push setup
+  var pushSection = document.getElementById("push-card");
+
+  function pushDeviceId() {
+    var match = document.cookie.match(/(?:^|; )device_id=([A-Za-z0-9_-]{8,80})/);
+    if (match) return match[1];
+    var id = "";
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      id = window.crypto.randomUUID();
+    } else {
+      var bytes = new Uint8Array(16);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      id = Array.prototype.map.call(bytes, function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+    }
+    document.cookie = "device_id=" + id + "; path=/; max-age=31536000; SameSite=Lax";
+    return id;
+  }
+
+  function pushSupported() {
+    return (
+      "serviceWorker" in navigator &&
+      "PushManager" in window &&
+      "Notification" in window
+    );
+  }
+
+  function pushIsStandalone() {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function pushIsIOS() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function pushRequest(path, options) {
+    var opts = Object.assign(
+      { credentials: "same-origin", headers: { "Content-Type": "application/json" } },
+      options || {}
+    );
+    return fetch(path, opts).then(function (response) {
+      return response
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (json) {
+          return { status: response.status, ok: response.ok, json: json };
+        });
+    });
+  }
+
+  function pushTzOffset() {
+    return new Date().getTimezoneOffset();
+  }
+
+  function setPushStatus(message) {
+    if (!pushSection) return;
+    var status = document.getElementById("push-status");
+    if (status) status.textContent = message;
+  }
+
+  function setPushButtons(subscribed) {
+    var enable = document.getElementById("push-enable-btn");
+    var test = document.getElementById("push-test-btn");
+    var disable = document.getElementById("push-disable-btn");
+    var copy = document.getElementById("push-copy-btn");
+    if (enable) enable.hidden = subscribed;
+    if (test) test.hidden = !subscribed;
+    if (disable) disable.hidden = !subscribed;
+    if (copy) copy.hidden = !subscribed;
+  }
+
+  function minutesToTime(minutes) {
+    if (minutes === null || minutes === undefined) return "";
+    var hour = Math.floor(minutes / 60);
+    var minute = minutes % 60;
+    return (hour < 10 ? "0" : "") + hour + ":" + (minute < 10 ? "0" : "") + minute;
+  }
+
+  function collectPushPrefs() {
+    var rules = [];
+    document.querySelectorAll(".push-rule").forEach(function (row) {
+      var enabled = row.querySelector(".push-rule-enabled");
+      var delay = row.querySelector(".push-rule-delay");
+      rules.push({
+        kind: row.getAttribute("data-kind"),
+        action: row.getAttribute("data-action"),
+        enabled: !!(enabled && enabled.checked),
+        delay_minutes: delay ? Number(delay.value || 0) : 0
+      });
+    });
+    var allChildren = document.getElementById("push-child-all");
+    var childIds = [];
+    if (!allChildren || !allChildren.checked) {
+      document.querySelectorAll(".push-child-choice:checked").forEach(function (input) {
+        childIds.push(Number(input.value));
+      });
+    }
+    function checked(id) {
+      var el = document.getElementById(id);
+      return !!(el && el.checked);
+    }
+    function value(id) {
+      var el = document.getElementById(id);
+      return el ? el.value : "";
+    }
+    return {
+      device_id: pushDeviceId(),
+      enabled: checked("push-enabled"),
+      notify_others: checked("push-notify-others"),
+      notify_self_other_devices: checked("push-notify-self-other"),
+      notify_origin_device: checked("push-notify-origin"),
+      notify_external_self: checked("push-notify-external"),
+      notify_import_summary: checked("push-notify-import"),
+      child_ids: childIds,
+      detail_level: value("push-detail-level") || "standard",
+      show_child_name: checked("push-show-child"),
+      show_actor_name: checked("push-show-actor"),
+      show_details: checked("push-show-details"),
+      show_free_text: checked("push-show-free-text"),
+      time_style: value("push-time-style") || "relative",
+      badge_mode: value("push-badge-mode") || "count",
+      quiet_start: value("push-quiet-start") || null,
+      quiet_end: value("push-quiet-end") || null,
+      quiet_mode: value("push-quiet-mode") || "defer",
+      tz_offset_minutes: pushTzOffset(),
+      rules: rules
+    };
+  }
+
+  function applyPushPrefs(sub) {
+    if (!sub || !pushSection) return;
+    function setChecked(id, val) {
+      var el = document.getElementById(id);
+      if (el) el.checked = !!val;
+    }
+    function setValue(id, val) {
+      var el = document.getElementById(id);
+      if (el && val !== undefined && val !== null) el.value = val;
+    }
+    setChecked("push-enabled", sub.enabled);
+    setChecked("push-notify-others", sub.notify_others);
+    setChecked("push-notify-self-other", sub.notify_self_other_devices);
+    setChecked("push-notify-origin", sub.notify_origin_device);
+    setChecked("push-notify-external", sub.notify_external_self);
+    setChecked("push-notify-import", sub.notify_import_summary);
+    setChecked("push-show-child", sub.show_child_name);
+    setChecked("push-show-actor", sub.show_actor_name);
+    setChecked("push-show-details", sub.show_details);
+    setChecked("push-show-free-text", sub.show_free_text);
+    setValue("push-detail-level", sub.detail_level);
+    setValue("push-time-style", sub.time_style);
+    setValue("push-badge-mode", sub.badge_mode);
+    setValue("push-quiet-mode", sub.quiet_mode);
+    setValue("push-quiet-start", minutesToTime(sub.quiet_start_minutes));
+    setValue("push-quiet-end", minutesToTime(sub.quiet_end_minutes));
+    var all = document.getElementById("push-child-all");
+    var ids = sub.child_ids || [];
+    if (all) all.checked = ids.length === 0;
+    document.querySelectorAll(".push-child-choice").forEach(function (input) {
+      input.checked = ids.length === 0 || ids.indexOf(Number(input.value)) !== -1;
+      input.disabled = ids.length === 0;
+    });
+    var byKey = {};
+    (sub.rules || []).forEach(function (rule) {
+      byKey[rule.kind + ":" + rule.action] = rule;
+    });
+    document.querySelectorAll(".push-rule").forEach(function (row) {
+      var rule = byKey[row.getAttribute("data-kind") + ":" + row.getAttribute("data-action")];
+      if (!rule) return;
+      var enabled = row.querySelector(".push-rule-enabled");
+      var delay = row.querySelector(".push-rule-delay");
+      if (enabled) enabled.checked = !!rule.enabled;
+      if (delay) delay.value = rule.delay_minutes || 0;
+    });
+    pushSection.setAttribute("data-current-id", sub.id || "");
+    setPushButtons(true);
+  }
+
+  function partnerDefaultRule(kind, action) {
+    if (kind === "sleep") return action === "started" || action === "finished" || action === "created";
+    if (kind === "nursing") return action === "finished" || action === "created";
+    if (kind === "bottle" || kind === "pumping") return action === "created";
+    return false;
+  }
+
+  function applyPushPreset(name) {
+    function setChecked(id, val) {
+      var el = document.getElementById(id);
+      if (el) el.checked = !!val;
+    }
+    if (name === "partner") {
+      setChecked("push-enabled", true);
+      setChecked("push-notify-others", true);
+      setChecked("push-notify-self-other", false);
+      setChecked("push-notify-origin", false);
+      setChecked("push-notify-external", true);
+      setChecked("push-notify-import", false);
+    } else if (name === "everything") {
+      setChecked("push-enabled", true);
+      setChecked("push-notify-others", true);
+      setChecked("push-notify-self-other", true);
+      setChecked("push-notify-origin", true);
+      setChecked("push-notify-external", true);
+      setChecked("push-notify-import", true);
+    } else if (name === "self") {
+      setChecked("push-enabled", true);
+      setChecked("push-notify-others", false);
+      setChecked("push-notify-self-other", true);
+      setChecked("push-notify-origin", true);
+      setChecked("push-notify-external", true);
+      setChecked("push-notify-import", false);
+    } else if (name === "quiet") {
+      setChecked("push-enabled", false);
+      setChecked("push-notify-others", false);
+      setChecked("push-notify-self-other", false);
+      setChecked("push-notify-origin", false);
+      setChecked("push-notify-external", false);
+      setChecked("push-notify-import", false);
+    } else {
+      return;
+    }
+    document.querySelectorAll(".push-rule").forEach(function (row) {
+      var enabled = row.querySelector(".push-rule-enabled");
+      if (!enabled) return;
+      if (name === "everything") enabled.checked = true;
+      else if (name === "quiet") enabled.checked = false;
+      else enabled.checked = partnerDefaultRule(row.getAttribute("data-kind"), row.getAttribute("data-action"));
+    });
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    var padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    var raw = window.atob(base64);
+    var output = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  function pushLabelGuess() {
+    return (navigator.platform || "This device").replace(/\s+/g, " ").slice(0, 80);
+  }
+
+  function refreshPushState() {
+    if (!pushSection) return Promise.resolve();
+    if (!pushSupported()) {
+      setPushStatus("Web Push is not supported in this browser.");
+      return Promise.resolve();
+    }
+    if (pushIsIOS() && !pushIsStandalone()) {
+      setPushStatus("On iPhone/iPad: use Share → Add to Home Screen, then reopen OpenBerry from the Home Screen icon to enable notifications.");
+      var enableBtn = document.getElementById("push-enable-btn");
+      if (enableBtn) enableBtn.disabled = true;
+      return Promise.resolve();
+    }
+    return navigator.serviceWorker.ready
+      .then(function (registration) {
+        return registration.pushManager.getSubscription();
+      })
+      .then(function (subscription) {
+        if (!subscription) {
+          setPushButtons(false);
+          setPushStatus("Notifications are not enabled on this device yet.");
+          return null;
+        }
+        window.hbPushSubscription = subscription;
+        return pushRequest(
+          "/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId())
+        ).then(function (result) {
+          if (result.ok) {
+            applyPushPrefs(result.json);
+            setPushStatus("Notifications are enabled on this device.");
+            return result.json;
+          }
+          if (result.status === 404) {
+            return pushRequest("/push/subscriptions", {
+              method: "POST",
+              body: JSON.stringify({
+                endpoint: subscription.endpoint,
+                keys: subscription.toJSON().keys,
+                device_id: pushDeviceId(),
+                label: pushLabelGuess(),
+                tz_offset_minutes: pushTzOffset()
+              })
+            }).then(function (created) {
+              if (created.ok) {
+                applyPushPrefs(created.json);
+                setPushStatus("Notifications are enabled on this device.");
+              } else {
+                setPushButtons(true);
+                setPushStatus(created.json.error || "Could not register this device.");
+              }
+              return created.json;
+            });
+          }
+          setPushButtons(true);
+          setPushStatus(result.json.error || "Could not load notification settings.");
+          return null;
+        });
+      })
+      .catch(function () {
+        setPushStatus("Could not check notification status on this device.");
+      });
+  }
+
+  function syncExistingPushOnLoad() {
+    if (!pushSupported()) return;
+    pushDeviceId();
+    if ("clearAppBadge" in navigator) {
+      navigator.clearAppBadge().catch(function () {});
+    }
+    navigator.serviceWorker.ready
+      .then(function (registration) {
+        return registration.pushManager.getSubscription();
+      })
+      .then(function (subscription) {
+        if (!subscription) return null;
+        window.hbPushSubscription = subscription;
+        return pushRequest("/push/subscriptions/heartbeat", {
+          method: "POST",
+          body: JSON.stringify({
+            device_id: pushDeviceId(),
+            tz_offset_minutes: pushTzOffset(),
+            clear_badge: true
+          })
+        });
+      })
+      .catch(function () {});
+  }
+
+  if (pushSection) {
+    var presetSelect = document.getElementById("push-preset");
+    if (presetSelect) {
+      presetSelect.addEventListener("change", function () {
+        applyPushPreset(presetSelect.value);
+      });
+    }
+    var prefsForm = document.getElementById("push-prefs-form");
+    if (prefsForm) {
+      prefsForm.addEventListener("input", function (event) {
+        if (event.target && event.target.id !== "push-preset" && presetSelect) {
+          presetSelect.value = "custom";
+        }
+      });
+      prefsForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        pushRequest("/push/subscriptions/current/preferences", {
+          method: "POST",
+          body: JSON.stringify(collectPushPrefs())
+        }).then(function (result) {
+          if (result.ok) {
+            applyPushPrefs(result.json);
+            showToast("Notification settings saved.");
+          } else {
+            showToast(result.json.error || "Enable notifications on this device first.");
+          }
+        }).catch(function () {
+          showToast("Could not save notification settings.");
+        });
+      });
+    }
+    var childAll = document.getElementById("push-child-all");
+    if (childAll) {
+      childAll.addEventListener("change", function () {
+        document.querySelectorAll(".push-child-choice").forEach(function (input) {
+          input.disabled = childAll.checked;
+          input.checked = childAll.checked;
+        });
+      });
+    }
+    var enableBtn = document.getElementById("push-enable-btn");
+    if (enableBtn) {
+      enableBtn.addEventListener("click", function () {
+        if (!pushSupported()) {
+          setPushStatus("Web Push is not supported in this browser.");
+          return;
+        }
+        var publicKey = pushSection.getAttribute("data-vapid-public-key");
+        if (!publicKey) {
+          setPushStatus("Web Push is not configured on this server.");
+          return;
+        }
+        var prefsBefore = collectPushPrefs();
+        prefsBefore.enabled = true;
+        Notification.requestPermission()
+          .then(function (permission) {
+            if (permission !== "granted") {
+              setPushStatus("Notification permission was not granted.");
+              throw new Error("denied");
+            }
+            return navigator.serviceWorker.ready;
+          })
+          .then(function (registration) {
+            return registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(publicKey)
+            });
+          })
+          .then(function (subscription) {
+            window.hbPushSubscription = subscription;
+            return pushRequest("/push/subscriptions", {
+              method: "POST",
+              body: JSON.stringify({
+                endpoint: subscription.endpoint,
+                keys: subscription.toJSON().keys,
+                device_id: pushDeviceId(),
+                label: pushLabelGuess(),
+                tz_offset_minutes: pushTzOffset()
+              })
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) throw new Error(result.json.error || "Could not register this device.");
+            return pushRequest("/push/subscriptions/current/preferences", {
+              method: "POST",
+              body: JSON.stringify(prefsBefore)
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) throw new Error(result.json.error || "Could not save notification settings.");
+            applyPushPrefs(result.json);
+            setPushStatus("Notifications are enabled on this device.");
+            showToast("Notifications enabled.");
+          })
+          .catch(function (error) {
+            if (error && error.message && error.message !== "denied") {
+              setPushStatus(error.message || "Could not enable notifications.");
+            }
+          });
+      });
+    }
+    var testBtn = document.getElementById("push-test-btn");
+    if (testBtn) {
+      testBtn.addEventListener("click", function () {
+        pushRequest("/push/test", {
+          method: "POST",
+          body: JSON.stringify({ device_id: pushDeviceId() })
+        }).then(function (result) {
+          showToast(result.ok ? "Test notification queued." : result.json.error || "Could not queue test notification.");
+        }).catch(function () {
+          showToast("Could not queue test notification.");
+        });
+      });
+    }
+    var disableBtn = document.getElementById("push-disable-btn");
+    if (disableBtn) {
+      disableBtn.addEventListener("click", function () {
+        var done = function () { window.location.reload(); };
+        pushRequest("/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId()), {
+          method: "DELETE"
+        }).then(function () {
+          var sub = window.hbPushSubscription;
+          if (sub) return sub.unsubscribe();
+          return navigator.serviceWorker.ready.then(function (registration) {
+            return registration.pushManager.getSubscription();
+          }).then(function (found) {
+            return found ? found.unsubscribe() : null;
+          });
+        }).then(done, done);
+      });
+    }
+    var copyBtn = document.getElementById("push-copy-btn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        pushRequest("/push/subscriptions/apply-to-my-devices", {
+          method: "POST",
+          body: JSON.stringify({ device_id: pushDeviceId() })
+        }).then(function (result) {
+          if (result.ok) {
+            showToast("Copied to " + (result.json.updated || 0) + " other device(s).");
+          } else {
+            showToast(result.json.error || "Could not copy notification settings.");
+          }
+        }).catch(function () {
+          showToast("Could not copy notification settings.");
+        });
+      });
+    }
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest("[data-push-remove-device]") : null;
+      if (!button) return;
+      var id = button.getAttribute("data-push-remove-device");
+      var currentId = pushSection.getAttribute("data-current-id") || "";
+      var finish = function () { window.location.reload(); };
+      if (String(id) === String(currentId)) {
+        var disable = document.getElementById("push-disable-btn");
+        if (disable) disable.click();
+        return;
+      }
+      pushRequest("/push/subscriptions/by-id/" + encodeURIComponent(id) + "/delete", {
+        method: "POST",
+        body: JSON.stringify({})
+      }).then(finish, finish);
+    });
+  }
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || form.getAttribute("action") !== "/logout" || form.dataset.pushLogoutHandled) return;
+    if (!pushSupported()) return;
+    event.preventDefault();
+    form.dataset.pushLogoutHandled = "1";
+    var done = function () { form.submit(); };
+    navigator.serviceWorker.ready
+      .then(function (registration) {
+        return registration.pushManager.getSubscription();
+      })
+      .then(function (subscription) {
+        if (!subscription) return null;
+        return pushRequest("/push/subscriptions/current?device_id=" + encodeURIComponent(pushDeviceId()), {
+          method: "DELETE"
+        }).then(function () {
+          return subscription.unsubscribe();
+        });
+      })
+      .then(done, done);
+  });
+
+  window.addEventListener("load", function () {
+    syncExistingPushOnLoad();
+    if (pushSection) refreshPushState();
+  });
+
   // ---------------------------------------------------------------- Install prompt
   var deferredInstall = null;
   window.addEventListener("beforeinstallprompt", function (event) {

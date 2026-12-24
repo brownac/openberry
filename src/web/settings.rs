@@ -12,6 +12,7 @@ use super::helpers::{
     append_header, clear_child_cookie, maybe_fragment, pick_selected_child, tracker_title,
 };
 use super::import::import_job_views;
+use super::push::{settings_view as push_settings_view, PushSettingsView};
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db;
@@ -34,13 +35,50 @@ struct TrackingOptionView {
 }
 
 #[derive(Clone, Debug, Serialize)]
+struct ConnectionView {
+    id: i64,
+    name: String,
+    scope_label: String,
+    detail: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct SettingsView {
     members: Vec<MemberView>,
     children: Vec<domain::ChildView>,
     is_metric: bool,
     tracking_options: Vec<TrackingOptionView>,
+    connections: Vec<ConnectionView>,
+    push: PushSettingsView,
     error: String,
     notice: String,
+}
+
+fn connection_views(grants: Vec<crate::oauth::GrantSummary>, now: i64) -> Vec<ConnectionView> {
+    grants
+        .into_iter()
+        .map(|grant| {
+            let scope_label = match grant.scope.as_str() {
+                "read write" => "Read + write".to_string(),
+                "write" => "Write".to_string(),
+                _ => "Read".to_string(),
+            };
+            let last_used = grant
+                .last_used_at
+                .map(|ts| format!("last used {}", domain::time_ago(ts, now)))
+                .unwrap_or_else(|| "not used yet".to_string());
+            let days_left = ((grant.refresh_expires_at - now).max(0) + 86399) / 86400;
+            let detail = format!(
+                "{last_used} · access renews silently · disconnects in ~{days_left}d if unused"
+            );
+            ConnectionView {
+                id: grant.id,
+                name: grant.client_name,
+                scope_label,
+                detail,
+            }
+        })
+        .collect()
 }
 
 fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
@@ -104,6 +142,14 @@ pub(super) async fn render_settings_page(
         .and_then(|child| children.iter().find(|view| view.id == child.id).cloned());
     let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
     let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
+    let grants = crate::oauth::list_grants_for_user(&state.db, user.id)
+        .await
+        .map_err(AppError::Internal)?;
+    let connections = connection_views(grants, now);
+    let push = push_settings_view(state, user, headers, &children_raw)
+        .await
+        .map_err(AppError::Internal)?;
+    let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
         title => "Settings",
         active_nav => "settings",
@@ -115,9 +161,12 @@ pub(super) async fn render_settings_page(
             children,
             is_metric: user.is_metric(),
             tracking_options: tracking_option_views(user),
+            connections,
+            push,
             error: error.to_string(),
             notice: notice.to_string(),
         }),
+        mcp_url => mcp_url,
         import_jobs => Serde(import_jobs),
         import_jobs_active => import_jobs_active,
         today_date => today_date,

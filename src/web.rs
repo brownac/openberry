@@ -1,13 +1,14 @@
 mod assets;
 mod auth_pages;
-mod error;
-mod events;
-mod helpers;
-mod home;
+pub(crate) mod error;
+pub(crate) mod events;
+pub(crate) mod helpers;
+pub(crate) mod home;
 mod import;
-mod insights;
-mod reports;
-mod settings;
+pub(crate) mod insights;
+pub(crate) mod push;
+pub(crate) mod reports;
+pub(crate) mod settings;
 mod templates;
 mod timers;
 
@@ -26,6 +27,8 @@ use crate::auth;
 use crate::db::Db;
 use crate::dev;
 use crate::importer;
+use crate::mcp;
+use crate::oauth;
 
 use assets::{
     dev_version, favicon, health, icon_asset, manifest_asset, not_found, offline_page,
@@ -42,6 +45,10 @@ use reports::reports_page;
 use settings::{
     join_family, settings_page, update_family_name, update_tracking, update_units, update_user_name,
 };
+use push::{
+    apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
+    subscribe as push_subscribe, test_notification, update_preferences as push_update_preferences,
+};
 use templates::TemplateCache;
 use timers::{
     nursing_discard, nursing_save, nursing_timer_discard, nursing_timer_save, nursing_timer_side,
@@ -53,6 +60,7 @@ pub(crate) use events::birth_start_ts;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
+    pub push: Option<Arc<crate::push::PushConfig>>,
     templates: Arc<TemplateCache>,
     secure_cookies: bool,
     dev_reload: bool,
@@ -71,6 +79,7 @@ impl AppState {
         };
         Ok(Self {
             db,
+            push: crate::push::PushConfig::from_env(),
             templates: Arc::new(templates),
             secure_cookies,
             dev_reload,
@@ -112,6 +121,17 @@ pub fn router(state: AppState) -> Router {
         .route("/settings/import/confirm", post(import_confirm))
         .route("/settings/import/cancel", post(import_cancel))
         .route("/settings/import/jobs", get(import_jobs_partial))
+        .route("/settings/connections/{id}/revoke", post(oauth::revoke_connection))
+        .route("/push/subscriptions", post(push_subscribe))
+        .route(
+            "/push/subscriptions/current",
+            get(current_subscription).delete(delete_current),
+        )
+        .route("/push/subscriptions/current/preferences", post(push_update_preferences))
+        .route("/push/subscriptions/heartbeat", post(heartbeat))
+        .route("/push/subscriptions/apply-to-my-devices", post(apply_to_my_devices))
+        .route("/push/subscriptions/by-id/{id}/delete", post(delete_by_id))
+        .route("/push/test", post(test_notification))
         .route("/logout", post(logout))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
@@ -126,6 +146,15 @@ pub fn router(state: AppState) -> Router {
         .route("/favicon.svg", get(favicon))
         .route("/static/{file}", get(static_asset))
         .route("/icons/{file}", get(icon_asset))
+        .route("/.well-known/oauth-authorization-server", get(oauth::authorization_metadata))
+        .route("/.well-known/openid-configuration", get(oauth::authorization_metadata))
+        .route("/.well-known/oauth-protected-resource", get(oauth::protected_resource_metadata))
+        .route("/.well-known/oauth-protected-resource/mcp", get(oauth::protected_resource_metadata))
+        .route("/oauth/register", post(oauth::register_client))
+        .route("/oauth/authorize", get(oauth::authorize_get).post(oauth::authorize_post))
+        .route("/oauth/token", post(oauth::token_endpoint))
+        .route("/oauth/revoke", post(oauth::revocation_endpoint))
+        .route("/mcp", post(mcp::handle_mcp).get(mcp::method_not_allowed).delete(mcp::method_not_allowed).layer(DefaultBodyLimit::max(1024 * 1024)))
         .merge(protected)
         .fallback(not_found)
         .layer(TraceLayer::new_for_http());

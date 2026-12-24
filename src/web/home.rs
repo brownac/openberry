@@ -26,7 +26,7 @@ use crate::domain::{
 };
 
 #[derive(Clone, Debug, Serialize)]
-struct SleepTileView {
+pub(crate) struct SleepTileView {
     headline: String,
     summary: String,
     timer_started_at: Option<i64>,
@@ -44,27 +44,27 @@ struct TimerNursingView {
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct NursingTileView {
+pub(crate) struct NursingTileView {
     summary: String,
     timer: Option<TimerNursingView>,
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct HomeView {
-    child_id: i64,
-    units: String,
-    is_metric: bool,
-    now_local: String,
-    sleep_start_default: String,
-    sleep_end_default: String,
-    age_label: String,
-    tracking: TrackingFlags,
-    sweetspot: SweetSpotView,
-    sleep: SleepTileView,
-    nursing: NursingTileView,
-    tiles: Vec<TileView>,
-    today: TodaySummary,
-    recent: Vec<EventView>,
+pub(crate) struct HomeView {
+    pub(crate) child_id: i64,
+    pub(crate) units: String,
+    pub(crate) is_metric: bool,
+    pub(crate) now_local: String,
+    pub(crate) sleep_start_default: String,
+    pub(crate) sleep_end_default: String,
+    pub(crate) age_label: String,
+    pub(crate) tracking: TrackingFlags,
+    pub(crate) sweetspot: SweetSpotView,
+    pub(crate) sleep: SleepTileView,
+    pub(crate) nursing: NursingTileView,
+    pub(crate) tiles: Vec<TileView>,
+    pub(crate) today: TodaySummary,
+    pub(crate) recent: Vec<EventView>,
 }
 
 pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
@@ -75,7 +75,7 @@ pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
     }
 }
 
-async fn build_home_view(
+pub(crate) async fn build_home_view(
     conn: &Connection,
     user: &CurrentUser,
     child: &Child,

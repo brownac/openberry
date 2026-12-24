@@ -26,24 +26,24 @@ pub(super) struct ReportQuery {
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct ReportsView {
-    date_value: String,
-    date_label: String,
-    prev_date: String,
-    next_date: String,
-    next_disabled: bool,
-    is_today: bool,
-    age_label: String,
-    tracking: TrackingFlags,
-    summary: TodaySummary,
-    lanes: Vec<TimelineLane>,
-    logs: Vec<EventView>,
-    week: Vec<DayBar>,
-    now_pct: Option<String>,
-    has_events: bool,
+pub(crate) struct ReportsView {
+    pub(crate) date_value: String,
+    pub(crate) date_label: String,
+    pub(crate) prev_date: String,
+    pub(crate) next_date: String,
+    pub(crate) next_disabled: bool,
+    pub(crate) is_today: bool,
+    pub(crate) age_label: String,
+    pub(crate) tracking: TrackingFlags,
+    pub(crate) summary: TodaySummary,
+    pub(crate) lanes: Vec<TimelineLane>,
+    pub(crate) logs: Vec<EventView>,
+    pub(crate) week: Vec<DayBar>,
+    pub(crate) now_pct: Option<String>,
+    pub(crate) has_events: bool,
 }
 
-async fn build_reports_view(
+pub(crate) async fn build_reports_view(
     conn: &Connection,
     user: &CurrentUser,
     child: &Child,

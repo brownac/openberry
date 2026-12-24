@@ -59,7 +59,7 @@ pub(super) fn append_header(response: &mut Response, name: &'static str, value: 
     }
 }
 
-pub(super) fn secured(state: &AppState, headers: &HeaderMap) -> bool {
+pub(crate) fn secured(state: &AppState, headers: &HeaderMap) -> bool {
     state.secure_cookies
         || headers
             .get("x-forwarded-proto")

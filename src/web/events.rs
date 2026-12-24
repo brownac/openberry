@@ -16,6 +16,7 @@ use super::insights::render_insights_page;
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event, NewEvent};
+use crate::push;
 use crate::domain::{
     day_bounds, format_local_input, input_length_from_mm, input_length_to_mm,
     input_temperature_from_c, input_temperature_to_c, input_volume_from_ml,
@@ -467,8 +468,21 @@ pub(super) async fn create_event(
         }
     };
 
-    if let Err(err) = db::insert_event(&conn, &new_event).await {
-        return AppError::from(err).into_response();
+    let event_id = match db::insert_event(&conn, &new_event).await {
+        Ok(id) => id,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    if let Ok(Some(event)) = db::get_event(&conn, user.family_id, event_id).await {
+        push::enqueue_for_event(
+            &state.db,
+            &event,
+            &child.name,
+            push::ACTION_CREATED,
+            push::SOURCE_WEB,
+            super::push::device_id_from_headers(&headers),
+            now,
+        )
+        .await;
     }
 
     if is_htmx(&headers) {
@@ -682,6 +696,19 @@ pub(super) async fn update_event(
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     }
+    push::cancel_for_event(&state.db, user.family_id, id, "superseded by edit").await;
+    if let Ok(Some(updated)) = db::get_event(&conn, user.family_id, id).await {
+        push::enqueue_for_event(
+            &state.db,
+            &updated,
+            &child.name,
+            push::ACTION_UPDATED,
+            push::SOURCE_WEB,
+            super::push::device_id_from_headers(&headers),
+            now,
+        )
+        .await;
+    }
     let target = return_path(form.next.as_deref(), &headers);
     if is_htmx(&headers) {
         let mut response = StatusCode::OK.into_response();
@@ -735,10 +762,33 @@ pub(super) async fn delete_event(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
+    let existing = db::get_event(&conn, user.family_id, id).await.ok().flatten();
+    let existing_child_name = match &existing {
+        Some(event) => db::get_child(&conn, user.family_id, event.child_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|child| child.name)
+            .unwrap_or_default(),
+        None => String::new(),
+    };
     match db::delete_event(&conn, user.family_id, id).await {
         Ok(true) => {}
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
+    }
+    push::cancel_for_event(&state.db, user.family_id, id, "superseded by delete").await;
+    if let Some(deleted) = &existing {
+        push::enqueue_for_event(
+            &state.db,
+            deleted,
+            &existing_child_name,
+            push::ACTION_DELETED,
+            push::SOURCE_WEB,
+            super::push::device_id_from_headers(&headers),
+            auth::now_ts(),
+        )
+        .await;
     }
 
     let mode = query.mode.as_deref().unwrap_or("home");
