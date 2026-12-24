@@ -39,6 +39,7 @@ pub(crate) struct ReportsView {
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_sleep_total: String,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
 }
@@ -117,6 +118,22 @@ pub(crate) async fn build_reports_view(
     } else {
         Vec::new()
     };
+    let week_sleep_total = if tracking.sleep {
+        let total_secs: i64 = (0..7)
+            .map(|index| {
+                let date = week_start_date + Duration::days(index);
+                let (start, end) = day_bounds(date, offset);
+                domain::sleep_secs_in_range(&sleep_events, start, end, now)
+            })
+            .sum();
+        if total_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(total_secs)
+        }
+    } else {
+        String::new()
+    };
 
     let now_pct = if selected_date == today {
         let span = (day_end - day_start).max(1) as f64;
@@ -147,6 +164,7 @@ pub(crate) async fn build_reports_view(
         lanes,
         logs,
         week,
+        week_sleep_total,
         now_pct,
     })
 }
