@@ -9,3 +9,4 @@
 .env.*
 !.env.example
 /.freebuff/
+/node_modules

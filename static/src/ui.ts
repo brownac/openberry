@@ -1,0 +1,252 @@
+import { pad } from "./util";
+
+// ---------------------------------------------------------------- PWA setup
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.warn("Service worker registration failed", error);
+    });
+  });
+}
+
+const updateOnline = (): void => {
+  const offline = !navigator.onLine;
+  const banner = document.getElementById("offline-banner");
+  const pill = document.getElementById("offline-pill");
+  if (banner) banner.hidden = !offline;
+  if (pill) pill.hidden = !offline;
+}
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
+updateOnline();
+
+// ---------------------------------------------------------------- Toast
+let toastTimer: number | undefined;
+export const showToast = (message: unknown): void => {
+  const toast = document.getElementById("toast");
+  if (!toast) return;
+  const toastEl = toast;
+  toastEl.textContent = String(message || "");
+  toastEl.classList.add("is-visible");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toastEl.classList.remove("is-visible");
+  }, 3200);
+}
+window.hbToast = showToast;
+
+document.body.addEventListener("hxToast", (event) => {
+  const detail = (event as CustomEvent).detail;
+  const value = detail && typeof detail === "object" ? detail.value : detail;
+  showToast(value || "Saved.");
+});
+
+document.body.addEventListener("hxCloseDialogs", () => {
+  document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((dialog) => {
+    dialog.close();
+  });
+});
+
+document.body.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.target as HTMLDialogElement | null;
+  if (!target || target.id !== "edit-dialog") return;
+  if (!target.querySelector("form")) return;
+  if (typeof target.showModal === "function") {
+    if (!target.open) target.showModal();
+  } else if (!target.open) {
+    target.setAttribute("open", "");
+  }
+});
+
+document.addEventListener(
+  "close",
+  (event) => {
+    const target = event.target as HTMLDialogElement | null;
+    if (target && target.id === "edit-dialog") {
+      target.innerHTML = "";
+    }
+  },
+  true
+);
+
+document.body.addEventListener("htmx:responseError", () => {
+  showToast("Something went wrong. Try again.");
+});
+document.body.addEventListener("htmx:sendError", () => {
+  showToast("You're offline. Reconnect and try again.");
+});
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = (event as CustomEvent).detail;
+  const el = detail && detail.elt;
+  if (el && el.closest) {
+    const dialog = el.closest("dialog");
+    if (dialog) {
+      const slot = dialog.querySelector(".form-error");
+      if (slot) slot.textContent = "";
+    }
+  }
+});
+
+// ---------------------------------------------------------------- Number inputs
+// Reject scientific notation, signs or decimals in whole-number fields
+// before the form submits. Values are kept so the user can correct them.
+const numberPattern = (input: HTMLInputElement): RegExp => {
+  return input.getAttribute("inputmode") === "numeric" ? /^[0-9]*$/ : /^[0-9]*\.?[0-9]*$/;
+}
+
+document.addEventListener("input", (event) => {
+  const input = event.target as HTMLInputElement | null;
+  if (!input || input.tagName !== "INPUT" || input.type !== "number") return;
+  if (input.value === "" || numberPattern(input).test(input.value)) {
+    input.setCustomValidity("");
+  } else {
+    input.setCustomValidity(
+      input.getAttribute("inputmode") === "numeric" ? "Enter a whole number." : "Enter a number."
+    );
+  }
+});
+
+// ---------------------------------------------------------------- Dialogs
+const localInputValue = (date: Date): string => {
+  return (
+    date.getFullYear() +
+    "-" +
+    pad(date.getMonth() + 1) +
+    "-" +
+    pad(date.getDate()) +
+    "T" +
+    pad(date.getHours()) +
+    ":" +
+    pad(date.getMinutes())
+  );
+}
+
+const fillNow = (scope: Element): void => {
+  const now = new Date();
+  scope.querySelectorAll<HTMLInputElement>("input[data-now-input]").forEach((input) => {
+    const shift = parseInt(input.getAttribute("data-offset-minutes") || "0", 10);
+    const value = new Date(now.getTime() + shift * 60000);
+    input.value = localInputValue(value);
+  });
+}
+
+document.addEventListener("click", (event) => {
+  const el = event.target instanceof Element ? event.target : null;
+  if (!el) return;
+  const opener = el.closest<HTMLElement>("[data-open-dialog]");
+  if (opener) {
+    const id = opener.getAttribute("data-open-dialog") || "";
+    const dialog = document.getElementById(id) as HTMLDialogElement | null;
+    if (dialog) {
+      const form = dialog.querySelector("form");
+      if (form) {
+        form.querySelectorAll(".form-error").forEach((slot) => {
+          slot.textContent = "";
+        });
+        fillNow(form);
+      }
+      if (typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+    }
+    return;
+  }
+
+  const closer = el.closest<HTMLElement>("[data-close-dialog]");
+  if (closer) {
+    const open = closer.closest("dialog") as HTMLDialogElement | null;
+    if (open) open.close();
+    return;
+  }
+
+  const picker = el.closest<HTMLElement>("[data-fill-target]");
+  if (picker) {
+    const target = document.querySelector<HTMLInputElement>(picker.getAttribute("data-fill-target") || "");
+    if (target) {
+      target.value = picker.getAttribute("data-fill-value") || "";
+      target.focus();
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
+
+  const copy = el.closest<HTMLElement>("[data-copy]");
+  if (copy) {
+    const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");
+    if (source) {
+      const text = (source.textContent || "").trim();
+      const notify = () => {
+        showToast("Invite code copied.");
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(notify).catch(() => {
+          fallbackCopy(text, notify);
+        });
+      } else {
+        fallbackCopy(text, notify);
+      }
+    }
+  }
+});
+
+const fallbackCopy = (text: string, done: () => void): void => {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    if (document.execCommand("copy")) done();
+  } catch (error) {}
+  document.body.removeChild(area);
+}
+
+// Close a dialog when the backdrop is clicked.
+document.addEventListener("click", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target && target.tagName === "DIALOG") {
+    const dialog = target as HTMLDialogElement;
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) dialog.close();
+  }
+});
+
+// ---------------------------------------------------------------- Install prompt
+let deferredInstall: BeforeInstallPromptEvent | null = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  const promptEvent = event as BeforeInstallPromptEvent;
+  promptEvent.preventDefault();
+  deferredInstall = promptEvent;
+  const buttons = document.querySelectorAll<HTMLElement>("#install-btn");
+  buttons.forEach((button) => {
+    button.hidden = false;
+  });
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstall = null;
+  document.querySelectorAll<HTMLElement>("#install-btn").forEach((button) => {
+    button.hidden = true;
+  });
+  showToast("OpenBerry installed.");
+});
+document.addEventListener("click", (event) => {
+  const el = event.target instanceof Element ? event.target : null;
+  const button = el ? el.closest<HTMLElement>("#install-btn") : null;
+  if (!button || !deferredInstall) return;
+  const installButton = button;
+  const promptEvent = deferredInstall;
+  promptEvent.prompt();
+  promptEvent.userChoice.then(() => {
+    deferredInstall = null;
+    installButton.hidden = true;
+  });
+});

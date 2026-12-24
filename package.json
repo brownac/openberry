@@ -1,0 +1,13 @@
+{
+  "name": "openberry-frontend",
+  "private": true,
+  "scripts": {
+    "build:js": "esbuild static/src/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/app.js --log-level=warning --banner:js=\"/* Generated from static/src/*.ts by npm run build:js. Do not edit directly. */\"",
+    "watch:js": "esbuild static/src/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/app.js --watch --banner:js=\"/* Generated from static/src/*.ts by npm run build:js. Do not edit directly. */\"",
+    "check:js": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
