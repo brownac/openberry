@@ -26,7 +26,7 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
 - **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars, and a log list for the selected day with delete. **Export CSV** downloads all of the selected child's logs as a spreadsheet-friendly CSV file.
-- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, milestones list and add form.
+- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
 - **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out). Changing your password signs out your other devices.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.

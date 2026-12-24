@@ -2279,6 +2279,23 @@ button.tile .tile-plus {
   margin-bottom: var(--gap-section);
 }
 
+.growth-card {
+  margin-bottom: var(--gap-section);
+}
+
+.growth-card .summary-grid {
+  margin-bottom: 0;
+}
+
+.growth-metric small {
+  white-space: normal;
+  overflow: visible;
+}
+
+.growth-list {
+  margin-top: var(--space-md);
+}
+
 .guidance-card .eyebrow {
   margin-bottom: var(--space-2xs);
 }
