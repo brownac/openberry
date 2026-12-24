@@ -4,6 +4,9 @@ mod dev;
 mod domain;
 mod importer;
 mod jobs;
+mod mcp;
+mod oauth;
+mod push;
 mod web;
 
 use std::error::Error;
@@ -55,6 +58,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let state = web::AppState::new(db).map_err(std::io::Error::other)?;
     jobs::spawn_worker(state.db.clone());
+    if let Some(push_config) = state.push.clone() {
+        push::spawn_worker(state.db.clone(), push_config);
+    }
     let app = web::router(state);
 
     let bind = bind_addr();

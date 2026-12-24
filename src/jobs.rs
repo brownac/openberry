@@ -115,7 +115,25 @@ async fn run_import_job(conn: &Connection, job: &Job) -> Result<String, String> 
         now,
     )
     .await?;
+    let imported_count = prepared.events.len() as i64;
     insert_prepared_import(conn, &prepared).await?;
+    let actor_name = crate::auth::load_user_by_id_conn(conn, job.user_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|user| user.name)
+        .unwrap_or_else(|| "Caregiver".into());
+    crate::push::enqueue_import_summary(
+        conn,
+        job.family_id,
+        child.id,
+        &child.name,
+        job.user_id,
+        &actor_name,
+        imported_count,
+        now,
+    )
+    .await;
     Ok(prepared.report.summary(&child.name, payload.tz_offset))
 }
 

@@ -1,4 +1,4 @@
-const STATIC_CACHE = "openberry-static-v1";
+const STATIC_CACHE = "openberry-static-v2";
 const STATIC_ASSETS = [
   "/static/style.css",
   "/static/app.js",
@@ -43,6 +43,58 @@ self.addEventListener("activate", function (event) {
       })
       .then(function () {
         return self.clients.claim();
+      })
+  );
+});
+
+self.addEventListener("push", function (event) {
+  var fallback = {
+    title: "OpenBerry",
+    body: "New OpenBerry update",
+    url: "/app"
+  };
+  var payload = fallback;
+  try {
+    if (event.data) payload = Object.assign({}, fallback, event.data.json());
+  } catch (error) {}
+
+  var promises = [];
+  if (payload.badge_count && "setAppBadge" in self.navigator) {
+    promises.push(
+      self.navigator.setAppBadge(payload.badge_count).catch(function () {})
+    );
+  }
+  promises.push(
+    self.registration.showNotification(payload.title || fallback.title, {
+      body: payload.body || fallback.body,
+      icon: payload.icon || "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: payload.tag || undefined,
+      renotify: !!payload.renotify,
+      data: payload.data || { url: payload.url || "/app" }
+    })
+  );
+  event.waitUntil(Promise.all(promises));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var target = (event.notification.data && event.notification.data.url) || "/app";
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(function (clients) {
+        for (var i = 0; i < clients.length; i++) {
+          var client = clients[i];
+          if ("focus" in client) {
+            if ("navigate" in client) client.navigate(target).catch(function () {});
+            return client.focus();
+          }
+        }
+        return self.clients.openWindow(target);
+      })
+      .catch(function () {
+        return self.clients.openWindow(target);
       })
   );
 });

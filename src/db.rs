@@ -116,6 +116,129 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_family ON jobs(family_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    device_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth_secret TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT 'This device',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    notify_others INTEGER NOT NULL DEFAULT 1,
+    notify_self_other_devices INTEGER NOT NULL DEFAULT 0,
+    notify_origin_device INTEGER NOT NULL DEFAULT 0,
+    notify_external_self INTEGER NOT NULL DEFAULT 1,
+    notify_import_summary INTEGER NOT NULL DEFAULT 0,
+    child_ids TEXT NOT NULL DEFAULT '',
+    detail_level TEXT NOT NULL DEFAULT 'standard',
+    show_child_name INTEGER NOT NULL DEFAULT 1,
+    show_actor_name INTEGER NOT NULL DEFAULT 1,
+    show_details INTEGER NOT NULL DEFAULT 1,
+    show_free_text INTEGER NOT NULL DEFAULT 0,
+    time_style TEXT NOT NULL DEFAULT 'relative',
+    badge_mode TEXT NOT NULL DEFAULT 'count',
+    badge_count INTEGER NOT NULL DEFAULT 0,
+    quiet_start_minutes INTEGER,
+    quiet_end_minutes INTEGER,
+    quiet_mode TEXT NOT NULL DEFAULT 'defer',
+    tz_offset_minutes INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    UNIQUE(user_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_family ON push_subscriptions(family_id, enabled);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id, last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS push_rules (
+    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id),
+    kind TEXT NOT NULL,
+    action TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    delay_minutes INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(subscription_id, kind, action)
+);
+
+CREATE TABLE IF NOT EXISTS push_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id),
+    family_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    child_id INTEGER NOT NULL,
+    event_id INTEGER,
+    kind TEXT NOT NULL,
+    action TEXT NOT NULL,
+    source TEXT NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    deliver_at INTEGER NOT NULL,
+    next_attempt_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    sent_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_due ON push_deliveries(status, next_attempt_at, deliver_at, id);
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_event ON push_deliveries(family_id, event_id, status);
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_subscription ON push_deliveries(subscription_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    client_secret_hash TEXT,
+    name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'read write',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    client_id TEXT NOT NULL REFERENCES oauth_clients(client_id),
+    scope TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    refresh_expires_at INTEGER NOT NULL,
+    revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_grants_user ON oauth_grants(user_id, client_id);
+
+CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    grant_id INTEGER NOT NULL REFERENCES oauth_grants(id),
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS oauth_access_tokens (
+    token_hash TEXT PRIMARY KEY,
+    grant_id INTEGER NOT NULL REFERENCES oauth_grants(id),
+    scope TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_access_grant ON oauth_access_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
+    token_hash TEXT PRIMARY KEY,
+    grant_id INTEGER NOT NULL REFERENCES oauth_grants(id),
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at INTEGER,
+    revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_refresh_grant ON oauth_refresh_tokens(grant_id);
 "#;
 
 /// Every log kind a family can choose to track. Stored on the family as a
@@ -964,6 +1087,52 @@ pub async fn events_for_child(
          ORDER BY e.started_at ASC, e.id ASC"
     );
     let rows = conn.query(&sql, [family_id, child_id]).await?;
+    collect_events(rows).await
+}
+
+/// Events for one child, newest first, with optional kind and `started_at`
+/// range filters. Used by the MCP `list_events` tool.
+#[allow(clippy::too_many_arguments)]
+pub async fn list_events_filtered(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    kind: Option<&str>,
+    from_ts: Option<i64>,
+    to_ts: Option<i64>,
+    limit: i64,
+    offset: i64,
+) -> libsql::Result<Vec<Event>> {
+    let mut sql = format!(
+        "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2"
+    );
+    let mut params: Vec<libsql::Value> = vec![
+        libsql::Value::Integer(family_id),
+        libsql::Value::Integer(child_id),
+    ];
+    let mut next = 3;
+    if kind.is_some() {
+        sql.push_str(&format!(" AND e.kind = ?{next}"));
+        params.push(libsql::Value::Text(kind.unwrap().to_string()));
+        next += 1;
+    }
+    if from_ts.is_some() {
+        sql.push_str(&format!(" AND e.started_at >= ?{next}"));
+        params.push(libsql::Value::Integer(from_ts.unwrap()));
+        next += 1;
+    }
+    if to_ts.is_some() {
+        sql.push_str(&format!(" AND e.started_at < ?{next}"));
+        params.push(libsql::Value::Integer(to_ts.unwrap()));
+        next += 1;
+    }
+    sql.push_str(&format!(
+        " ORDER BY e.started_at DESC, e.id DESC LIMIT ?{next} OFFSET ?{}",
+        next + 1
+    ));
+    params.push(libsql::Value::Integer(limit));
+    params.push(libsql::Value::Integer(offset));
+    let rows = conn.query(&sql, libsql::params::Params::Positional(params)).await?;
     collect_events(rows).await
 }
 

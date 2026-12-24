@@ -8,7 +8,7 @@ use super::AppState;
 use crate::dev;
 
 #[derive(Debug)]
-pub(super) enum AppError {
+pub(crate) enum AppError {
     BadRequest(String),
     NotFound,
     Internal(String),

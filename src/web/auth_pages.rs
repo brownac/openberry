@@ -8,7 +8,7 @@ use minijinja::context;
 use serde::Deserialize;
 
 use super::error::render;
-use super::helpers::{optional_user, redirect_with_cookie, secured};
+use super::helpers::{append_header, optional_user, redirect_with_cookie, secured};
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 
@@ -52,6 +52,41 @@ fn render_auth_page(
     }
 }
 
+/// Where a just-authenticated browser should resume an OAuth authorize flow
+/// parked before login (see `oauth::login_redirect`). Only our own authorize
+/// path is honored, and only in plain path+query form.
+fn oauth_next_target(headers: &HeaderMap) -> Option<String> {
+    let raw = auth::cookie_value(headers, "oauth_next")?;
+    let decoded = crate::oauth::percent_decode(&raw);
+    let rest = decoded.strip_prefix("/oauth/authorize")?;
+    if !rest.is_empty() && !rest.starts_with('?') {
+        return None;
+    }
+    if decoded.contains('\\')
+        || decoded
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return None;
+    }
+    Some(decoded)
+}
+
+fn post_auth_response(headers: &HeaderMap, session_cookie: String, secure: bool) -> Response {
+    let target = oauth_next_target(headers).unwrap_or_else(|| "/app".to_string());
+    let mut response = Redirect::to(&target).into_response();
+    append_header(&mut response, "set-cookie", &session_cookie);
+    if auth::cookie_value(headers, "oauth_next").is_some() {
+        let secure_flag = if secure { "; Secure" } else { "" };
+        append_header(
+            &mut response,
+            "set-cookie",
+            &format!("oauth_next=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure_flag}"),
+        );
+    }
+    response
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct LoginForm {
     email: Option<String>,
@@ -68,8 +103,9 @@ pub(super) async fn login_submit(
     match auth::login(&state.db, &email, &password).await {
         Ok(user) => match auth::create_session(&state.db, user.id).await {
             Ok(token) => {
-                let cookie = auth::session_cookie(&token, secured(&state, &headers));
-                redirect_with_cookie("/app", &cookie)
+                let secure = secured(&state, &headers);
+                let cookie = auth::session_cookie(&token, secure);
+                post_auth_response(&headers, cookie, secure)
             }
             Err(message) => {
                 let mut response = render_auth_page(&state, "login.html", &message, "", email.trim());
@@ -113,8 +149,9 @@ pub(super) async fn signup_submit(
     match auth::signup(&state.db, &name, &email, &password, &invite).await {
         Ok(user) => match auth::create_session(&state.db, user.id).await {
             Ok(token) => {
-                let cookie = auth::session_cookie(&token, secured(&state, &headers));
-                redirect_with_cookie("/app", &cookie)
+                let secure = secured(&state, &headers);
+                let cookie = auth::session_cookie(&token, secure);
+                post_auth_response(&headers, cookie, secure)
             }
             Err(message) => {
                 let mut response = render_auth_page(

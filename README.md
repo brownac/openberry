@@ -11,7 +11,7 @@ It is a responsive, installable baby tracker: log sleep, nursing, bottles, diape
 - **Server:** Rust with [axum](https://github.com/tokio-rs/axum) 0.8
 - **Frontend:** server-rendered HTML with [minijinja](https://github.com/mitsuhiko/minijinja) templates and [htmx](https://htmx.org) 2 for partial updates
 - **Database:** [Turso/libSQL](https://github.com/tursodatabase/libsql) through the `libsql` crate. Uses an embedded SQLite file by default and the same SQL against a remote Turso database when `TURSO_DATABASE_URL` is set
-- **PWA:** web app manifest, service worker, offline fallback page, install prompt, generated PNG icons
+- **PWA:** web app manifest, service worker, offline fallback page, install prompt, generated PNG icons, optional Web Push notifications
 - **Auth:** Argon2id password hashes and opaque session cookies (`HttpOnly`, `SameSite=Lax`, 30 days)
 
 In release builds, templates, CSS, JavaScript, htmx and icons are compiled into the binary with `include_str!` / `include_bytes!`, so the server needs no separate frontend build step. In development (`DEV_RELOAD=1`, or `make dev`), they are read from `templates/` and `static/` on disk for hot reloading.
@@ -27,10 +27,11 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
 - **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars, and a log list for the selected day with delete.
 - **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, milestones list and add form.
-- **Settings:** family name, invite code with copy button, caregiver list, add child, imperial/metric units, PWA install instructions, sign out.
+- **Settings:** family name, invite code with copy button, caregiver list, add child, imperial/metric units, PWA install instructions, per-device Web Push notification rules, sign out.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.
 - **Local time display:** timestamps are stored in UTC. A `tz_offset` cookie set by the browser renders them in the caregiver's local time.
 - **Import from Huckleberry:** in Settings, upload the CSV that Huckleberry emails you ("Export tracking data as CSV" from a child's profile). OpenBerry stages a preview (in your browser's time zone) for review before anything is saved, then imports it in the background.
+- **MCP for AI assistants:** a remote Model Context Protocol server at `/mcp` lets Claude, ChatGPT and other MCP clients log and query everything above (OAuth 2.1 sign-in, read/write scopes). See [MCP / AI assistants](#mcp--ai-assistants).
 
 ## Quick start
 
@@ -104,8 +105,24 @@ make clean     # remove target/ and local database files
 | `BIND_ADDR` | `0.0.0.0:3000` | Listen address. Use `127.0.0.1:3000` to keep it local-only behind a reverse proxy |
 | `PORT` | — | Used when `BIND_ADDR` is unset: binds `0.0.0.0:$PORT`. Container platforms such as Vercel set this (the `Dockerfile` sets `PORT=8080`) |
 | `COOKIE_SECURE` | off | Set to `1` to add `Secure` to cookies. Also added automatically when `X-Forwarded-Proto: https` is present |
+| `MCP_ACCESS_TOKEN_TTL_SECS` | `3600` | MCP OAuth access-token lifetime. Clients silently refresh, so users are not re-prompted |
+| `MCP_REFRESH_TOKEN_TTL_SECS` | `31536000` | MCP refresh-token lifetime, sliding on each use (default ~1 year of activity between re-auths) |
+| `PUBLIC_BASE_URL` | derived | Optional pin for the public origin used in OAuth discovery. Unset (recommended for self-hosting): derived per request from `X-Forwarded-Proto`/`X-Forwarded-Host`/`Host` |
+| `VAPID_PUBLIC_KEY` | — | Web Push: base64url uncompressed P-256 public key. Push stays disabled unless both VAPID keys are set |
+| `VAPID_PRIVATE_KEY` | — | Web Push: base64url raw 32-byte VAPID private key. Keep secret and stable; rotating it invalidates existing browser subscriptions |
+| `VAPID_SUBJECT` | `mailto:openberry@localhost` | Web Push contact claim (`mailto:` or `https://` URL) sent to push services |
 | `RUST_LOG` | `info` | Tracing filter |
 | `DEV_RELOAD` | off | `1` = read templates/static from disk and watch for changes (development only) |
+
+## MCP / AI assistants
+
+OpenBerry exposes a remote [Model Context Protocol](https://modelcontextprotocol.io) server at **`/mcp`** on the same origin as the app, e.g. `https://baby.example.com/mcp`. In Claude (Settings → Connectors → Add custom connector) or ChatGPT (developer mode → custom connector), paste that URL; the app drives an OAuth 2.1 flow (Authorization Code + PKCE, dynamic client registration) and you approve access on a consent page here.
+
+- **Scopes:** `read` (children, logs, reports, insights, timers) and `write` (log/edit/delete, timers, settings). You choose at consent time; write implies read.
+- **Tokens:** access tokens live 1 hour and are silently refreshed; refresh tokens rotate and last ~1 year of activity (`MCP_*_TTL_SECS` above), so re-authentication is rare. Revoke any app instantly in **Settings → Connected AI apps**.
+- **Tools (34):** family profile and children (`create_child`), dashboard / SweetSpot prediction / day report / insights, event search and CRUD (`log_sleep`, `log_nursing`, `log_bottle`, `log_diaper`, `log_pumping`, `log_solids`, `log_growth`, `log_medicine`, `log_temperature`, `log_milestone`, `update_event`, `delete_event`), the live sleep/nursing timers, and settings (name, family name, units, tracked kinds). Times are RFC 3339 with a UTC offset; amounts are canonical metric (ml, g, mm, °C).
+- The public origin for discovery is derived from each request (`X-Forwarded-Proto`/`Host`), so no MCP configuration is needed behind a reverse proxy. Hosted Claude/ChatGPT connectors still need the app to be reachable at a stable public HTTPS URL.
+- The Huckleberry CSV import stays web-only (Settings), and joining a family by invite code is not exposed over MCP.
 
 ## Using Turso
 
@@ -261,6 +278,12 @@ Equivalent GitLab CI / host-native pipelines just need those same five commands 
 
 The service worker requires HTTPS (or `localhost`) to register.
 
+### Web Push notifications
+
+If `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are set, caregivers can enable notifications per device in **Settings → Notifications on this device**. Each device has its own rules: who to notify (other caregivers, yourself on other devices, yourself on the originating device, MCP/API actions, import summaries), which children, which activities/actions, a per-activity delay in minutes, quiet hours, message detail, badge behaviour, and timezone. Delayed notifications are stored in a durable outbox (`push_deliveries`) and sent by a background worker; on serverless hosts a delayed push may not be sent until the app next wakes, so a long-running Docker/VPS deployment gives exact timing. Notes are never included in push payloads. On iOS, the PWA must be added to the Home Screen and notifications enabled from that installed app (iOS 16.4+).
+
+Generate keys once, for example with `npx web-push generate-vapid-keys --json`, then set the public/private values and `VAPID_SUBJECT` (a `mailto:` or `https://` contact) in the server environment. Rotating the key pair invalidates existing browser subscriptions; users then need to turn notifications off/on again in Settings.
+
 ## Project layout
 
 ```
@@ -273,6 +296,9 @@ src/
   web.rs        axum routes, handlers, validation, view models
   importer.rs   Huckleberry CSV import parsing
   jobs.rs       background import job worker
+  oauth.rs      OAuth 2.1 authorization server for MCP (discovery, DCR, PKCE, tokens)
+  mcp.rs        MCP Streamable HTTP endpoint (auth, JSON-RPC dispatch)
+  mcp/tools.rs  MCP tool definitions and implementations
   dev.rs        DEV_RELOAD file watcher
 templates/      minijinja HTML templates (compiled into the binary)
 static/         CSS, JS, htmx, SVG sprite, manifest, service worker, icons
@@ -284,7 +310,7 @@ docker-compose.yml  local Docker hosting (SQLite volume)
 This is a bootstrap clone focused on the core tracking loop. It does not include:
 
 - Berry / AI coach, paid professional sleep plans, or subscription billing
-- push notifications or reminders
+- predictive reminders (for example SweetSpot-due nudges independent of a logged event)
 - photo attachments for milestones
 - native widgets or app-store packages
 - password reset, email verification, or account deletion

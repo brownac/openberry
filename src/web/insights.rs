@@ -21,17 +21,17 @@ use crate::domain::{
 };
 
 #[derive(Clone, Debug, Serialize)]
-struct InsightsView {
-    age_label: String,
-    tracking: TrackingFlags,
-    cards: Vec<InsightCard>,
-    week: Vec<DayBar>,
-    guidance: Guidance,
-    milestones: Vec<EventView>,
-    now_local: String,
+pub(crate) struct InsightsView {
+    pub(crate) age_label: String,
+    pub(crate) tracking: TrackingFlags,
+    pub(crate) cards: Vec<InsightCard>,
+    pub(crate) week: Vec<DayBar>,
+    pub(crate) guidance: Guidance,
+    pub(crate) milestones: Vec<EventView>,
+    pub(crate) now_local: String,
 }
 
-async fn build_insights_view(
+pub(crate) async fn build_insights_view(
     conn: &Connection,
     user: &CurrentUser,
     child: &Child,

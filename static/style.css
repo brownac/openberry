@@ -415,6 +415,7 @@ input[type="password"],
 input[type="number"],
 input[type="date"],
 input[type="datetime-local"],
+input[type="time"],
 input[type="file"],
 select,
 textarea {
@@ -435,17 +436,27 @@ textarea {
 }
 
 input[type="date"],
-input[type="datetime-local"] {
+input[type="datetime-local"],
+input[type="time"] {
   display: block;
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  /* iOS Safari and iPadOS Safari keep a wide intrinsic width on native
+     date and time controls, so they overlap in rows unless appearance is
+     removed. Removing it also drops the native height; keep a
+     touch-sized box even when the field is empty. */
+  min-height: 44px;
+  line-height: 1.25;
   overflow: hidden;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 input[type="date"]::-webkit-date-and-time-value,
 input[type="datetime-local"]::-webkit-date-and-time-value {
   min-width: 0;
+  min-height: 1.2em;
   text-align: left;
 }
 
@@ -2308,7 +2319,8 @@ button.tile .tile-plus {
   -webkit-tap-highlight-color: transparent;
 }
 
-.tracking-option input[type="checkbox"] {
+.tracking-option input[type="checkbox"],
+.push-check input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
   width: 22px;
@@ -2323,7 +2335,8 @@ button.tile .tile-plus {
   cursor: pointer;
 }
 
-.tracking-option input[type="checkbox"]::before {
+.tracking-option input[type="checkbox"]::before,
+.push-check input[type="checkbox"]::before {
   content: "";
   width: 10px;
   height: 10px;
@@ -2333,12 +2346,14 @@ button.tile .tile-plus {
   background: var(--berry);
 }
 
-.tracking-option input[type="checkbox"]:checked {
+.tracking-option input[type="checkbox"]:checked,
+.push-check input[type="checkbox"]:checked {
   border-color: var(--berry);
   background: #f3eeff;
 }
 
-.tracking-option input[type="checkbox"]:checked::before {
+.tracking-option input[type="checkbox"]:checked::before,
+.push-check input[type="checkbox"]:checked::before {
   transform: scale(1);
 }
 
@@ -2364,6 +2379,133 @@ button.tile .tile-plus {
   color: var(--muted);
   font-weight: 500;
   line-height: 1.35;
+}
+
+.push-card > .field-hint,
+.push-form > .field-hint {
+  margin: 0 0 12px;
+}
+
+.push-details .field-hint {
+  margin: 0;
+}
+
+.push-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.push-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.push-form .push-actions {
+  margin: 0;
+}
+
+.push-fieldset {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #fbf9ff;
+}
+
+.push-fieldset-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #4d4261;
+}
+
+.push-check-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.push-check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--plum);
+}
+
+.push-details {
+  border-top: 1px solid #f0ebf7;
+  padding-top: 14px;
+}
+
+.push-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.push-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--berry);
+}
+
+.push-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.push-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.push-rule .push-check {
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+}
+
+.push-rule .push-check input[type="checkbox"] {
+  margin-top: 0;
+}
+
+.push-delay {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.push-delay input {
+  width: 68px;
+  padding: 8px 6px;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  text-align: center;
 }
 
 .install-card > p:not(.field-hint),
@@ -2900,17 +3042,11 @@ button.tile .tile-plus {
     max-height: 94vh;
   }
 
-  .field-row {
+  .field-row,
+  .field-row.three {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* iOS Safari keeps a wide intrinsic width on native date controls.
-     Removing the native appearance lets them follow the column width. */
-  input[type="date"],
-  input[type="datetime-local"] {
-    -webkit-appearance: none;
-    appearance: none;
-  }
 
   .field-row.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2926,6 +3062,19 @@ button.tile .tile-plus {
   .field-row.three .input-unit > span {
     right: 8px;
     font-size: 0.68rem;
+  }
+
+  /* Notification settings stack into one column on phones like the
+     other settings fields; the compact 3-up layout is only for log forms. */
+  .push-form .field-row.three {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .push-form .field-row.three input {
+    padding-left: 13px;
+    padding-right: 13px;
+    font-size: 0.92rem;
   }
 
   .inline-form {

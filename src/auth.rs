@@ -200,7 +200,7 @@ async fn create_family(
     Err("Could not create a family. Try again.".to_string())
 }
 
-async fn load_user_by_id_conn(
+pub(crate) async fn load_user_by_id_conn(
     conn: &Connection,
     user_id: i64,
 ) -> Result<Option<CurrentUser>, String> {

@@ -1,0 +1,643 @@
+use axum::{
+    extract::{Extension, Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use serde::{Deserialize, Serialize};
+
+use super::helpers::tracker_title;
+use super::AppState;
+use crate::auth::{self, CurrentUser};
+use crate::db::{self, Child};
+use crate::push::{
+    self, PushPreferences, PushRule, PushSubscription, ACTION_CREATED, ACTION_DELETED,
+    ACTION_FINISHED, ACTION_STARTED, ACTION_UPDATED,
+};
+
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct PushDeviceView {
+    pub id: i64,
+    pub label: String,
+    pub is_current: bool,
+    pub enabled: bool,
+    pub last_seen_label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct PushRuleView {
+    pub kind: String,
+    pub action: String,
+    pub kind_label: String,
+    pub action_label: String,
+    pub enabled: bool,
+    pub delay_minutes: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct PushSettingsView {
+    pub configured: bool,
+    pub vapid_public_key: Option<String>,
+    pub subscribed: bool,
+    pub current_id: i64,
+    pub prefs: PushSubscription,
+    pub quiet_start_label: String,
+    pub quiet_end_label: String,
+    pub devices: Vec<PushDeviceView>,
+    pub rules: Vec<PushRuleView>,
+}
+
+fn valid_device_id(value: &str) -> bool {
+    (8..=80).contains(&value.len())
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+}
+
+pub(super) fn device_id_from_headers(headers: &HeaderMap) -> Option<String> {
+    auth::cookie_value(headers, "device_id").filter(|value| valid_device_id(value))
+}
+
+fn action_label(action: &str) -> &'static str {
+    match action {
+        ACTION_STARTED => "Started",
+        ACTION_FINISHED => "Finished / woke",
+        ACTION_CREATED => "Logged",
+        ACTION_UPDATED => "Edited",
+        ACTION_DELETED => "Deleted",
+        _ => "Updated",
+    }
+}
+
+pub(super) async fn settings_view(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    _children: &[Child],
+) -> Result<PushSettingsView, String> {
+    let configured = state.push.is_some();
+    let vapid_public_key = state.push.as_ref().map(|config| config.public_key.clone());
+    let conn = state.db.conn().map_err(|err| err.to_string())?;
+    let device_id = device_id_from_headers(headers);
+    let current = match &device_id {
+        Some(device_id) => {
+            push::get_subscription_by_user_device(&conn, user.id, device_id).await?
+        }
+        None => None,
+    };
+    let devices_all = push::list_user_subscriptions(&conn, user.id).await.unwrap_or_default();
+    let now = auth::now_ts();
+    let devices = devices_all
+        .iter()
+        .map(|device| PushDeviceView {
+            id: device.id,
+            label: device.label.clone(),
+            is_current: device_id.as_deref() == Some(device.device_id.as_str()),
+            enabled: device.enabled,
+            last_seen_label: crate::domain::time_ago(device.last_seen_at, now),
+        })
+        .collect();
+    let prefs = current.clone().unwrap_or_else(push::default_subscription_view);
+    let rule_map: std::collections::BTreeMap<(String, String), PushRule> = prefs
+        .rules
+        .iter()
+        .map(|rule| ((rule.kind.clone(), rule.action.clone()), rule.clone()))
+        .collect();
+    let mut rules = Vec::new();
+    for kind in push::rule_kinds() {
+        for action in push::RULE_ACTIONS {
+            let rule = rule_map
+                .get(&(kind.to_string(), action.to_string()))
+                .cloned()
+                .unwrap_or(PushRule {
+                    kind: kind.to_string(),
+                    action: action.to_string(),
+                    enabled: push::default_rule_enabled(kind, action),
+                    delay_minutes: 0,
+                });
+            rules.push(PushRuleView {
+                kind: kind.to_string(),
+                action: action.to_string(),
+                kind_label: tracker_title(kind).to_string(),
+                action_label: action_label(action).to_string(),
+                enabled: rule.enabled,
+                delay_minutes: rule.delay_minutes,
+            });
+        }
+    }
+    let quiet_label = |minutes: Option<i64>| match minutes {
+        Some(value) if (0..1440).contains(&value) => {
+            format!("{:02}:{:02}", value / 60, value % 60)
+        }
+        _ => String::new(),
+    };
+    let quiet_start_label = quiet_label(prefs.quiet_start_minutes);
+    let quiet_end_label = quiet_label(prefs.quiet_end_minutes);
+    Ok(PushSettingsView {
+        configured,
+        vapid_public_key,
+        subscribed: current.is_some(),
+        current_id: current.map(|sub| sub.id).unwrap_or(0),
+        prefs,
+        quiet_start_label,
+        quiet_end_label,
+        devices,
+        rules,
+    })
+}
+
+fn json_error(status: StatusCode, message: &str) -> Response {
+    (status, Json(serde_json::json!({ "error": message }))).into_response()
+}
+
+fn json_ok<T: Serialize>(value: T) -> Response {
+    (StatusCode::OK, Json(value)).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct SubscriptionKeysInput {
+    p256dh: String,
+    auth: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct SubscribeRequest {
+    endpoint: String,
+    keys: SubscriptionKeysInput,
+    #[serde(default)]
+    device_id: Option<String>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    tz_offset_minutes: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DeviceRequest {
+    #[serde(default)]
+    device_id: Option<String>,
+    #[serde(default)]
+    tz_offset_minutes: Option<i32>,
+    #[serde(default)]
+    clear_badge: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct RuleInput {
+    kind: String,
+    action: String,
+    enabled: bool,
+    #[serde(default)]
+    delay_minutes: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct PreferencesRequest {
+    #[serde(default)]
+    device_id: Option<String>,
+    enabled: bool,
+    notify_others: bool,
+    notify_self_other_devices: bool,
+    notify_origin_device: bool,
+    notify_external_self: bool,
+    notify_import_summary: bool,
+    #[serde(default)]
+    child_ids: Vec<i64>,
+    detail_level: String,
+    show_child_name: bool,
+    show_actor_name: bool,
+    show_details: bool,
+    show_free_text: bool,
+    time_style: String,
+    badge_mode: String,
+    #[serde(default)]
+    quiet_start: Option<String>,
+    #[serde(default)]
+    quiet_end: Option<String>,
+    quiet_mode: String,
+    #[serde(default)]
+    tz_offset_minutes: Option<i32>,
+    #[serde(default)]
+    rules: Vec<RuleInput>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct CurrentQuery {
+    #[serde(default)]
+    device_id: Option<String>,
+}
+
+fn resolve_device_id(body: Option<&str>, headers: &HeaderMap) -> Option<String> {
+    body.filter(|value| valid_device_id(value))
+        .map(|value| value.to_string())
+        .or_else(|| device_id_from_headers(headers))
+}
+
+fn decode_key(value: &str) -> Option<Vec<u8>> {
+    URL_SAFE_NO_PAD
+        .decode(value.trim().trim_end_matches('='))
+        .ok()
+}
+
+fn clean_label(raw: Option<&str>, headers: &HeaderMap) -> String {
+    let supplied = raw.map(str::trim).filter(|v| !v.is_empty());
+    let text = supplied
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| guess_device_label(headers));
+    let cleaned: String = text.chars().take(80).collect();
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.is_empty() {
+        "This device".into()
+    } else {
+        cleaned
+    }
+}
+
+fn guess_device_label(headers: &HeaderMap) -> String {
+    let ua = headers
+        .get("user-agent")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let os = if ua.contains("iPhone") {
+        "iPhone"
+    } else if ua.contains("iPad") {
+        "iPad"
+    } else if ua.contains("Android") {
+        "Android"
+    } else if ua.contains("Windows") {
+        "Windows"
+    } else if ua.contains("Macintosh") || ua.contains("Mac OS") {
+        "Mac"
+    } else if ua.contains("Linux") {
+        "Linux"
+    } else {
+        "This device"
+    };
+    let browser = if ua.contains("Edg/") {
+        "Edge"
+    } else if ua.contains("Firefox/") {
+        "Firefox"
+    } else if ua.contains("CriOS") || ua.contains("Chrome/") {
+        "Chrome"
+    } else if ua.contains("Safari/") {
+        "Safari"
+    } else {
+        ""
+    };
+    if browser.is_empty() {
+        os.into()
+    } else {
+        format!("{os} · {browser}")
+    }
+}
+
+pub(super) async fn current_subscription(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<CurrentQuery>,
+) -> Response {
+    let Some(device_id) = resolve_device_id(query.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(Some(subscription)) => json_ok(subscription),
+        Ok(None) => json_error(StatusCode::NOT_FOUND, "No subscription on this device."),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn subscribe(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(body): Json<SubscribeRequest>,
+) -> Response {
+    if state.push.is_none() {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Push notifications are not configured on this server.",
+        );
+    }
+    let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    if body.endpoint.len() > 2000 {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid push endpoint.");
+    }
+    let endpoint = match url::Url::parse(&body.endpoint) {
+        Ok(url) if url.scheme() == "https" && url.host().is_some() => body.endpoint.clone(),
+        _ => return json_error(StatusCode::BAD_REQUEST, "Invalid push endpoint."),
+    };
+    let Some(p256dh) = decode_key(&body.keys.p256dh) else {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid p256dh key.");
+    };
+    if p256dh.len() != 65 || p256dh.first() != Some(&4) {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid p256dh key.");
+    }
+    let Some(auth_secret) = decode_key(&body.keys.auth) else {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid auth key.");
+    };
+    if !(16..=64).contains(&auth_secret.len()) {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid auth key.");
+    }
+    let tz_offset = body
+        .tz_offset_minutes
+        .filter(|value| (-840..=840).contains(value))
+        .unwrap_or_else(|| crate::domain::tz_offset(&headers));
+    let input = push::UpsertSubscription {
+        user_id: user.id,
+        family_id: user.family_id,
+        device_id,
+        endpoint,
+        p256dh: body.keys.p256dh.trim().trim_end_matches('=').to_string(),
+        auth_secret: body.keys.auth.trim().trim_end_matches('=').to_string(),
+        label: clean_label(body.label.as_deref(), &headers),
+        tz_offset_minutes: tz_offset,
+        now: auth::now_ts(),
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    match push::upsert_subscription(&conn, &input).await {
+        Ok(subscription) => json_ok(subscription),
+        Err(err) => json_error(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
+fn parse_hhmm(value: &str) -> Option<i64> {
+    let (hour, minute) = value.split_once(':')?;
+    let hour: i64 = hour.parse().ok()?;
+    let minute: i64 = minute.parse().ok()?;
+    if (0..24).contains(&hour) && (0..60).contains(&minute) {
+        Some(hour * 60 + minute)
+    } else {
+        None
+    }
+}
+
+pub(super) async fn update_preferences(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(body): Json<PreferencesRequest>,
+) -> Response {
+    let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    if !matches!(body.detail_level.as_str(), "minimal" | "standard" | "detailed")
+        || !matches!(body.time_style.as_str(), "relative" | "clock")
+        || !matches!(body.badge_mode.as_str(), "off" | "one" | "count")
+        || !matches!(body.quiet_mode.as_str(), "defer" | "drop")
+    {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid notification preference.");
+    }
+    let quiet_start = match body.quiet_start.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(value) => match parse_hhmm(value) {
+            Some(minutes) => Some(minutes),
+            None => return json_error(StatusCode::BAD_REQUEST, "Invalid quiet-hours start."),
+        },
+    };
+    let quiet_end = match body.quiet_end.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(value) => match parse_hhmm(value) {
+            Some(minutes) => Some(minutes),
+            None => return json_error(StatusCode::BAD_REQUEST, "Invalid quiet-hours end."),
+        },
+    };
+
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(current) => current,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_error(StatusCode::NOT_FOUND, "Enable notifications on this device first.");
+    };
+
+    let children = match db::list_children(&conn, user.family_id).await {
+        Ok(children) => children,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let valid_child_ids: std::collections::BTreeSet<i64> =
+        children.iter().map(|child| child.id).collect();
+    if body.child_ids.iter().any(|id| !valid_child_ids.contains(id)) {
+        return json_error(StatusCode::BAD_REQUEST, "Unknown child in notification scope.");
+    }
+
+    let mut rule_map: std::collections::BTreeMap<(String, String), PushRule> =
+        std::collections::BTreeMap::new();
+    for kind in push::rule_kinds() {
+        for action in push::RULE_ACTIONS {
+            rule_map.insert(
+                (kind.to_string(), action.to_string()),
+                PushRule {
+                    kind: kind.to_string(),
+                    action: action.to_string(),
+                    enabled: false,
+                    delay_minutes: 0,
+                },
+            );
+        }
+    }
+    for rule in &body.rules {
+        if !push::valid_rule_kind(&rule.kind) || !push::valid_rule_action(&rule.action) {
+            return json_error(StatusCode::BAD_REQUEST, "Unknown notification rule.");
+        }
+        if !(0..=10_080).contains(&rule.delay_minutes) {
+            return json_error(StatusCode::BAD_REQUEST, "Notification delay must be 0–10080 minutes.");
+        }
+        rule_map.insert(
+            (rule.kind.clone(), rule.action.clone()),
+            PushRule {
+                kind: rule.kind.clone(),
+                action: rule.action.clone(),
+                enabled: rule.enabled,
+                delay_minutes: rule.delay_minutes,
+            },
+        );
+    }
+    let rules: Vec<PushRule> = rule_map.into_values().collect();
+
+    let prefs = PushPreferences {
+        enabled: body.enabled,
+        notify_others: body.notify_others,
+        notify_self_other_devices: body.notify_self_other_devices,
+        notify_origin_device: body.notify_origin_device,
+        notify_external_self: body.notify_external_self,
+        notify_import_summary: body.notify_import_summary,
+        child_ids: body.child_ids.clone(),
+        detail_level: body.detail_level.clone(),
+        show_child_name: body.show_child_name,
+        show_actor_name: body.show_actor_name,
+        show_details: body.show_details,
+        show_free_text: body.show_free_text,
+        time_style: body.time_style.clone(),
+        badge_mode: body.badge_mode.clone(),
+        quiet_start_minutes: quiet_start,
+        quiet_end_minutes: quiet_end,
+        quiet_mode: body.quiet_mode.clone(),
+        tz_offset_minutes: body
+            .tz_offset_minutes
+            .filter(|value| (-840..=840).contains(value))
+            .unwrap_or(current.tz_offset_minutes),
+    };
+    match push::update_subscription_preferences(&conn, current.id, &prefs, &rules).await {
+        Ok(subscription) => json_ok(subscription),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn heartbeat(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(body): Json<DeviceRequest>,
+) -> Response {
+    let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(current) => current,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_error(StatusCode::NOT_FOUND, "No subscription on this device.");
+    };
+    let tz = body
+        .tz_offset_minutes
+        .filter(|value| (-840..=840).contains(value))
+        .unwrap_or_else(|| crate::domain::tz_offset(&headers));
+    match push::touch_subscription(&conn, current.id, tz, body.clear_badge, auth::now_ts()).await {
+        Ok(()) => json_ok(serde_json::json!({ "ok": true })),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn delete_current(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<CurrentQuery>,
+) -> Response {
+    let Some(device_id) = resolve_device_id(query.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(current) => current,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_ok(serde_json::json!({ "ok": true }));
+    };
+    match push::delete_subscription(&conn, current.id).await {
+        Ok(()) => json_ok(serde_json::json!({ "ok": true })),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn delete_by_id(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(subscription) = (match push::get_subscription_by_id(&conn, id).await {
+        Ok(subscription) => subscription,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_ok(serde_json::json!({ "ok": true }));
+    };
+    if subscription.user_id != user.id {
+        return json_error(StatusCode::NOT_FOUND, "Subscription not found.");
+    }
+    match push::delete_subscription(&conn, id).await {
+        Ok(()) => json_ok(serde_json::json!({ "ok": true })),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn apply_to_my_devices(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(body): Json<DeviceRequest>,
+) -> Response {
+    let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(current) => current,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_error(StatusCode::NOT_FOUND, "No subscription on this device.");
+    };
+    match push::apply_preferences_to_my_devices(&conn, &current).await {
+        Ok(count) => json_ok(serde_json::json!({ "ok": true, "updated": count })),
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
+
+pub(super) async fn test_notification(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(body): Json<DeviceRequest>,
+) -> Response {
+    if state.push.is_none() {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Push notifications are not configured on this server.",
+        );
+    }
+    let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
+        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+    };
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    };
+    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+        Ok(current) => current,
+        Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }) else {
+        return json_error(StatusCode::NOT_FOUND, "Enable notifications on this device first.");
+    };
+    match push::enqueue_test(&state.db, &current).await {
+        Ok(()) => {
+            // Spawn a best-effort immediate flush pass through the worker's
+            // outbox on the next tick; the test endpoint must not block, but
+            // a short spawn keeps manual testing snappy on serverless hosts.
+            if let Some(config) = state.push.clone() {
+                let db = state.db.clone();
+                tokio::spawn(async move {
+                    let _ = push::flush_due_now(&db, &config).await;
+                });
+            }
+            json_ok(serde_json::json!({ "ok": true }))
+        }
+        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    }
+}
