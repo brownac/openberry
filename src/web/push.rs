@@ -1,13 +1,15 @@
 use axum::{
     extract::{Extension, Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use minijinja::{context, value::Serde};
 use serde::{Deserialize, Serialize};
 
-use super::helpers::tracker_title;
+use super::error::{render, AppError};
+use super::helpers::{maybe_fragment, pick_selected_child, tracker_title};
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
@@ -147,6 +149,90 @@ pub(super) async fn settings_view(
     })
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct NotificationItemView {
+    title: String,
+    body: String,
+    time_label: String,
+    icon_kind: String,
+}
+
+pub(super) async fn notifications_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_notifications_page(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_notifications_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = crate::domain::tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children_raw = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children_raw, headers);
+    let children = crate::domain::child_views(
+        &children_raw,
+        selected.as_ref().map(|child| child.id),
+        offset,
+        now,
+    );
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| children.iter().find(|view| view.id == child.id).cloned());
+    let push_view = settings_view(state, user, headers, &children_raw)
+        .await
+        .map_err(AppError::Internal)?;
+    let recent_raw = push::recent_notifications_for_user(&conn, user.id, 40)
+        .await
+        .unwrap_or_default();
+    let metric = user.is_metric();
+    let notification_prefs = &push_view.prefs;
+    let recent = recent_raw
+        .into_iter()
+        .take(20)
+        .map(|item| {
+            let (title, body) = push::render_notification(
+                &item.snapshot,
+                &item.action,
+                notification_prefs,
+                user.id,
+                metric,
+                now,
+            );
+            let icon_kind = match item.kind.as_str() {
+                "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth"
+                | "medicine" | "temperature" | "milestone" | "activity" => item.kind.clone(),
+                _ => "bell".to_string(),
+            };
+            NotificationItemView {
+                title,
+                body,
+                time_label: crate::domain::time_ago(item.sent_at, now),
+                icon_kind,
+            }
+        })
+        .collect::<Vec<_>>();
+    let ctx = context! {
+        title => "Notifications",
+        active_nav => "notifications",
+        user => Serde(user),
+        children => Serde(children.clone()),
+        selected_child => Serde(selected_view),
+        push => Serde(push_view),
+        recent => Serde(recent),
+    };
+    let html = maybe_fragment(headers, render(state, "notifications.html", ctx)?);
+    Ok((StatusCode::OK, Html(html)).into_response())
+}
+
 fn json_error(status: StatusCode, message: &str) -> Response {
     (status, Json(serde_json::json!({ "error": message }))).into_response()
 }
@@ -181,6 +267,8 @@ pub(super) struct DeviceRequest {
     tz_offset_minutes: Option<i32>,
     #[serde(default)]
     clear_badge: bool,
+    #[serde(default)]
+    clear_notifications: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -510,20 +598,35 @@ pub(super) async fn heartbeat(
         Ok(conn) => conn,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
     };
-    let Some(current) = (match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
+    let now = auth::now_ts();
+    let current = match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
         Ok(current) => current,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
-    }) else {
+    };
+    let Some(current) = current else {
+        if body.clear_notifications {
+            if let Err(err) = push::mark_notifications_cleared(&conn, user.id, now).await {
+                return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err);
+            }
+            return json_ok(serde_json::json!({ "ok": true }));
+        }
         return json_error(StatusCode::NOT_FOUND, "No subscription on this device.");
     };
     let tz = body
         .tz_offset_minutes
         .filter(|value| (-840..=840).contains(value))
         .unwrap_or_else(|| crate::domain::tz_offset(&headers));
-    match push::touch_subscription(&conn, current.id, tz, body.clear_badge, auth::now_ts()).await {
-        Ok(()) => json_ok(serde_json::json!({ "ok": true })),
-        Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
+    if let Err(err) =
+        push::touch_subscription(&conn, current.id, tz, body.clear_badge, now).await
+    {
+        return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err);
     }
+    if body.clear_notifications {
+        if let Err(err) = push::mark_notifications_cleared(&conn, user.id, now).await {
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err);
+        }
+    }
+    json_ok(serde_json::json!({ "ok": true }))
 }
 
 pub(super) async fn delete_current(

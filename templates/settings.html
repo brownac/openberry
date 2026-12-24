@@ -11,342 +11,221 @@
 {% if settings.error %}<div class="alert alert-error" role="alert">{{ settings.error }}</div>{% endif %}
 {% if settings.notice %}<div class="alert alert-success" role="status">{{ settings.notice }}</div>{% endif %}
 
-<div class="settings-grid">
-  <section class="card family-card">
-    <div class="card-head">
-      <h2>Family</h2>
-      <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
-    </div>
-    <form class="inline-form" method="post" action="/settings/family" data-settings-form>
-      <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
-      <button type="submit" class="btn btn-secondary">Save</button>
-    </form>
+<div class="settings-tabs" role="tablist" aria-label="Settings sections">
+  <button type="button" class="settings-tab is-active" id="settings-tab-family" role="tab" aria-selected="true" aria-controls="settings-panel-family" data-settings-tab="family">Family</button>
+  <button type="button" class="settings-tab" id="settings-tab-tracking" role="tab" aria-selected="false" aria-controls="settings-panel-tracking" data-settings-tab="tracking" tabindex="-1">Tracking</button>
+  <button type="button" class="settings-tab" id="settings-tab-apps" role="tab" aria-selected="false" aria-controls="settings-panel-apps" data-settings-tab="apps" tabindex="-1">Apps</button>
+  <button type="button" class="settings-tab" id="settings-tab-account" role="tab" aria-selected="false" aria-controls="settings-panel-account" data-settings-tab="account" tabindex="-1">Account</button>
+</div>
 
-    <div class="invite-box">
-      <span class="eyebrow">Caregiver invite code</span>
-      <div class="invite-code">
-        <code id="invite-code">{{ user.invite_code }}</code>
-        <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code">Copy code</button>
+<div class="settings-panel" id="settings-panel-family" role="tabpanel" aria-labelledby="settings-tab-family" data-settings-panel="family">
+  <div class="settings-grid">
+    <section class="card family-card">
+      <div class="card-head">
+        <h2>Family</h2>
+        <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
       </div>
-      <p class="field-hint">Share this code with another caregiver. They can enter it when they sign up, or join from this page.</p>
-    </div>
-
-    <ul class="member-list">
-      {% for member in settings.members %}
-      <li>
-        <span class="avatar avatar-small">{{ member.initial }}</span>
-        <div>
-          <strong>{{ member.name }}{% if member.is_you %} <em>you</em>{% endif %}</strong>
-          <small>{{ member.email }}</small>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-
-    <details class="join-details">
-      <summary>Use an invite code to join another family</summary>
-      <form class="inline-form" method="post" action="/settings/join">
-        <label>Invite code <input type="text" name="invite_code" placeholder="ABCD-EFGH" required minlength="8" maxlength="12" autocomplete="off"></label>
-        <button type="submit" class="btn btn-secondary">Join family</button>
+      <form class="inline-form" method="post" action="/settings/family" data-settings-form>
+        <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
+        <button type="submit" class="btn btn-secondary">Save</button>
       </form>
-      <p class="field-hint">Joining moves your account to the other family. Your children and logs stay with your current family.</p>
-    </details>
-  </section>
 
-  <section class="card children-settings-card">
-    <div class="card-head">
-      <h2>Children</h2>
-      <span>{{ settings.children|length }}</span>
-    </div>
-    {% if settings.children %}
-    <ul class="child-list">
-      {% for child in settings.children %}
-      <li>
-        <span class="child-avatar">{{ child.initial }}</span>
-        <div>
-          <strong>{{ child.name }}</strong>
-          <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+      <div class="invite-box">
+        <span class="eyebrow">Caregiver invite code</span>
+        <div class="invite-code">
+          <code id="invite-code">{{ user.invite_code }}</code>
+          <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code">Copy code</button>
         </div>
-      </li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-
-    <form class="form-card compact" method="post" action="/children">
-      <input type="hidden" name="next" value="/settings">
-      <span class="eyebrow">Add a child</span>
-      <div class="field-row">
-        <label>Name <input type="text" name="name" required maxlength="40" placeholder="e.g. Berry"></label>
-        <label>Birth date <input type="date" name="birth_date" required max="{{ today_date }}"></label>
-      </div>
-      <button type="submit" class="btn btn-secondary">Add child</button>
-    </form>
-  </section>
-
-  <section class="card import-card">
-    <div class="card-head">
-      <h2>Import from Huckleberry</h2>
-      <span>CSV export</span>
-    </div>
-    <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
-    <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
-    <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
-    {% if settings.children %}
-    <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
-      <div class="field-row">
-        <label>Child this file belongs to
-          <select name="child_id" required>
-            {% for child in settings.children %}
-            <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>Huckleberry CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
-      </div>
-      <button type="submit" class="btn btn-secondary">Review import</button>
-    </form>
-    {% include "import_jobs.html" %}
-    {% else %}
-    <p class="field-hint">Add a child above first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
-    {% endif %}
-  </section>
-
-  <section class="card units-card">
-    <div class="card-head">
-      <h2>Units</h2>
-      <span>Used for all logs</span>
-    </div>
-    <form method="post" action="/settings/units" class="unit-form" data-settings-form>
-      <label class="segment">
-        <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
-        <span>Imperial (oz, lb, in, °F)</span>
-      </label>
-      <label class="segment">
-        <input type="radio" name="units" value="metric" {% if settings.is_metric %}checked{% endif %}>
-        <span>Metric (ml, kg, cm, °C)</span>
-      </label>
-      <button type="submit" class="btn btn-secondary">Save units</button>
-    </form>
-  </section>
-
-  <section class="card tracking-card">
-    <div class="card-head">
-      <h2>What to track</h2>
-      <span>Applies to all children</span>
-    </div>
-    <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
-    <form method="post" action="/settings/tracking" class="tracking-form" data-settings-form>
-      <div class="tracking-list">
-        {% for option in settings.tracking_options %}
-        <label class="tracking-option">
-          <input type="checkbox" name="tracked" value="{{ option.kind }}" {% if option.enabled %}checked{% endif %}>
-          <span class="tracking-option-copy"><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
-        </label>
-        {% endfor %}
-      </div>
-      <button type="submit" class="btn btn-secondary">Save trackers</button>
-    </form>
-  </section>
-
-  <section class="card push-card" id="push-card" data-current-id="{{ settings.push.current_id }}"
-    {% if settings.push.configured and settings.push.vapid_public_key %}data-vapid-public-key="{{ settings.push.vapid_public_key }}"{% endif %}>
-    <div class="card-head">
-      <h2>Notifications on this device</h2>
-      <span>Web Push</span>
-    </div>
-    {% if settings.push.configured %}
-    <p class="field-hint" id="push-status" role="status">
-      {% if settings.push.subscribed %}Notifications are set up on this device.{% else %}Notifications are not enabled on this device yet.{% endif %}
-    </p>
-    <div class="push-actions">
-      <button type="button" class="btn btn-primary" id="push-enable-btn" {% if settings.push.subscribed %}hidden{% endif %}>Enable notifications</button>
-      <button type="button" class="btn btn-secondary" id="push-test-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Send test</button>
-      <button type="button" class="btn btn-secondary" id="push-clear-btn">Clear notifications</button>
-      <button type="button" class="btn btn-ghost" id="push-disable-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Turn off this device</button>
-    </div>
-
-    <form id="push-prefs-form" class="push-form" data-settings-form>
-      <div class="field-row">
-        <label>Preset
-          <select id="push-preset">
-            <option value="custom">Custom</option>
-            <option value="partner">Partner alerts</option>
-            <option value="everything">Everything, including me</option>
-            <option value="self">Only me</option>
-            <option value="quiet">Quiet — nothing</option>
-          </select>
-        </label>
-        <label>Message detail
-          <select id="push-detail-level">
-            <option value="minimal" {% if settings.push.prefs.detail_level == 'minimal' %}selected{% endif %}>Minimal</option>
-            <option value="standard" {% if settings.push.prefs.detail_level == 'standard' %}selected{% endif %}>Standard</option>
-            <option value="detailed" {% if settings.push.prefs.detail_level == 'detailed' %}selected{% endif %}>Detailed</option>
-          </select>
-        </label>
+        <p class="field-hint">Share this code with another caregiver. They can enter it when they sign up, or join from this page.</p>
       </div>
 
-      <div class="push-fieldset" role="group" aria-labelledby="push-notify-title">
-        <span class="push-fieldset-title" id="push-notify-title">Notify me about</span>
-        <div class="push-check-group">
-          <label class="push-check"><input type="checkbox" id="push-notify-others" {% if settings.push.prefs.notify_others %}checked{% endif %}> <span>Other caregivers</span></label>
-          <label class="push-check"><input type="checkbox" id="push-notify-self-other" {% if settings.push.prefs.notify_self_other_devices %}checked{% endif %}> <span>My activity on other devices</span></label>
-          <label class="push-check"><input type="checkbox" id="push-notify-origin" {% if settings.push.prefs.notify_origin_device %}checked{% endif %}> <span>My activity on this device</span></label>
-          <label class="push-check"><input type="checkbox" id="push-notify-external" {% if settings.push.prefs.notify_external_self %}checked{% endif %}> <span>AI/API actions taken as me</span></label>
-          <label class="push-check"><input type="checkbox" id="push-notify-import" {% if settings.push.prefs.notify_import_summary %}checked{% endif %}> <span>When a Huckleberry import finishes</span></label>
-          <label class="push-check"><input type="checkbox" id="push-enabled" {% if settings.push.prefs.enabled %}checked{% endif %}> <span>Enabled on this device</span></label>
-        </div>
-      </div>
-
-      <div class="push-fieldset" role="group" aria-labelledby="push-children-title">
-        <span class="push-fieldset-title" id="push-children-title">Children</span>
-        <div class="push-check-group">
-          <label class="push-check"><input type="checkbox" id="push-child-all" {% if not settings.push.prefs.child_ids %}checked{% endif %}> <span>All children</span></label>
-          {% for child in settings.children %}
-          <label class="push-check"><input type="checkbox" class="push-child-choice" value="{{ child.id }}" {% if not settings.push.prefs.child_ids or child.id in settings.push.prefs.child_ids %}checked{% endif %}> <span>{{ child.name }}</span></label>
-          {% endfor %}
-        </div>
-      </div>
-
-      <details class="push-details" open>
-        <summary>Activities and delays</summary>
-        <div class="push-details-body">
-          <p class="field-hint">Delay is in minutes, from the moment the entry is saved. `0` means send as soon as due. Delays on a serverless host are delivered when OpenBerry next wakes.</p>
-          <div class="push-rules">
-            {% for rule in settings.push.rules %}
-            <div class="push-rule" data-kind="{{ rule.kind }}" data-action="{{ rule.action }}">
-              <label class="push-check">
-                <input type="checkbox" class="push-rule-enabled" {% if rule.enabled %}checked{% endif %}>
-                <span><strong>{{ rule.kind_label }}</strong> · {{ rule.action_label }}</span>
-              </label>
-              <label class="push-delay">Delay <input type="number" class="push-rule-delay" value="{{ rule.delay_minutes }}" min="0" max="10080" step="1" inputmode="numeric"> min</label>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-      </details>
-
-      <details class="push-details">
-        <summary>Timing, badge and message</summary>
-        <div class="push-details-body">
-          <div class="field-row three">
-            <label>Quiet from <input type="time" id="push-quiet-start" value="{{ settings.push.quiet_start_label }}"></label>
-            <label>Quiet until <input type="time" id="push-quiet-end" value="{{ settings.push.quiet_end_label }}"></label>
-            <label>In quiet hours
-              <select id="push-quiet-mode">
-                <option value="defer" {% if settings.push.prefs.quiet_mode == 'defer' %}selected{% endif %}>Defer</option>
-                <option value="drop" {% if settings.push.prefs.quiet_mode == 'drop' %}selected{% endif %}>Drop</option>
-              </select>
-            </label>
-          </div>
-          <div class="field-row three">
-            <label>Time display
-              <select id="push-time-style">
-                <option value="relative" {% if settings.push.prefs.time_style == 'relative' %}selected{% endif %}>Elapsed</option>
-                <option value="clock" {% if settings.push.prefs.time_style == 'clock' %}selected{% endif %}>Clock time</option>
-              </select>
-            </label>
-            <label>Icon badge
-              <select id="push-badge-mode">
-                <option value="off" {% if settings.push.prefs.badge_mode == 'off' %}selected{% endif %}>Off</option>
-                <option value="one" {% if settings.push.prefs.badge_mode == 'one' %}selected{% endif %}>Show 1</option>
-                <option value="count" {% if settings.push.prefs.badge_mode == 'count' %}selected{% endif %}>Unread count</option>
-              </select>
-            </label>
-          </div>
-          <div class="push-check-group">
-            <label class="push-check"><input type="checkbox" id="push-show-child" {% if settings.push.prefs.show_child_name %}checked{% endif %}> <span>Show child name</span></label>
-            <label class="push-check"><input type="checkbox" id="push-show-actor" {% if settings.push.prefs.show_actor_name %}checked{% endif %}> <span>Show who logged it</span></label>
-            <label class="push-check"><input type="checkbox" id="push-show-details" {% if settings.push.prefs.show_details %}checked{% endif %}> <span>Show amounts, durations and measurements</span></label>
-            <label class="push-check"><input type="checkbox" id="push-show-free-text" {% if settings.push.prefs.show_free_text %}checked{% endif %}> <span>Show food/medicine/milestone text (never notes)</span></label>
-          </div>
-        </div>
-      </details>
-
-      <div class="push-actions">
-        <button type="submit" class="btn btn-primary" id="push-save-btn">Save notification settings</button>
-        <button type="button" class="btn btn-secondary" id="push-copy-btn" {% if not settings.push.subscribed %}hidden{% endif %}>Copy to my other devices</button>
-      </div>
-      <p class="field-hint">On iPhone/iPad, notifications require “Add to Home Screen” first, then reopen OpenBerry from that icon.</p>
-    </form>
-
-    {% if settings.push.devices %}
-    <details class="push-details">
-      <summary>My notification devices</summary>
       <ul class="member-list">
-        {% for device in settings.push.devices %}
+        {% for member in settings.members %}
         <li>
-          <span class="avatar avatar-small">{{ device.label[:1] }}</span>
+          <span class="avatar avatar-small">{{ member.initial }}</span>
           <div>
-            <strong>{{ device.label }}{% if device.is_current %} <em>this device</em>{% endif %}</strong>
-            <small>Last seen {{ device.last_seen_label }}{% if not device.enabled %} · paused{% endif %}</small>
+            <strong>{{ member.name }}{% if member.is_you %} <em>you</em>{% endif %}</strong>
+            <small>{{ member.email }}</small>
           </div>
-          <button type="button" class="btn btn-ghost" data-push-remove-device="{{ device.id }}">Remove</button>
         </li>
         {% endfor %}
       </ul>
-    </details>
-    {% endif %}
-    {% else %}
-    <p class="field-hint">Web Push is not configured on this server. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and optionally `VAPID_SUBJECT`, then restart OpenBerry. See the README’s “Web Push notifications” section.</p>
-    {% endif %}
-  </section>
 
-  <section class="card connections-card">
-    <div class="card-head">
-      <h2>Connected AI apps</h2>
-      <span>MCP</span>
-    </div>
-    <p>Let Claude, ChatGPT or another AI assistant log and read OpenBerry entries. Add a custom MCP connector in the app with this server's URL:</p>
-    <div class="invite-box">
-      <span class="eyebrow">MCP server URL</span>
-      <div class="invite-code">
-        <code id="mcp-url">{{ mcp_url }}</code>
-        <button type="button" class="btn btn-small btn-lime" data-copy="#mcp-url">Copy URL</button>
-      </div>
-      <p class="field-hint">You'll sign in here once to approve access. Revoking disconnects the app immediately.</p>
-    </div>
-    {% if settings.connections %}
-    <ul class="member-list">
-      {% for connection in settings.connections %}
-      <li>
-        <span>
-          <strong>{{ connection.name }}</strong> <em>{{ connection.scope_label }}</em>
-          <small>{{ connection.detail }}</small>
-        </span>
-        <form method="post" action="/settings/connections/{{ connection.id }}/revoke">
-          <button type="submit" class="btn btn-ghost">Revoke</button>
+      <details class="join-details">
+        <summary>Use an invite code to join another family</summary>
+        <form class="inline-form" method="post" action="/settings/join">
+          <label>Invite code <input type="text" name="invite_code" placeholder="ABCD-EFGH" required minlength="8" maxlength="12" autocomplete="off"></label>
+          <button type="submit" class="btn btn-secondary">Join family</button>
         </form>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="field-hint">No AI apps are connected yet.</p>
-    {% endif %}
-  </section>
+        <p class="field-hint">Joining moves your account to the other family. Your children and logs stay with your current family.</p>
+      </details>
+    </section>
 
-  <section class="card install-card">
-    <div class="card-head">
-      <h2>Install the app</h2>
-      <span>PWA</span>
-    </div>
-    <p>Add OpenBerry to your home screen. Timers can start offline; saving an entry needs a connection.</p>
-    <button type="button" class="btn btn-primary" id="install-btn" hidden>Install OpenBerry</button>
-    <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
-  </section>
+    <section class="card children-settings-card">
+      <div class="card-head">
+        <h2>Children</h2>
+        <span>{{ settings.children|length }}</span>
+      </div>
+      {% if settings.children %}
+      <ul class="child-list">
+        {% for child in settings.children %}
+        <li>
+          <span class="child-avatar">{{ child.initial }}</span>
+          <div>
+            <strong>{{ child.name }}</strong>
+            <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
 
-  <section class="card account-card">
-    <div class="card-head">
-      <h2>Account</h2>
-    </div>
-    <form class="inline-form" method="post" action="/settings/name" data-settings-form>
-      <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
-      <button type="submit" class="btn btn-secondary">Save</button>
-    </form>
-    <p><small>{{ user.email }}</small></p>
-    <form method="post" action="/logout">
-      <button type="submit" class="btn btn-ghost">Sign out</button>
-    </form>
-  </section>
+      <form class="form-card compact" method="post" action="/children">
+        <input type="hidden" name="next" value="/settings">
+        <span class="eyebrow">Add a child</span>
+        <div class="field-row">
+          <label>Name <input type="text" name="name" required maxlength="40" placeholder="e.g. Berry"></label>
+          <label>Birth date <input type="date" name="birth_date" required max="{{ today_date }}"></label>
+        </div>
+        <button type="submit" class="btn btn-secondary">Add child</button>
+      </form>
+    </section>
+  </div>
 </div>
+
+<div class="settings-panel" id="settings-panel-tracking" role="tabpanel" aria-labelledby="settings-tab-tracking" data-settings-panel="tracking" hidden>
+  <div class="settings-grid">
+    <section class="card units-card">
+      <div class="card-head">
+        <h2>Units</h2>
+        <span>Used for all logs</span>
+      </div>
+      <form method="post" action="/settings/units" class="unit-form" data-settings-form>
+        <label class="segment">
+          <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
+          <span>Imperial (oz, lb, in, °F)</span>
+        </label>
+        <label class="segment">
+          <input type="radio" name="units" value="metric" {% if settings.is_metric %}checked{% endif %}>
+          <span>Metric (ml, kg, cm, °C)</span>
+        </label>
+        <button type="submit" class="btn btn-secondary">Save units</button>
+      </form>
+    </section>
+
+    <section class="card tracking-card">
+      <div class="card-head">
+        <h2>What to track</h2>
+        <span>Applies to all children</span>
+      </div>
+      <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
+      <form method="post" action="/settings/tracking" class="tracking-form" data-settings-form>
+        <div class="tracking-list">
+          {% for option in settings.tracking_options %}
+          <label class="tracking-option">
+            <input type="checkbox" name="tracked" value="{{ option.kind }}" {% if option.enabled %}checked{% endif %}>
+            <span class="tracking-option-copy"><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
+          </label>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-secondary">Save trackers</button>
+      </form>
+    </section>
+
+    <section class="card import-card card-wide">
+      <div class="card-head">
+        <h2>Import from Huckleberry</h2>
+        <span>CSV export</span>
+      </div>
+      <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
+      <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
+      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
+      {% if settings.children %}
+      <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
+        <div class="field-row">
+          <label>Child this file belongs to
+            <select name="child_id" required>
+              {% for child in settings.children %}
+              <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Huckleberry CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+        </div>
+        <button type="submit" class="btn btn-secondary">Review import</button>
+      </form>
+      {% include "import_jobs.html" %}
+      {% else %}
+      <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<div class="settings-panel" id="settings-panel-apps" role="tabpanel" aria-labelledby="settings-tab-apps" data-settings-panel="apps" hidden>
+  <div class="settings-grid">
+    <section class="card connections-card">
+      <div class="card-head">
+        <h2>Connected AI apps</h2>
+        <span>MCP</span>
+      </div>
+      <p>Let Claude, ChatGPT or another AI assistant log and read OpenBerry entries. Add a custom MCP connector in the app with this server's URL:</p>
+      <div class="invite-box">
+        <span class="eyebrow">MCP server URL</span>
+        <div class="invite-code">
+          <code id="mcp-url">{{ mcp_url }}</code>
+          <button type="button" class="btn btn-small btn-lime" data-copy="#mcp-url">Copy URL</button>
+        </div>
+        <p class="field-hint">You'll sign in here once to approve access. Revoking disconnects the app immediately.</p>
+      </div>
+      {% if settings.connections %}
+      <ul class="member-list">
+        {% for connection in settings.connections %}
+        <li>
+          <span>
+            <strong>{{ connection.name }}</strong> <em>{{ connection.scope_label }}</em>
+            <small>{{ connection.detail }}</small>
+          </span>
+          <form method="post" action="/settings/connections/{{ connection.id }}/revoke">
+            <button type="submit" class="btn btn-ghost">Revoke</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="field-hint">No AI apps are connected yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card install-card">
+      <div class="card-head">
+        <h2>Install the app</h2>
+        <span>PWA</span>
+      </div>
+      <p>Add OpenBerry to your home screen. Timers can start offline; saving an entry needs a connection.</p>
+      <button type="button" class="btn btn-primary" id="install-btn" hidden>Install OpenBerry</button>
+      <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
+    </section>
+  </div>
+</div>
+
+<div class="settings-panel" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" data-settings-panel="account" hidden>
+  <div class="settings-grid">
+    <section class="card account-card">
+      <div class="card-head">
+        <h2>Account</h2>
+        <span>{{ user.email }}</span>
+      </div>
+      <form class="inline-form" method="post" action="/settings/name" data-settings-form>
+        <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
+        <button type="submit" class="btn btn-secondary">Save</button>
+      </form>
+      <form method="post" action="/logout" class="account-signout">
+        <button type="submit" class="btn btn-ghost">Sign out</button>
+      </form>
+    </section>
+  </div>
+</div>
+
 <button type="button" id="settings-floating-save" class="btn btn-primary floating-save" hidden>Save changes</button>
 {% endblock %}

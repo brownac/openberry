@@ -994,12 +994,14 @@
     "/app": "home",
     "/reports": "reports",
     "/insights": "insights",
+    "/notifications": "notifications",
     "/settings": "settings"
   };
   var TAB_TITLES = {
     home: "Today",
     reports: "Reports",
     insights: "Insights",
+    notifications: "Notifications",
     settings: "Settings"
   };
   var NAV_CACHE_TTL = 30000;
@@ -1099,6 +1101,7 @@
       window.htmx.process(main);
     }
     markSettingsClean();
+    setupSettingsTabs();
     if (pushCard()) refreshPushState();
     syncHomeTimers();
     if (focusMain) {
@@ -1690,13 +1693,14 @@
             return registration.pushManager.getSubscription();
           })
           .then(function (subscription) {
-            if (!subscription) return null;
+            if (subscription) window.hbPushSubscription = subscription;
             return pushRequest("/push/subscriptions/heartbeat", {
               method: "POST",
               body: JSON.stringify({
                 device_id: pushDeviceId(),
                 tz_offset_minutes: pushTzOffset(),
-                clear_badge: true
+                clear_badge: true,
+                clear_notifications: true
               })
             });
           })
@@ -1954,6 +1958,82 @@
     syncExistingPushOnLoad();
     if (pushCard()) refreshPushState();
   });
+
+  // ------------------------------------------------------- Settings tabs
+  var SETTINGS_TAB_KEY = "hb_settings_tab";
+
+  function activateSettingsTab(name, updateUrl) {
+    var tabs = document.querySelectorAll("[data-settings-tab]");
+    if (!tabs.length) return;
+    var valid = false;
+    tabs.forEach(function (tab) {
+      if (tab.getAttribute("data-settings-tab") === name) valid = true;
+    });
+    if (!valid) name = tabs[0].getAttribute("data-settings-tab");
+    tabs.forEach(function (tab) {
+      var on = tab.getAttribute("data-settings-tab") === name;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.setAttribute("tabindex", on ? "0" : "-1");
+    });
+    document.querySelectorAll("[data-settings-panel]").forEach(function (panel) {
+      panel.hidden = panel.getAttribute("data-settings-panel") !== name;
+    });
+    try {
+      window.sessionStorage.setItem(SETTINGS_TAB_KEY, name);
+    } catch (error) {}
+    if (updateUrl && window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search + "#" + name
+      );
+    }
+  }
+
+  function setupSettingsTabs() {
+    var tabs = document.querySelectorAll("[data-settings-tab]");
+    if (!tabs.length) return;
+    var wanted = "";
+    if (window.location.pathname === "/settings" && window.location.hash) {
+      wanted = window.location.hash.slice(1);
+    }
+    if (!wanted) {
+      try {
+        wanted = window.sessionStorage.getItem(SETTINGS_TAB_KEY) || "";
+      } catch (error) {}
+    }
+    activateSettingsTab(wanted || "family", false);
+  }
+
+  document.addEventListener("click", function (event) {
+    var tab =
+      event.target && event.target.closest ? event.target.closest("[data-settings-tab]") : null;
+    if (!tab) return;
+    event.preventDefault();
+    activateSettingsTab(tab.getAttribute("data-settings-tab"), true);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var tab =
+      event.target && event.target.closest ? event.target.closest("[data-settings-tab]") : null;
+    if (!tab) return;
+    var keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+    if (keys.indexOf(event.key) === -1) return;
+    var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-settings-tab]"));
+    var index = tabs.indexOf(tab);
+    if (index === -1) return;
+    var next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    event.preventDefault();
+    activateSettingsTab(tabs[next].getAttribute("data-settings-tab"), true);
+    tabs[next].focus();
+  });
+
+  setupSettingsTabs();
 
   // ------------------------------------------------------- Floating settings save
   var activeSettingsForm = null;
