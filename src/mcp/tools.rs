@@ -1804,6 +1804,9 @@ pub async fn call_tool(
             Ok((format!("Nursing side: {side}."), value))
         }
         "finish_nursing_timer" => {
+            if !user.tracks("nursing") {
+                return Err(tracker_off("nursing"));
+            }
             let child = resolve_child(&conn, user, &args).await?;
             let note = clean_note(args.string("note")?.as_deref())?;
             let before = db::active_nursing(&conn, user.family_id, child.id)
@@ -1813,10 +1816,8 @@ pub async fn call_tool(
             let outcome = db::finish_nursing(&conn, user.family_id, child.id, user.id, now, note)
                 .await
                 .map_err(|_| "database error".to_string())?;
-            if matches!(outcome, db::NursingFinishOutcome::Saved) {
-                if let Ok(Some(saved)) =
-                    db::latest_by_kind(&conn, user.family_id, child.id, "nursing").await
-                {
+            if let db::NursingFinishOutcome::Saved(event_id) = &outcome {
+                if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, *event_id).await {
                     push::enqueue_for_event(
                         db,
                         &saved,
@@ -1834,7 +1835,7 @@ pub async fn call_tool(
                 }
             }
             let text = match outcome {
-                db::NursingFinishOutcome::Saved => "Nursing logged.".to_string(),
+                db::NursingFinishOutcome::Saved(_) => "Nursing logged.".to_string(),
                 db::NursingFinishOutcome::Empty => {
                     "That nursing session was empty, so it was not saved.".to_string()
                 }
