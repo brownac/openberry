@@ -1819,6 +1819,15 @@ button.tile .tile-plus {
   text-overflow: ellipsis;
 }
 
+.recent-copy p.recent-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .log-badge {
   width: var(--badge-size);
   height: var(--badge-size);
