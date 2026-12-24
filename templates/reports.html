@@ -17,6 +17,7 @@
     <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
     {% endif %}
   </div>
+  <a class="btn btn-secondary" href="/export.csv" download>Export CSV</a>
 </div>
 {% if not reports.is_today %}
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
