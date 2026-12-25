@@ -1,0 +1,87 @@
+# CircleCI configuration migrated from .gitlab-ci.yml.
+#
+# Deploys to Vercel use source deploy (not `vercel build` + `deploy --prebuilt`):
+# the project deploys as a Docker container and Vercel builds the image remotely.
+#
+# Required CircleCI project environment variables:
+#   VERCEL_TOKEN        Vercel token (masked)
+#   VERCEL_ORG_ID       Vercel org ID
+#   VERCEL_PROJECT_ID   Vercel project ID
+# The Vercel CLI reads them from the environment; do not pass --token on the
+# command line.
+
+version: 2.1
+
+jobs:
+  test:
+    docker:
+      - image: rust:1-bookworm
+    steps:
+      - checkout
+      - run:
+          name: Run Rust tests
+          command: cargo test
+
+  frontend_test:
+    docker:
+      - image: node:24
+    steps:
+      - checkout
+      - run:
+          name: Check frontend assets
+          command: |
+            node --check static/app.js
+            node --check static/sw.js
+            node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
+
+  deploy_preview:
+    docker:
+      - image: node:24
+    steps:
+      - checkout
+      - run:
+          name: Install Vercel CLI
+          command: npm install --global vercel@69
+      - run:
+          name: Pull Vercel preview environment
+          command: vercel pull --yes --environment=preview --git-branch="$CIRCLE_BRANCH"
+      - run:
+          name: Deploy preview to Vercel
+          command: vercel deploy --meta circleDeployment=1 --meta commitRef="$CIRCLE_BRANCH"
+
+  deploy_production:
+    docker:
+      - image: node:24
+    steps:
+      - checkout
+      - run:
+          name: Install Vercel CLI
+          command: npm install --global vercel@69
+      - run:
+          name: Pull Vercel production environment
+          command: vercel pull --yes --environment=production
+      - run:
+          name: Deploy production to Vercel
+          command: vercel deploy --prod --meta circleDeployment=1 --meta commitRef="$CIRCLE_BRANCH"
+
+workflows:
+  test_and_deploy:
+    jobs:
+      - test
+      - frontend_test
+      - deploy_preview:
+          requires:
+            - test
+            - frontend_test
+          filters:
+            branches:
+              ignore:
+                - main
+      - deploy_production:
+          requires:
+            - test
+            - frontend_test
+          filters:
+            branches:
+              only:
+                - main
