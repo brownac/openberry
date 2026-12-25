@@ -313,9 +313,9 @@
       <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       <fieldset class="segmented">
         <legend>What was in it?</legend>
-        <label><input type="radio" name="subtype" value="wet" checked><span>Wet</span></label>
-        <label><input type="radio" name="subtype" value="dirty"><span>Dirty</span></label>
-        <label><input type="radio" name="subtype" value="both"><span>Wet + dirty</span></label>
+        <label><input type="radio" name="subtype" value="wet"{% if home.diaper_last_subtype != "dirty" and home.diaper_last_subtype != "both" %} checked{% endif %}><span>Wet</span></label>
+        <label><input type="radio" name="subtype" value="dirty"{% if home.diaper_last_subtype == "dirty" %} checked{% endif %}><span>Dirty</span></label>
+        <label><input type="radio" name="subtype" value="both"{% if home.diaper_last_subtype == "both" %} checked{% endif %}><span>Wet + dirty</span></label>
       </fieldset>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save diaper</button>
