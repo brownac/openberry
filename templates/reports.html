@@ -25,7 +25,9 @@
   <div class="export-actions">
     <button type="button" class="btn btn-secondary" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
     <a class="btn btn-secondary" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
-    <a class="text-link" href="/export.csv" download>All logs</a>
+    <a class="text-link" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+    <a class="text-link" href="/export.csv" download>All logs CSV</a>
+    <a class="text-link" href="/export.json" download>All logs JSON</a>
   </div>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 </div>
