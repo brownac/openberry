@@ -116,7 +116,7 @@ async fn run_import_job(conn: &Connection, job: &Job) -> Result<String, String> 
     )
     .await?;
     let imported_count = prepared.events.len() as i64;
-    insert_prepared_import(conn, &prepared).await?;
+    insert_prepared_import(conn, job.family_id, job.child_id, &prepared).await?;
     let actor_name = crate::auth::load_user_by_id_conn(conn, job.user_id)
         .await
         .ok()
@@ -168,11 +168,24 @@ pub async fn prepare_import_for_child(
 
 pub async fn insert_prepared_import(
     conn: &Connection,
+    family_id: i64,
+    child_id: i64,
     prepared: &importer::PreparedImport,
 ) -> Result<(), String> {
     let total = prepared.events.len();
     let mut inserted = 0usize;
     for event in &prepared.events {
+        // The child can be deleted while a queued import is running. Re-check so
+        // we don't insert orphaned events for a removed profile.
+        if db::get_child(conn, family_id, child_id)
+            .await
+            .map_err(|err| format!("database: {err}"))?
+            .is_none()
+        {
+            return Err(format!(
+                "Import stopped after {inserted} of {total} entries because the child profile no longer exists."
+            ));
+        }
         if let Err(err) = db::insert_event(conn, event).await {
             tracing::error!(error = %err, inserted, "huckleberry import stopped");
             return Err(format!(
@@ -183,4 +196,71 @@ pub async fn insert_prepared_import(
         inserted += 1;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+    use crate::importer::{ImportReport, PreparedImport};
+
+    #[tokio::test]
+    async fn insert_prepared_import_aborts_when_child_was_deleted() {
+        let path = format!(
+            "file:/tmp/openberry-jobs-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            libsql::params![crate::db::DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let prepared = PreparedImport {
+            events: vec![crate::db::NewEvent {
+                family_id: 1,
+                child_id: 10,
+                kind: "diaper".to_string(),
+                started_at: now - 60,
+                subtype: Some("wet".to_string()),
+                created_by: 1,
+                created_at: now,
+                ..Default::default()
+            }],
+            report: ImportReport::default(),
+        };
+
+        // Simulate the child being deleted after the job was queued.
+        conn.execute("DELETE FROM children WHERE id = 10", ()).await.unwrap();
+
+        let err = insert_prepared_import(&conn, 1, 10, &prepared)
+            .await
+            .unwrap_err();
+        assert!(err.contains("child profile no longer exists"));
+
+        let count = {
+            let mut rows = conn.query("SELECT COUNT(*) FROM events", ()).await.unwrap();
+            let row = rows.next().await.unwrap().unwrap();
+            row.get::<i64>(0).unwrap()
+        };
+        assert_eq!(count, 0);
+    }
 }
