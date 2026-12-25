@@ -46,7 +46,7 @@ jobs:
           command: npx playwright install --with-deps chromium
       - run:
           name: Run frontend smoke tests
-          command: npx playwright test e2e/smoke.spec.ts"
+          command: npx playwright test e2e/smoke.spec.ts
 
   deploy_preview:
     docker:
