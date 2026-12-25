@@ -176,7 +176,7 @@ pub(crate) async fn build_home_view(
     } else {
         None
     };
-    let nursing_tile = NursingTileView {
+    let mut nursing_tile = NursingTileView {
         summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
         timer: nursing_timer,
     };
@@ -288,6 +288,76 @@ pub(crate) async fn build_home_view(
                     if tile.summary != "Tap to log" {
                         tile.summary = format!("{} · {} today", tile.summary, parts.join(", "));
                     }
+                }
+            }
+        }
+    }
+
+    // Show today's nursing total on the nursing tile so caregivers can see daily feeding time at a glance.
+    // Count only sessions that started today, matching the day-summary semantics.
+    if tracking.nursing {
+        let nursing_minutes_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "nursing")
+            .filter(|event| event.started_at >= day_start && event.started_at < day_end)
+            .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+            .sum();
+        if nursing_minutes_today > 0 && nursing_tile.summary != "Tap to log" {
+            nursing_tile.summary = format!(
+                "{} · {} today",
+                nursing_tile.summary,
+                format_duration_short(nursing_minutes_today * 60)
+            );
+        }
+    }
+
+    // Show today's pumping total on the pumping tile so caregivers can see daily output at a glance.
+    if tracking.pumping {
+        let pump_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "pumping")
+            .collect();
+        if !pump_events_today.is_empty() {
+            let pump_ml_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.amount_ml)
+                .sum();
+            let pump_minutes_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.duration_minutes)
+                .sum();
+            let today_total = if pump_ml_today > 0 {
+                domain::volume_ml_text(pump_ml_today, metric)
+            } else if pump_minutes_today > 0 {
+                format_duration_short(pump_minutes_today * 60)
+            } else {
+                String::new()
+            };
+            if !today_total.is_empty() {
+                if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "pumping") {
+                    if tile.summary != "Tap to log" {
+                        tile.summary = format!("{} · {} today", tile.summary, today_total);
+                    }
+                }
+            }
+        }
+    }
+
+    // Show today's solids count on the solids tile so caregivers can see meal frequency at a glance.
+    if tracking.solids {
+        let solids_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "solids")
+            .count();
+        if solids_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "solids") {
+                if tile.summary != "Tap to log" {
+                    let label = if solids_count_today == 1 {
+                        "1 meal today".to_string()
+                    } else {
+                        format!("{solids_count_today} meals today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
                 }
             }
         }
