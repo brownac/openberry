@@ -150,6 +150,9 @@ pub async fn prepare_import_for_child(
     let existing = db::events_for_child(conn, family_id, child.id)
         .await
         .map_err(|err| format!("database: {err}"))?;
+    let tracked_kinds = db::get_family_tracked_kinds(conn, family_id)
+        .await
+        .map_err(|err| format!("database: {err}"))?;
     let ctx = importer::ImportContext {
         family_id,
         child_id: child.id,
@@ -158,6 +161,7 @@ pub async fn prepare_import_for_child(
         now,
         offset,
         earliest_ts,
+        tracked_kinds,
     };
     importer::prepare_import(text, &ctx, &existing)
 }
