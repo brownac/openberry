@@ -42,8 +42,86 @@ pub(crate) struct ReportsView {
     pub(crate) total_logs: usize,
     pub(crate) query: String,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_sleep_total: String,
+    pub(crate) week_sleep_avg: String,
+    pub(crate) week_feeds_total: i64,
+    pub(crate) week_nursing_total: String,
+    pub(crate) week_bottle_total: String,
+    pub(crate) week_diapers_total: i64,
+    pub(crate) week_pumping_total: i64,
+    pub(crate) week_solids_total: i64,
+    pub(crate) week_medicines_total: i64,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
+    pub(crate) summary_text: String,
+}
+
+fn build_summary_text(
+    child_name: &str,
+    date: NaiveDate,
+    tracking: &TrackingFlags,
+    summary: &TodaySummary,
+    day_events_asc: &[Event],
+    offset: i32,
+    now: i64,
+    metric: bool,
+) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
+
+    let mut totals: Vec<String> = Vec::new();
+    if tracking.sleep {
+        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+    }
+    if tracking.feeds {
+        totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+    }
+    if tracking.diaper {
+        totals.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+    }
+    if tracking.pumping {
+        totals.push(format!(
+            "🥛 Pumping: {} ({})",
+            summary.pumping, summary.pumping_hint
+        ));
+    }
+    if tracking.solids {
+        totals.push(format!("🥣 Solids: {} ({})", summary.solids, summary.solids_hint));
+    }
+    if tracking.medicine {
+        totals.push(format!(
+            "💊 Medicine: {} ({})",
+            summary.medicines, summary.medicines_hint
+        ));
+    }
+    if tracking.temperature {
+        totals.push(format!(
+            "🌡️ Temperature: {} ({})",
+            summary.temperature, summary.temperature_hint
+        ));
+    }
+    if !totals.is_empty() {
+        lines.push(String::new());
+        lines.extend(totals);
+    }
+
+    if !day_events_asc.is_empty() {
+        lines.push(String::new());
+        lines.push("📋 Logs:".to_string());
+        for event in day_events_asc {
+            let view = event_view(event, offset, now, metric);
+            let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
+            if !view.note.is_empty() {
+                line.push_str(&format!(" — Note: {}", view.note));
+            }
+            lines.push(line);
+        }
+    } else {
+        lines.push(String::new());
+        lines.push("No logs for this day.".to_string());
+    }
+
+    lines.join("\n")
 }
 
 pub(crate) async fn build_reports_view(
@@ -105,6 +183,91 @@ pub(crate) async fn build_reports_view(
         day_end + 60,
     )
     .await?;
+
+    let week_feeds_total = if tracking.feeds {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                matches!(event.kind.as_str(), "nursing" | "bottle")
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_diapers_total = if tracking.diaper {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_pumping_total = if tracking.pumping {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "pumping"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_solids_total = if tracking.solids {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "solids"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_medicines_total = if tracking.medicine {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "medicine"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+
+    let (week_nursing_minutes, week_bottle_ml) = if tracking.feeds {
+        let mut nursing_minutes = 0i64;
+        let mut bottle_ml = 0i64;
+        for event in &sleep_raw {
+            if event.started_at < week_start || event.started_at >= day_end {
+                continue;
+            }
+            match event.kind.as_str() {
+                "nursing" => {
+                    nursing_minutes +=
+                        event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
+                }
+                "bottle" => {
+                    bottle_ml += event.amount_ml.unwrap_or(0);
+                }
+                _ => {}
+            }
+        }
+        (nursing_minutes, bottle_ml)
+    } else {
+        (0, 0)
+    };
+
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
         .filter(|event| event.kind == "sleep")
@@ -121,6 +284,29 @@ pub(crate) async fn build_reports_view(
     } else {
         Vec::new()
     };
+    let (week_sleep_total, week_sleep_avg) = if tracking.sleep {
+        let total_secs: i64 = (0..7)
+            .map(|index| {
+                let date = week_start_date + Duration::days(index);
+                let (start, end) = day_bounds(date, offset);
+                domain::sleep_secs_in_range(&sleep_events, start, end, now)
+            })
+            .sum();
+        let total = if total_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(total_secs)
+        };
+        let avg_secs = total_secs / 7;
+        let avg = if avg_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(avg_secs)
+        };
+        (total, avg)
+    } else {
+        (String::new(), String::new())
+    };
 
     let now_pct = if selected_date == today {
         let span = (day_end - day_start).max(1) as f64;
@@ -133,6 +319,16 @@ pub(crate) async fn build_reports_view(
     };
 
     let today_for_age = local_date(now, offset);
+    let summary_text = build_summary_text(
+        &child.name,
+        selected_date,
+        &tracking,
+        &summary,
+        &day_events_asc,
+        offset,
+        now,
+        metric,
+    );
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
         date_label: format_date_long(selected_date),
@@ -153,7 +349,17 @@ pub(crate) async fn build_reports_view(
         total_logs,
         query: String::new(),
         week,
+        week_sleep_total,
+        week_sleep_avg,
+        week_feeds_total,
+        week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
+        week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
+        week_diapers_total,
+        week_pumping_total,
+        week_solids_total,
+        week_medicines_total,
         now_pct,
+        summary_text,
     })
 }
 
@@ -239,7 +445,7 @@ async fn render_reports_page(
     Ok(Html(html).into_response())
 }
 
-fn export_filename(child_name: &str) -> String {
+fn export_filename(child_name: &str, date: Option<NaiveDate>, ext: &str) -> String {
     let cleaned: String = child_name
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { '-' })
@@ -249,10 +455,14 @@ fn export_filename(child_name: &str) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    if cleaned.is_empty() {
-        "openberry-logs.csv".to_string()
+    let base = if cleaned.is_empty() {
+        "openberry".to_string()
     } else {
-        format!("openberry-{cleaned}-logs.csv")
+        format!("openberry-{cleaned}")
+    };
+    match date {
+        Some(date) => format!("{base}-logs-{}.{ext}", date.format("%Y-%m-%d")),
+        None => format!("{base}-logs.{ext}"),
     }
 }
 
@@ -260,8 +470,9 @@ pub(super) async fn export_csv(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_export_csv(&state, &user, &headers).await {
+    match render_export_csv(&state, &user, &headers, query.date.as_deref()).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -271,6 +482,7 @@ async fn render_export_csv(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
+    date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
@@ -278,14 +490,156 @@ async fn render_export_csv(
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let events = db::events_for_child(&conn, user.family_id, child.id).await?;
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let selected_date = date_raw.and_then(parse_date);
+    let events = if let Some(selected_date) = selected_date {
+        let (day_start, day_end) = day_bounds(selected_date, offset);
+        let raw = db::events_in_range(
+            &conn,
+            user.family_id,
+            child.id,
+            day_start - 2 * 86400,
+            day_end + 60,
+        )
+        .await?;
+        let now = auth::now_ts();
+        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
+    } else {
+        filter_tracked_events(
+            &db::events_for_child(&conn, user.family_id, child.id).await?,
+            &tracking,
+        )
+    };
     let body = domain::events_csv(&events, offset, user.is_metric());
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "text/csv; charset=utf-8");
     set_header(
         &mut response,
         "content-disposition",
-        &format!("attachment; filename=\"{}\"", export_filename(&child.name)),
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, selected_date, "csv")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+#[derive(Serialize)]
+struct ExportEvent {
+    id: i64,
+    kind: String,
+    started_at: i64,
+    started_at_utc: String,
+    started_at_local: String,
+    ended_at: Option<i64>,
+    ended_at_utc: Option<String>,
+    ended_at_local: Option<String>,
+    amount_ml: Option<i64>,
+    duration_minutes: Option<i64>,
+    left_minutes: Option<i64>,
+    right_minutes: Option<i64>,
+    label: Option<String>,
+    dose: Option<String>,
+    subtype: Option<String>,
+    note: Option<String>,
+    weight_g: Option<i64>,
+    height_mm: Option<i64>,
+    head_mm: Option<i64>,
+    temperature_c: Option<f64>,
+    created_by: String,
+}
+
+fn utc_rfc3339(ts: i64) -> String {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0)
+        .map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .unwrap_or_default()
+}
+
+fn export_events_json(events: &[Event], offset: i32) -> String {
+    let items: Vec<ExportEvent> = events
+        .iter()
+        .map(|event| ExportEvent {
+            id: event.id,
+            kind: event.kind.clone(),
+            started_at: event.started_at,
+            started_at_utc: utc_rfc3339(event.started_at),
+            started_at_local: domain::format_local_input(event.started_at, offset),
+            ended_at: event.ended_at,
+            ended_at_utc: event.ended_at.map(utc_rfc3339),
+            ended_at_local: event.ended_at.map(|ts| domain::format_local_input(ts, offset)),
+            amount_ml: event.amount_ml,
+            duration_minutes: event.duration_minutes,
+            left_minutes: event.left_minutes,
+            right_minutes: event.right_minutes,
+            label: event.label.clone(),
+            dose: event.dose.clone(),
+            subtype: event.subtype.clone(),
+            note: event.note.clone(),
+            weight_g: event.weight_g,
+            height_mm: event.height_mm,
+            head_mm: event.head_mm,
+            temperature_c: event.temperature_c,
+            created_by: event.created_by_name.clone(),
+        })
+        .collect();
+    serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub(super) async fn export_json(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_export_json(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_json(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let selected_date = date_raw.and_then(parse_date);
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let events = if let Some(selected_date) = selected_date {
+        let (day_start, day_end) = day_bounds(selected_date, offset);
+        let raw = db::events_in_range(
+            &conn,
+            user.family_id,
+            child.id,
+            day_start - 2 * 86400,
+            day_end + 60,
+        )
+        .await?;
+        let now = auth::now_ts();
+        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
+    } else {
+        filter_tracked_events(
+            &db::events_for_child(&conn, user.family_id, child.id).await?,
+            &tracking,
+        )
+    };
+    let body = export_events_json(&events, offset);
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, selected_date, "json")
+        ),
     );
     set_header(&mut response, "cache-control", "no-store");
     Ok(response)
@@ -293,7 +647,10 @@ async fn render_export_csv(
 
 #[cfg(test)]
 mod tests {
-    use super::{export_filename, query_matches};
+    use super::{export_events_json, export_filename, query_matches};
+    use crate::db::Event;
+    use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
+    use chrono::NaiveDate;
 
     #[test]
     fn query_matches_is_case_insensitive_and_ignores_blank_queries() {
@@ -306,11 +663,121 @@ mod tests {
 
     #[test]
     fn export_filename_is_plain_ascii() {
-        assert_eq!(export_filename("Berry"), "openberry-berry-logs.csv");
+        assert_eq!(export_filename("Berry", None, "csv"), "openberry-berry-logs.csv");
         assert_eq!(
-            export_filename("Anne Marie / O'Neil"),
+            export_filename("Anne Marie / O'Neil", None, "csv"),
             "openberry-anne-marie-o-neil-logs.csv"
         );
-        assert_eq!(export_filename("   "), "openberry-logs.csv");
+        assert_eq!(export_filename("   ", None, "csv"), "openberry-logs.csv");
+    }
+
+    #[test]
+    fn export_filename_includes_date_when_scoped() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        assert_eq!(
+            export_filename("Berry", Some(date), "csv"),
+            "openberry-berry-logs-2026-12-24.csv"
+        );
+    }
+
+    #[test]
+    fn export_filename_supports_json_extension() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        assert_eq!(
+            export_filename("Berry", Some(date), "json"),
+            "openberry-berry-logs-2026-12-24.json"
+        );
+        assert_eq!(export_filename("Berry", None, "json"), "openberry-berry-logs.json");
+    }
+
+    #[test]
+    fn export_events_json_includes_key_fields() {
+        let events = vec![Event {
+            id: 7,
+            kind: "bottle".to_string(),
+            started_at: 1_766_263_200,
+            amount_ml: Some(120),
+            note: Some("after nap".to_string()),
+            created_by_name: "Sam".to_string(),
+            ..Default::default()
+        }];
+        let json = export_events_json(&events, 0);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value[0]["id"], 7);
+        assert_eq!(value[0]["kind"], "bottle");
+        assert_eq!(value[0]["amount_ml"], 120);
+        assert_eq!(value[0]["note"], "after nap");
+        assert_eq!(value[0]["created_by"], "Sam");
+        assert_eq!(value[0]["started_at_utc"], "2025-12-20T20:40:00Z");
+    }
+
+    #[test]
+    fn export_hides_untracked_kinds() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let events = vec![
+            Event {
+                id: 1,
+                family_id: 1,
+                child_id: 1,
+                kind: "sleep".to_string(),
+                started_at: 1_700_000_000,
+                ended_at: Some(1_700_003_600),
+                created_by: 1,
+                created_at: 1_700_000_000,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                family_id: 1,
+                child_id: 1,
+                kind: "diaper".to_string(),
+                started_at: 1_700_000_100,
+                created_by: 1,
+                created_at: 1_700_000_100,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+        ];
+        let filtered = filter_tracked_events(&events, &tracking);
+        let csv = events_csv(&filtered, 0, true);
+        assert!(csv.contains("sleep"));
+        assert!(!csv.contains("diaper"));
+    }
+
+    #[test]
+    fn export_json_hides_untracked_kinds() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let events = vec![
+            Event {
+                id: 1,
+                family_id: 1,
+                child_id: 1,
+                kind: "sleep".to_string(),
+                started_at: 1_700_000_000,
+                ended_at: Some(1_700_003_600),
+                created_by: 1,
+                created_at: 1_700_000_000,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                family_id: 1,
+                child_id: 1,
+                kind: "diaper".to_string(),
+                started_at: 1_700_000_100,
+                created_by: 1,
+                created_at: 1_700_000_100,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+        ];
+        let filtered = filter_tracked_events(&events, &tracking);
+        let json = export_events_json(&filtered, 0);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value.as_array().unwrap().len(), 1);
+        assert_eq!(value[0]["kind"], "sleep");
+        assert!(!json.contains("\"diaper\""));
     }
 }

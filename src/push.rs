@@ -996,6 +996,21 @@ pub async fn cancel_pending_for_event(
     Ok(())
 }
 
+pub async fn cancel_pending_for_kind(
+    conn: &Connection,
+    family_id: i64,
+    kind: &str,
+    reason: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE push_deliveries SET status = 'cancelled', last_error = ?1 WHERE family_id = ?2 AND kind = ?3 AND status = 'pending'",
+        params![reason, family_id, kind],
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
 pub async fn cancel_pending_for_dedupe_contains(
     db: &Db,
     needle: &str,
@@ -1968,6 +1983,62 @@ mod tests {
         assert!(recipient_allowed(&sub, &context(10, SOURCE_MCP), None));
         sub.notify_external_self = false;
         assert!(!recipient_allowed(&sub, &context(10, SOURCE_MCP), None));
+    }
+
+    #[tokio::test]
+    async fn cancel_pending_for_kind_only_cancels_matching_kind() {
+        let path = format!(
+            "file:/tmp/openberry-push-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = crate::db::Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            libsql::params![crate::db::DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, created_at, last_seen_at) VALUES (1, 1, 1, 'dev', 'https://example.test/sub', 'p', 'a', '', ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        for (id, kind, key) in [(1i64, "bottle", "k1"), (2i64, "sleep", "k2")] {
+            conn.execute(
+                "INSERT INTO push_deliveries (id, subscription_id, family_id, user_id, child_id, event_id, kind, action, source, snapshot_json, dedupe_key, deliver_at, next_attempt_at, status, attempts, created_at) VALUES (?1, 1, 1, 1, 1, ?1, ?2, 'created', 'web', '{}', ?3, ?4, ?4, 'pending', 0, ?4)",
+                libsql::params![id, kind, key, now],
+            )
+            .await
+            .unwrap();
+        }
+
+        cancel_pending_for_kind(&conn, 1, "bottle", "tracker disabled")
+            .await
+            .unwrap();
+
+        let mut rows = conn
+            .query("SELECT status FROM push_deliveries WHERE id = 1", ())
+            .await
+            .unwrap();
+        let status: String = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(status, "cancelled");
+
+        let mut rows = conn
+            .query("SELECT status FROM push_deliveries WHERE id = 2", ())
+            .await
+            .unwrap();
+        let status: String = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(status, "pending");
     }
 
     #[test]

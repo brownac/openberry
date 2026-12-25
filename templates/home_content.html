@@ -129,26 +129,20 @@
 
       {% if not home.tracking.any %}
       <p class="empty-note">All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.</p>
-      {% elif home.tracking.temperature or home.tracking.milestone %}
-      <div class="quick-row">
-        <span>More:</span>
-        {% if home.tracking.temperature %}
-        <button type="button" class="chip-btn" data-open-dialog="log-temperature">Temperature</button>
-        {% endif %}
-        {% if home.tracking.milestone %}
-        <button type="button" class="chip-btn" data-open-dialog="log-milestone">Milestone</button>
-        {% endif %}
-      </div>
       {% endif %}
     </div>
 
     <aside class="home-side">
-      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping %}
+      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping or home.tracking.solids or home.tracking.medicine or home.tracking.temperature %}
       <section class="card today-card">
         <div class="card-head">
           <h2>Today so far</h2>
           <span>{{ home.age_label }}</span>
         </div>
+        <div class="today-card-actions">
+          <button type="button" class="btn btn-small btn-secondary" data-copy="#today-summary-text" data-copy-message="Today's summary copied.">Copy summary</button>
+        </div>
+        <pre id="today-summary-text" hidden>{{ home.today_summary_text }}</pre>
         <div class="today-grid">
           {% if home.tracking.sleep %}
           <div class="today-item">
@@ -178,6 +172,27 @@
             <small>{{ home.today.pumping_hint }}</small>
           </div>
           {% endif %}
+          {% if home.tracking.solids %}
+          <div class="today-item">
+            <span class="today-label">Solids</span>
+            <strong>{{ home.today.solids }}</strong>
+            <small>{{ home.today.solids_hint }}</small>
+          </div>
+          {% endif %}
+          {% if home.tracking.medicine %}
+          <div class="today-item">
+            <span class="today-label">Medicine</span>
+            <strong>{{ home.today.medicines }}</strong>
+            <small>{{ home.today.medicines_hint }}</small>
+          </div>
+          {% endif %}
+          {% if home.tracking.temperature %}
+          <div class="today-item">
+            <span class="today-label">Temp</span>
+            <strong>{{ home.today.temperature }}</strong>
+            <small>{{ home.today.temperature_hint }}</small>
+          </div>
+          {% endif %}
         </div>
       </section>
       {% endif %}
@@ -195,6 +210,7 @@
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
               <span>{{ event.summary }} · {{ event.when_label }}</span>
+              {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
             </div>
             <div class="log-actions">
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
@@ -254,7 +270,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.bottle_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
@@ -272,10 +288,10 @@
       </div>
       <label>Type
         <select name="subtype">
-          <option value="">Milk</option>
-          <option value="breast_milk">Breast milk</option>
-          <option value="formula">Formula</option>
-          <option value="mixed">Mixed</option>
+          <option value=""{% if home.bottle_last_subtype == "" %} selected{% endif %}>Milk</option>
+          <option value="breast_milk"{% if home.bottle_last_subtype == "breast_milk" %} selected{% endif %}>Breast milk</option>
+          <option value="formula"{% if home.bottle_last_subtype == "formula" %} selected{% endif %}>Formula</option>
+          <option value="mixed"{% if home.bottle_last_subtype == "mixed" %} selected{% endif %}>Mixed</option>
         </select>
       </label>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
@@ -321,7 +337,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.pumping_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
@@ -415,9 +431,9 @@
       <div class="form-error" id="error-medicine" aria-live="polite"></div>
       <div class="field-row">
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Medicine <input type="text" name="label" required maxlength="80" placeholder="Vitamin D"></label>
+        <label>Medicine <input type="text" name="label" required maxlength="80" placeholder="Vitamin D" value="{{ home.medicine_last_name }}"></label>
       </div>
-      <label>Dose <input type="text" name="dose" maxlength="80" placeholder="e.g. 1 drop or 2.5 ml"></label>
+      <label>Dose <input type="text" name="dose" maxlength="80" placeholder="e.g. 1 drop or 2.5 ml" value="{{ home.medicine_last_dose }}"></label>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save medicine</button>
     </form>

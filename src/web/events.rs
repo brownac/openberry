@@ -197,8 +197,12 @@ fn build_event(
             if left > 600 || right > 600 {
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
+            let ended_at = start + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = start;
-            out.ended_at = Some(start + (left + right) * 60);
+            out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -213,6 +217,9 @@ fn build_event(
                 return Err("Enter an amount greater than zero.".to_string());
             }
             let ml = input_volume_to_ml(amount, metric);
+            if ml <= 0 {
+                return Err("Enter an amount greater than zero.".to_string());
+            }
             if ml > 2000 {
                 return Err("That bottle amount looks too large. Check the amount.".to_string());
             }
@@ -256,6 +263,9 @@ fn build_event(
                     return Err("Enter an amount greater than zero.".to_string());
                 }
                 let ml = input_volume_to_ml(amount, metric);
+                if ml <= 0 {
+                    return Err("Enter an amount greater than zero.".to_string());
+                }
                 if ml > 2000 {
                     return Err("That pumping amount looks too large. Check the amount.".to_string());
                 }
@@ -402,18 +412,7 @@ pub(super) async fn create_event(
         .map(str::trim)
         .unwrap_or("")
         .to_string();
-    let known_kind = matches!(
-        kind.as_str(),
-        "sleep"
-            | "bottle"
-            | "diaper"
-            | "pumping"
-            | "solids"
-            | "growth"
-            | "medicine"
-            | "temperature"
-            | "milestone"
-    );
+    let known_kind = creatable_kind(&kind);
 
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -428,10 +427,11 @@ pub(super) async fn create_event(
     };
 
     // A tracker the family turned off cannot be logged, even from a stale
-    // page or another device that has not refreshed yet.
+    // page or another device that has not refreshed yet. Activity is not a
+    // tracked kind but is always allowed.
     let build_result = if !known_kind {
         Err("Unknown log type.".to_string())
-    } else if !user.tracks(&kind) {
+    } else if kind != "activity" && !user.tracks(&kind) {
         Err(tracker_off_message(&kind))
     } else {
         build_event(&form, &kind, &user, &child, offset, now, true)
@@ -535,7 +535,7 @@ struct EditEventView {
     is_metric: bool,
 }
 
-fn editable_kind(kind: &str) -> bool {
+fn creatable_kind(kind: &str) -> bool {
     matches!(
         kind,
         "sleep"
@@ -550,6 +550,10 @@ fn editable_kind(kind: &str) -> bool {
             | "milestone"
             | "activity"
     )
+}
+
+fn editable_kind(kind: &str) -> bool {
+    creatable_kind(kind)
 }
 
 fn positive_number(value: Option<i64>) -> String {
@@ -840,6 +844,31 @@ pub(super) async fn delete_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::CurrentUser;
+    use crate::db::Child;
+
+    fn test_user() -> CurrentUser {
+        CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "Test".to_string(),
+            email: "t@example.com".to_string(),
+            family_name: "Family".to_string(),
+            invite_code: "abc".to_string(),
+            units: "imperial".to_string(),
+            tracked_kinds: crate::db::default_tracked_kinds(),
+            initial: "T".to_string(),
+        }
+    }
+
+    fn test_child() -> Child {
+        Child {
+            id: 3,
+            family_id: 2,
+            name: "Baby".to_string(),
+            birth_date: "2025-01-01".to_string(),
+        }
+    }
 
     #[test]
     fn return_path_rejects_off_site_targets() {
@@ -849,9 +878,119 @@ mod tests {
             "/reports?date=2026-12-24"
         );
         assert_eq!(return_path(Some("//evil.com"), &headers), "/app");
-        assert_eq!(return_path(Some("/\\evil.com"), &headers), "/app");
+        assert_eq!(return_path(Some("/\\\\evil.com"), &headers), "/app");
         assert_eq!(return_path(Some("https://evil.com"), &headers), "/app");
-        assert_eq!(return_path(Some("/app\r\nSet-Cookie: x=1"), &headers), "/app");
+        assert_eq!(return_path(Some("/app\\r\\nSet-Cookie: x=1"), &headers), "/app");
         assert_eq!(return_path(None, &headers), "/app");
+    }
+
+    #[test]
+    fn nursing_manual_rejects_end_time_in_future() {
+        // now = 1_800_000_000 (2027-ish), offset 0 (UTC)
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        // Start 60s before now, left 20 min + right 20 min => ends 2340s in the future.
+        let start_ts = now - 60;
+        let start_str = crate::domain::format_local_input(start_ts, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            at: None,
+            started_at: Some(start_str),
+            ended_at: None,
+            amount: None,
+            duration_minutes: None,
+            left_minutes: Some("20".to_string()),
+            right_minutes: Some("20".to_string()),
+            subtype: None,
+            label: None,
+            dose: None,
+            note: None,
+            weight: None,
+            height: None,
+            head: None,
+            temperature: None,
+            next: None,
+        };
+        let err = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("future"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn nursing_manual_accepts_valid_times() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let start_ts = now - 3600;
+        let start_str = crate::domain::format_local_input(start_ts, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            started_at: Some(start_str),
+            left_minutes: Some("10".to_string()),
+            right_minutes: Some("5".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.kind, "nursing");
+        assert_eq!(event.left_minutes, Some(10));
+        assert_eq!(event.right_minutes, Some(5));
+        assert_eq!(event.ended_at, Some(start_ts + 15 * 60));
+    }
+
+    #[test]
+    fn bottle_rejects_amount_that_rounds_to_zero_ml() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("bottle".to_string()),
+            at: Some(at),
+            amount: Some("0.01".to_string()), // imperial oz -> 0 ml after rounding
+            subtype: Some("formula".to_string()),
+            ..Default::default()
+        };
+        let err = build_event(&form, "bottle", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("greater than zero"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn pumping_rejects_amount_that_rounds_to_zero_ml() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("pumping".to_string()),
+            at: Some(at),
+            amount: Some("0.01".to_string()), // imperial oz -> 0 ml after rounding
+            ..Default::default()
+        };
+        let err = build_event(&form, "pumping", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("greater than zero"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn creatable_kind_accepts_activity_and_nursing() {
+        assert!(super::creatable_kind("nursing"));
+        assert!(super::creatable_kind("activity"));
+        assert!(!super::creatable_kind("bogus"));
+    }
+
+    #[test]
+    fn activity_event_is_accepted_without_tracked_kind() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("activity".to_string()),
+            at: Some(at),
+            label: Some("Tummy time".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "activity", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.kind, "activity");
+        assert_eq!(event.label.as_deref(), Some("Tummy time"));
     }
 }

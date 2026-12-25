@@ -35,8 +35,10 @@
         <div class="invite-code">
           <code id="invite-code">{{ user.invite_code }}</code>
           <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code" data-copy-message="Invite code copied.">Copy code</button>
+          <button type="button" class="btn btn-small btn-secondary" data-copy="#invite-link" data-copy-message="Invite link copied.">Copy link</button>
         </div>
-        <p class="field-hint">Share this code with another caregiver. They can enter it when they sign up, or join from this page.</p>
+        <span id="invite-link" data-origin-path="/signup?invite_code={{ user.invite_code }}" hidden></span>
+        <p class="field-hint">Share the code or link with another caregiver. They can enter it when they sign up, or join from this page.</p>
       </div>
 
       <ul class="member-list">
@@ -80,6 +82,10 @@
                 <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
                 <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
                 <button type="submit" class="btn btn-small btn-secondary">Save</button>
+              </form>
+              <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" onsubmit="return confirm('Delete {{ child.name }} and all of their logs? This cannot be undone.');">
+                <p class="field-hint danger-hint">Remove {{ child.name }} and all of their logs from this family. This cannot be undone.</p>
+                <button type="submit" class="btn btn-small btn-danger">Delete child</button>
               </form>
             </details>
           </div>
@@ -165,6 +171,20 @@
       {% include "import_jobs.html" %}
       {% else %}
       <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      {% endif %}
+    </section>
+
+    <section class="card export-card">
+      <div class="card-head">
+        <h2>Export data</h2>
+        <span>CSV</span>
+      </div>
+      {% if selected_child %}
+      <p>Download {{ selected_child.name }}'s logs as a CSV file you can open in a spreadsheet.</p>
+      <p><a class="btn btn-secondary" href="/export.csv" download>Export all logs (CSV)</a></p>
+      <p class="field-hint">This exports all logs for the selected child. To export a single day, use <a href="/reports">Reports</a>.</p>
+      {% else %}
+      <p class="field-hint">Add a child first to export logs.</p>
       {% endif %}
     </section>
   </div>

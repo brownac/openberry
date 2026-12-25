@@ -17,6 +17,7 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db;
 use crate::domain::{self, child_views, local_date, tz_offset};
+use crate::push;
 
 #[derive(Clone, Debug, Serialize)]
 struct MemberView {
@@ -333,6 +334,36 @@ pub(super) async fn update_child(
     }
 }
 
+pub(super) async fn delete_child(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(child_id): Path<i64>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let children = match db::list_children(&conn, user.family_id).await {
+        Ok(children) => children,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let selected = pick_selected_child(&children, &headers);
+    let deleted = match db::delete_child(&conn, user.family_id, child_id).await {
+        Ok(deleted) => deleted,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    if !deleted {
+        return AppError::NotFound.into_response();
+    }
+
+    let mut response = Redirect::to("/settings#family").into_response();
+    if selected.as_ref().is_some_and(|child| child.id == child_id) {
+        append_header(&mut response, "set-cookie", &clear_child_cookie());
+    }
+    response
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct UnitsForm {
     units: Option<String>,
@@ -422,26 +453,73 @@ pub(super) async fn update_tracking(
     let tracked = parse_tracked_form(&body);
     match auth::update_tracked_kinds(&state.db, &user, &tracked).await {
         Ok(stored) => {
-            // Turning sleep or nursing off cancels any timer still running
-            // for it, so caregivers are not left with an invisible timer.
-            let now_off: Vec<String> = db::parse_tracked_kinds(&stored);
-            let sleep_off = !now_off.iter().any(|kind| kind == "sleep");
-            let nursing_off = !now_off.iter().any(|kind| kind == "nursing");
-            if sleep_off || nursing_off {
+            // Turning a tracker off cancels timers for sleep/nursing and drops
+            // pending push deliveries for the disabled kind so caregivers do
+            // not get notifications for logs they chose to hide.
+            let now_on: Vec<String> = db::parse_tracked_kinds(&stored);
+            let disabled: Vec<String> = user
+                .tracked_kinds
+                .iter()
+                .filter(|kind| !now_on.iter().any(|on| on == *kind))
+                .cloned()
+                .collect();
+            let sleep_off = disabled.iter().any(|kind| kind == "sleep");
+            let nursing_off = disabled.iter().any(|kind| kind == "nursing");
+            if !disabled.is_empty() {
                 if let Ok(conn) = state.db.conn() {
-                    if let Ok(children) = db::list_children(&conn, user.family_id).await {
-                        for child in &children {
-                            if sleep_off {
-                                let _ = db::delete_open_sleeps(&conn, user.family_id, child.id)
+                    for kind in &disabled {
+                        let reason = format!("{kind} tracker disabled");
+                        let _ = crate::push::cancel_pending_for_kind(
+                            &conn,
+                            user.family_id,
+                            kind,
+                            &reason,
+                        )
+                        .await;
+                    }
+                    if sleep_off || nursing_off {
+                        if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                            for child in &children {
+                                if sleep_off {
+                                    if let Ok(Some(active)) =
+                                        db::active_sleep(&conn, user.family_id, child.id).await
+                                    {
+                                        push::cancel_for_event(
+                                            &state.db,
+                                            user.family_id,
+                                            active.id,
+                                            "sleep tracker disabled",
+                                        )
+                                        .await;
+                                    }
+                                    let _ =
+                                        db::delete_open_sleeps(&conn, user.family_id, child.id)
+                                            .await;
+                                }
+                                if nursing_off {
+                                    if let Ok(Some(session)) =
+                                        db::active_nursing(&conn, user.family_id, child.id).await
+                                    {
+                                        let needle = format!(
+                                            ":nursing:{}:{}:nursing:{}:",
+                                            child.id,
+                                            session.started_at,
+                                            push::ACTION_STARTED
+                                        );
+                                        let _ = push::cancel_pending_for_dedupe_contains(
+                                            &state.db,
+                                            &needle,
+                                            "nursing tracker disabled",
+                                        )
+                                        .await;
+                                    }
+                                    let _ = db::delete_nursing_for_child(
+                                        &conn,
+                                        user.family_id,
+                                        child.id,
+                                    )
                                     .await;
-                            }
-                            if nursing_off {
-                                let _ = db::delete_nursing_for_child(
-                                    &conn,
-                                    user.family_id,
-                                    child.id,
-                                )
-                                .await;
+                                }
                             }
                         }
                     }

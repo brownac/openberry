@@ -20,9 +20,9 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
-    format_duration_short, format_local_input, local_date, parse_date, sweetspot, tile_summary,
-    time_ago, today_summary, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
-    TrackingFlags,
+    format_date_long, format_duration_short, format_local_input, input_volume_from_ml, local_date,
+    parse_date, sweetspot, tile_summary, time_ago, today_summary, today_summary_text, tz_offset,
+    EventView, SweetSpotView, TileView, TodaySummary, TrackingFlags,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -64,7 +64,13 @@ pub(crate) struct HomeView {
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
     pub(crate) today: TodaySummary,
+    pub(crate) today_summary_text: String,
     pub(crate) recent: Vec<EventView>,
+    pub(crate) bottle_last_amount: String,
+    pub(crate) bottle_last_subtype: String,
+    pub(crate) pumping_last_amount: String,
+    pub(crate) medicine_last_name: String,
+    pub(crate) medicine_last_dose: String,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -170,12 +176,17 @@ pub(crate) async fn build_home_view(
     } else {
         None
     };
-    let nursing_tile = NursingTileView {
+    let mut nursing_tile = NursingTileView {
         summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
         timer: nursing_timer,
     };
 
     let mut tiles = Vec::new();
+    let mut bottle_last_amount = String::new();
+    let mut bottle_last_subtype = String::new();
+    let mut pumping_last_amount = String::new();
+    let mut medicine_last_name = String::new();
+    let mut medicine_last_dose = String::new();
     for (kind, title) in [
         ("bottle", "Bottle"),
         ("diaper", "Diaper"),
@@ -183,11 +194,32 @@ pub(crate) async fn build_home_view(
         ("solids", "Solids"),
         ("growth", "Growth"),
         ("medicine", "Medicine"),
+        ("temperature", "Temperature"),
+        ("milestone", "Milestone"),
     ] {
         if !tracking.contains(kind) {
             continue;
         }
         let latest = db::latest_by_kind(conn, user.family_id, child.id, kind).await?;
+        if kind == "bottle" {
+            if let Some(event) = latest.as_ref() {
+                if let Some(ml) = event.amount_ml {
+                    bottle_last_amount = input_volume_from_ml(ml, metric);
+                }
+                bottle_last_subtype = event.subtype.clone().unwrap_or_default();
+            }
+        } else if kind == "pumping" {
+            if let Some(event) = latest.as_ref() {
+                if let Some(ml) = event.amount_ml {
+                    pumping_last_amount = input_volume_from_ml(ml, metric);
+                }
+            }
+        } else if kind == "medicine" {
+            if let Some(event) = latest.as_ref() {
+                medicine_last_name = event.label.clone().unwrap_or_default();
+                medicine_last_dose = event.dose.clone().unwrap_or_default();
+            }
+        }
         tiles.push(TileView {
             kind: kind.to_string(),
             title: title.to_string(),
@@ -209,6 +241,128 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
 
+    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    if tracking.bottle {
+        let bottle_ml_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "bottle")
+            .filter_map(|event| event.amount_ml)
+            .sum();
+        if bottle_ml_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+                if tile.summary != "Tap to log" {
+                    tile.summary = format!(
+                        "{} · {} today",
+                        tile.summary,
+                        domain::volume_ml_text(bottle_ml_today, metric)
+                    );
+                }
+            }
+        }
+    }
+
+    // Show today's wet/dirty diaper breakdown on the diaper tile so caregivers can see the day at a glance.
+    if tracking.diaper {
+        let diaper_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "diaper")
+            .collect();
+        if !diaper_events_today.is_empty() {
+            let wet = diaper_events_today
+                .iter()
+                .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+                .count();
+            let dirty = diaper_events_today
+                .iter()
+                .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+                .count();
+            let mut parts: Vec<String> = Vec::new();
+            if wet > 0 {
+                parts.push(format!("{wet} wet"));
+            }
+            if dirty > 0 {
+                parts.push(format!("{dirty} dirty"));
+            }
+            if !parts.is_empty() {
+                if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "diaper") {
+                    if tile.summary != "Tap to log" {
+                        tile.summary = format!("{} · {} today", tile.summary, parts.join(", "));
+                    }
+                }
+            }
+        }
+    }
+
+    // Show today's nursing total on the nursing tile so caregivers can see daily feeding time at a glance.
+    // Count only sessions that started today, matching the day-summary semantics.
+    if tracking.nursing {
+        let nursing_minutes_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "nursing")
+            .filter(|event| event.started_at >= day_start && event.started_at < day_end)
+            .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+            .sum();
+        if nursing_minutes_today > 0 && nursing_tile.summary != "Tap to log" {
+            nursing_tile.summary = format!(
+                "{} · {} today",
+                nursing_tile.summary,
+                format_duration_short(nursing_minutes_today * 60)
+            );
+        }
+    }
+
+    // Show today's pumping total on the pumping tile so caregivers can see daily output at a glance.
+    if tracking.pumping {
+        let pump_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "pumping")
+            .collect();
+        if !pump_events_today.is_empty() {
+            let pump_ml_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.amount_ml)
+                .sum();
+            let pump_minutes_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.duration_minutes)
+                .sum();
+            let today_total = if pump_ml_today > 0 {
+                domain::volume_ml_text(pump_ml_today, metric)
+            } else if pump_minutes_today > 0 {
+                format_duration_short(pump_minutes_today * 60)
+            } else {
+                String::new()
+            };
+            if !today_total.is_empty() {
+                if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "pumping") {
+                    if tile.summary != "Tap to log" {
+                        tile.summary = format!("{} · {} today", tile.summary, today_total);
+                    }
+                }
+            }
+        }
+    }
+
+    // Show today's solids count on the solids tile so caregivers can see meal frequency at a glance.
+    if tracking.solids {
+        let solids_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "solids")
+            .count();
+        if solids_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "solids") {
+                if tile.summary != "Tap to log" {
+                    let label = if solids_count_today == 1 {
+                        "1 meal today".to_string()
+                    } else {
+                        format!("{solids_count_today} meals today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
@@ -227,6 +381,13 @@ pub(crate) async fn build_home_view(
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
+    let today_summary_text = today_summary_text(
+        &child.name,
+        &format_date_long(today),
+        &summary,
+        &tracking,
+    );
+
     Ok(HomeView {
         child_id: child.id,
         units: user.units.clone(),
@@ -241,7 +402,13 @@ pub(crate) async fn build_home_view(
         nursing: nursing_tile,
         tiles,
         today: summary,
+        today_summary_text,
         recent,
+        bottle_last_amount,
+        bottle_last_subtype,
+        pumping_last_amount,
+        medicine_last_name,
+        medicine_last_dose,
     })
 }
 

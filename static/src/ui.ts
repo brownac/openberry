@@ -130,6 +130,69 @@ const fillNow = (scope: Element): void => {
   });
 }
 
+const PREFS = {
+  bottleAmount: "openberry:last-bottle-amount",
+  bottleSubtype: "openberry:last-bottle-subtype",
+  diaperSubtype: "openberry:last-diaper-subtype",
+} as const;
+
+const readPref = (key: string): string => {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+};
+const writePref = (key: string, value: string): void => {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+};
+
+const applyRememberedDefaults = (dialogId: string, form: Element): void => {
+  if (dialogId === "log-bottle") {
+    const amount = form.querySelector<HTMLInputElement>("#bottle-amount");
+    const savedAmount = readPref(PREFS.bottleAmount);
+    if (amount && savedAmount && !amount.value) amount.value = savedAmount;
+    const subtype = form.querySelector<HTMLSelectElement>('select[name="subtype"]');
+    const savedSubtype = readPref(PREFS.bottleSubtype);
+    if (subtype && savedSubtype) subtype.value = savedSubtype;
+  }
+  if (dialogId === "log-diaper") {
+    const saved = readPref(PREFS.diaperSubtype);
+    if (saved) {
+      const radio = form.querySelector<HTMLInputElement>(`input[name="subtype"][value="${CSS.escape(saved)}"]`);
+      if (radio) radio.checked = true;
+    }
+  }
+};
+
+const rememberDialogValues = (form: HTMLFormElement): void => {
+  const kind = form.querySelector<HTMLInputElement>('input[name="kind"]')?.value || "";
+  if (kind === "bottle") {
+    const amount = form.querySelector<HTMLInputElement>("#bottle-amount")?.value || "";
+    const subtype = form.querySelector<HTMLSelectElement>('select[name="subtype"]')?.value || "";
+    writePref(PREFS.bottleAmount, amount);
+    writePref(PREFS.bottleSubtype, subtype);
+  }
+  if (kind === "diaper") {
+    const subtype = form.querySelector<HTMLInputElement>('input[name="subtype"]:checked')?.value || "";
+    writePref(PREFS.diaperSubtype, subtype);
+  }
+};
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = (event as CustomEvent).detail as { elt?: Element; successful?: boolean } | undefined;
+  if (!detail || !detail.successful) return;
+  const form = detail.elt instanceof HTMLFormElement ? detail.elt : detail.elt?.closest("form");
+  if (form instanceof HTMLFormElement && form.closest(".log-dialog")) {
+    rememberDialogValues(form);
+  }
+});
+
 document.addEventListener("click", (event) => {
   const el = event.target instanceof Element ? event.target : null;
   if (!el) return;
@@ -144,6 +207,7 @@ document.addEventListener("click", (event) => {
           slot.textContent = "";
         });
         fillNow(form);
+        applyRememberedDefaults(id, form);
       }
       if (typeof dialog.showModal === "function") {
         dialog.showModal();
@@ -176,7 +240,10 @@ document.addEventListener("click", (event) => {
   if (copy) {
     const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");
     if (source) {
-      const text = (source.textContent || "").trim();
+      const originPath = source.getAttribute("data-origin-path");
+      const text = originPath
+        ? `${window.location.origin}${originPath}`
+        : (source.getAttribute("data-copy-text") || source.textContent || "").trim();
       const message = copy.getAttribute("data-copy-message") || "Copied.";
       const notify = () => {
         showToast(message);
