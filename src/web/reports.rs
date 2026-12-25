@@ -280,7 +280,7 @@ async fn render_reports_page(
     Ok(Html(html).into_response())
 }
 
-fn export_filename(child_name: &str, date: Option<NaiveDate>) -> String {
+fn export_filename(child_name: &str, date: Option<NaiveDate>, ext: &str) -> String {
     let cleaned: String = child_name
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { '-' })
@@ -296,8 +296,8 @@ fn export_filename(child_name: &str, date: Option<NaiveDate>) -> String {
         format!("openberry-{cleaned}")
     };
     match date {
-        Some(date) => format!("{base}-logs-{}.csv", date.format("%Y-%m-%d")),
-        None => format!("{base}-logs.csv"),
+        Some(date) => format!("{base}-logs-{}.{ext}", date.format("%Y-%m-%d")),
+        None => format!("{base}-logs.{ext}"),
     }
 }
 
@@ -353,7 +353,123 @@ async fn render_export_csv(
         "content-disposition",
         &format!(
             "attachment; filename=\"{}\"",
-            export_filename(&child.name, selected_date)
+            export_filename(&child.name, selected_date, "csv")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+#[derive(Serialize)]
+struct ExportEvent {
+    id: i64,
+    kind: String,
+    started_at: i64,
+    started_at_utc: String,
+    started_at_local: String,
+    ended_at: Option<i64>,
+    ended_at_utc: Option<String>,
+    ended_at_local: Option<String>,
+    amount_ml: Option<i64>,
+    duration_minutes: Option<i64>,
+    left_minutes: Option<i64>,
+    right_minutes: Option<i64>,
+    label: Option<String>,
+    dose: Option<String>,
+    subtype: Option<String>,
+    note: Option<String>,
+    weight_g: Option<i64>,
+    height_mm: Option<i64>,
+    head_mm: Option<i64>,
+    temperature_c: Option<f64>,
+    created_by: String,
+}
+
+fn utc_rfc3339(ts: i64) -> String {
+    chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0)
+        .map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .unwrap_or_default()
+}
+
+fn export_events_json(events: &[Event], offset: i32) -> String {
+    let items: Vec<ExportEvent> = events
+        .iter()
+        .map(|event| ExportEvent {
+            id: event.id,
+            kind: event.kind.clone(),
+            started_at: event.started_at,
+            started_at_utc: utc_rfc3339(event.started_at),
+            started_at_local: domain::format_local_input(event.started_at, offset),
+            ended_at: event.ended_at,
+            ended_at_utc: event.ended_at.map(utc_rfc3339),
+            ended_at_local: event.ended_at.map(|ts| domain::format_local_input(ts, offset)),
+            amount_ml: event.amount_ml,
+            duration_minutes: event.duration_minutes,
+            left_minutes: event.left_minutes,
+            right_minutes: event.right_minutes,
+            label: event.label.clone(),
+            dose: event.dose.clone(),
+            subtype: event.subtype.clone(),
+            note: event.note.clone(),
+            weight_g: event.weight_g,
+            height_mm: event.height_mm,
+            head_mm: event.head_mm,
+            temperature_c: event.temperature_c,
+            created_by: event.created_by_name.clone(),
+        })
+        .collect();
+    serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub(super) async fn export_json(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_export_json(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_json(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let selected_date = date_raw.and_then(parse_date);
+    let events = if let Some(selected_date) = selected_date {
+        let (day_start, day_end) = day_bounds(selected_date, offset);
+        let raw = db::events_in_range(
+            &conn,
+            user.family_id,
+            child.id,
+            day_start - 2 * 86400,
+            day_end + 60,
+        )
+        .await?;
+        let now = auth::now_ts();
+        events_for_day(&raw, day_start, day_end, now)
+    } else {
+        db::events_for_child(&conn, user.family_id, child.id).await?
+    };
+    let body = export_events_json(&events, offset);
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, selected_date, "json")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");
@@ -362,28 +478,59 @@ async fn render_export_csv(
 
 #[cfg(test)]
 mod tests {
-    use super::export_filename;
+    use super::{export_events_json, export_filename};
     use crate::db::Event;
     use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
     use chrono::NaiveDate;
 
     #[test]
     fn export_filename_is_plain_ascii() {
-        assert_eq!(export_filename("Berry", None), "openberry-berry-logs.csv");
+        assert_eq!(export_filename("Berry", None, "csv"), "openberry-berry-logs.csv");
         assert_eq!(
-            export_filename("Anne Marie / O'Neil", None),
+            export_filename("Anne Marie / O'Neil", None, "csv"),
             "openberry-anne-marie-o-neil-logs.csv"
         );
-        assert_eq!(export_filename("   ", None), "openberry-logs.csv");
+        assert_eq!(export_filename("   ", None, "csv"), "openberry-logs.csv");
     }
 
     #[test]
     fn export_filename_includes_date_when_scoped() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
         assert_eq!(
-            export_filename("Berry", Some(date)),
+            export_filename("Berry", Some(date), "csv"),
             "openberry-berry-logs-2026-12-24.csv"
         );
+    }
+
+    #[test]
+    fn export_filename_supports_json_extension() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        assert_eq!(
+            export_filename("Berry", Some(date), "json"),
+            "openberry-berry-logs-2026-12-24.json"
+        );
+        assert_eq!(export_filename("Berry", None, "json"), "openberry-berry-logs.json");
+    }
+
+    #[test]
+    fn export_events_json_includes_key_fields() {
+        let events = vec![Event {
+            id: 7,
+            kind: "bottle".to_string(),
+            started_at: 1_766_263_200,
+            amount_ml: Some(120),
+            note: Some("after nap".to_string()),
+            created_by_name: "Sam".to_string(),
+            ..Default::default()
+        }];
+        let json = export_events_json(&events, 0);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value[0]["id"], 7);
+        assert_eq!(value[0]["kind"], "bottle");
+        assert_eq!(value[0]["amount_ml"], 120);
+        assert_eq!(value[0]["note"], "after nap");
+        assert_eq!(value[0]["created_by"], "Sam");
+        assert_eq!(value[0]["started_at_utc"], "2025-12-20T20:40:00Z");
     }
 
     #[test]
