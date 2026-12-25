@@ -522,6 +522,9 @@ fn convert_bottle(
     let Some(amount_ml) = amount else {
         return Err("bottle without an amount".to_string());
     };
+    if amount_ml <= 0 {
+        return Err("bottle amount out of range".to_string());
+    }
     if amount_ml > 2000 {
         return Err("bottle amount out of range".to_string());
     }
@@ -637,7 +640,7 @@ fn convert_pump(
         return Err("pump without an amount or duration".to_string());
     }
     if let Some(amount) = amount_ml {
-        if amount > 2000 {
+        if amount <= 0 || amount > 2000 {
             return Err("pump amount out of range".to_string());
         }
     }
@@ -1228,7 +1231,7 @@ fn volume_ml_for_token(token: &NumToken) -> Option<i64> {
         _ => return None,
     };
     let ml = ml.round();
-    if ml > 0.0 {
+    if ml >= 0.0 {
         Some(ml as i64)
     } else {
         None
@@ -1735,6 +1738,32 @@ mod tests {
         assert_eq!(prepared.report.imported, 1);
         assert_eq!(prepared.report.skip_reasons.get("before birth date"), Some(&1));
         assert_eq!(prepared.report.skip_reasons.get("in the future"), Some(&1));
+    }
+
+    #[test]
+    fn import_rejects_zero_bottle_amount() {
+        let prepared = import(&format!(
+            "{HEADER}Bottle,2026-01-05 09:00,2026-01-05 09:10,00:10:00,Formula,0ml,,\n"
+        ));
+        assert_eq!(prepared.report.imported, 0);
+        assert_eq!(prepared.report.skipped, 1);
+        assert_eq!(
+            prepared.report.skip_reasons.get("bottle amount out of range"),
+            Some(&1)
+        );
+    }
+
+    #[test]
+    fn import_rejects_zero_pump_amount() {
+        let prepared = import(&format!(
+            "{HEADER}Pump,2026-01-05 10:00,2026-01-05 10:20,00:20,0ml,,,\n"
+        ));
+        assert_eq!(prepared.report.imported, 0);
+        assert_eq!(prepared.report.skipped, 1);
+        assert_eq!(
+            prepared.report.skip_reasons.get("pump amount out of range"),
+            Some(&1)
+        );
     }
 
     #[test]
