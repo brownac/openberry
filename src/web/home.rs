@@ -294,10 +294,12 @@ pub(crate) async fn build_home_view(
     }
 
     // Show today's nursing total on the nursing tile so caregivers can see daily feeding time at a glance.
+    // Count only sessions that started today, matching the day-summary semantics.
     if tracking.nursing {
         let nursing_minutes_today: i64 = today_events
             .iter()
             .filter(|event| event.kind == "nursing")
+            .filter(|event| event.started_at >= day_start && event.started_at < day_end)
             .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
             .sum();
         if nursing_minutes_today > 0 && nursing_tile.summary != "Tap to log" {
