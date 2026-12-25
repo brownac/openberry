@@ -256,9 +256,17 @@ pub(super) async fn nursing_save(
         Err(message) => return timer_bad_request(&message),
     };
 
+    let active_session = db::active_nursing(&conn, user.family_id, child.id)
+        .await
+        .ok()
+        .flatten();
+
     if left_seconds + right_seconds <= 0 {
         if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
             return AppError::from(err).into_response();
+        }
+        if let Some(session) = &active_session {
+            cancel_nursing_started(&state, child.id, session.started_at, "nursing timer empty").await;
         }
         return home_after_nursing(
             &state,
@@ -293,6 +301,9 @@ pub(super) async fn nursing_save(
         Ok(id) => id,
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Some(session) = &active_session {
+        cancel_nursing_started(&state, child.id, session.started_at, "nursing timer finished").await;
+    }
     if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
         push::enqueue_for_event(
             &state.db,
@@ -328,8 +339,15 @@ pub(super) async fn nursing_discard(
         Ok(None) => return error_redirect(&state, &headers, "/app"),
         Err(err) => return err.into_response(),
     };
+    let active_session = db::active_nursing(&conn, user.family_id, child.id)
+        .await
+        .ok()
+        .flatten();
     if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
+    }
+    if let Some(session) = &active_session {
+        cancel_nursing_started(&state, child.id, session.started_at, "nursing timer discarded").await;
     }
     home_after_nursing(&state, &user, &headers, &child, None).await
 }
@@ -574,6 +592,9 @@ pub(super) async fn sleep_wake(
     let before = db::active_sleep(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::wake_sleep(&conn, user.family_id, child.id, now).await {
         Ok(db::SleepWakeOutcome::Woke) => {
+            if let Some(event) = &before {
+                push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer finished").await;
+            }
             if let Some(mut event) = before.clone() {
                 event.ended_at = Some(now);
                 push::enqueue_for_event(
@@ -746,6 +767,9 @@ pub(super) async fn nursing_timer_save(
     let before = db::active_nursing(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::finish_nursing(&conn, user.family_id, child.id, user.id, now, note).await {
         Ok(db::NursingFinishOutcome::Saved(event_id)) => {
+            if let Some(session) = &before {
+                cancel_nursing_started(&state, child.id, session.started_at, "nursing timer finished").await;
+            }
             if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
                 push::enqueue_for_event(
                     &state.db,

@@ -35,8 +35,10 @@
         <div class="invite-code">
           <code id="invite-code">{{ user.invite_code }}</code>
           <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code" data-copy-message="Invite code copied.">Copy code</button>
+          <button type="button" class="btn btn-small btn-secondary" data-copy="#invite-link" data-copy-message="Invite link copied.">Copy link</button>
         </div>
-        <p class="field-hint">Share this code with another caregiver. They can enter it when they sign up, or join from this page.</p>
+        <span id="invite-link" data-origin-path="/signup?invite_code={{ user.invite_code }}" hidden></span>
+        <p class="field-hint">Share the code or link with another caregiver. They can enter it when they sign up, or join from this page.</p>
       </div>
 
       <ul class="member-list">

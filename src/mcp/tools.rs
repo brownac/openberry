@@ -996,8 +996,12 @@ fn build_validated(
             if left > 600 || right > 600 {
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
+            let ended_at = input.started_at + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = input.started_at;
-            out.ended_at = Some(input.started_at + (left + right) * 60);
+            out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -1807,6 +1811,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if matches!(outcome, db::SleepWakeOutcome::Woke) {
+                if let Some(event) = &before {
+                    push::cancel_for_event(db, user.family_id, event.id, "sleep timer finished").await;
+                }
                 if let Some(mut event) = before.clone() {
                     event.ended_at = Some(now);
                     push::enqueue_for_event(
@@ -1911,6 +1918,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if let db::NursingFinishOutcome::Saved(event_id) = &outcome {
+                if let Some(session) = &before {
+                    cancel_mcp_nursing_started(db, child.id, session.started_at, "nursing timer finished").await;
+                }
                 if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, *event_id).await {
                     push::enqueue_for_event(
                         db,

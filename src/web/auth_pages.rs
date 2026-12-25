@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Form, State},
+    extract::{Form, Query, State},
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
     Extension,
@@ -23,7 +23,7 @@ pub(super) async fn root(State(state): State<AppState>, headers: HeaderMap) -> R
 pub(super) async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     match optional_user(&state, &headers).await {
         Ok(Some(_)) => Redirect::to("/app").into_response(),
-        Ok(None) => render_auth_page(&state, "login.html", "", "", ""),
+        Ok(None) => render_auth_page(&state, "login.html", "", "", "", ""),
         Err(err) => err.into_response(),
     }
 }
@@ -34,6 +34,7 @@ fn render_auth_page(
     error: &str,
     name: &str,
     email: &str,
+    invite_code: &str,
 ) -> Response {
     let title = if template == "signup.html" {
         "Create your account"
@@ -45,6 +46,7 @@ fn render_auth_page(
         error => error,
         name => name,
         email => email,
+        invite_code => invite_code,
     };
     match render(state, template, ctx) {
         Ok(html) => Html(html).into_response(),
@@ -108,23 +110,35 @@ pub(super) async fn login_submit(
                 post_auth_response(&headers, cookie, secure)
             }
             Err(message) => {
-                let mut response = render_auth_page(&state, "login.html", &message, "", email.trim());
+                let mut response = render_auth_page(&state, "login.html", &message, "", email.trim(), "");
                 *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
                 response
             }
         },
         Err(message) => {
-            let mut response = render_auth_page(&state, "login.html", &message, "", email.trim());
+            let mut response = render_auth_page(&state, "login.html", &message, "", email.trim(), "");
             *response.status_mut() = StatusCode::UNAUTHORIZED;
             response
         }
     }
 }
 
-pub(super) async fn signup_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+#[derive(Deserialize, Default)]
+pub(super) struct SignupPageQuery {
+    invite_code: Option<String>,
+    invite: Option<String>,
+}
+
+pub(super) async fn signup_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<SignupPageQuery>,
+) -> Response {
+    let invite_code = query.invite_code.or(query.invite).unwrap_or_default();
+    let invite_code = invite_code.trim();
     match optional_user(&state, &headers).await {
         Ok(Some(_)) => Redirect::to("/app").into_response(),
-        Ok(None) => render_auth_page(&state, "signup.html", "", "", ""),
+        Ok(None) => render_auth_page(&state, "signup.html", "", "", "", invite_code),
         Err(err) => err.into_response(),
     }
 }
@@ -160,6 +174,7 @@ pub(super) async fn signup_submit(
                     &message,
                     name.trim(),
                     email.trim(),
+                    invite.trim(),
                 );
                 *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
                 response
@@ -172,6 +187,7 @@ pub(super) async fn signup_submit(
                 &message,
                 name.trim(),
                 email.trim(),
+                invite.trim(),
             );
             *response.status_mut() = StatusCode::BAD_REQUEST;
             response
