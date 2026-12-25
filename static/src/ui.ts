@@ -176,7 +176,10 @@ document.addEventListener("click", (event) => {
   if (copy) {
     const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");
     if (source) {
-      const text = (source.textContent || "").trim();
+      const originPath = source.getAttribute("data-origin-path");
+      const text = originPath
+        ? `${window.location.origin}${originPath}`
+        : (source.getAttribute("data-copy-text") || source.textContent || "").trim();
       const message = copy.getAttribute("data-copy-message") || "Copied.";
       const notify = () => {
         showToast(message);
