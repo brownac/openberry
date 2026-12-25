@@ -40,6 +40,8 @@ pub(crate) struct ReportsView {
     pub(crate) logs: Vec<EventView>,
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
+    pub(crate) week_feeds_total: i64,
+    pub(crate) week_diapers_total: i64,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
@@ -165,6 +167,32 @@ pub(crate) async fn build_reports_view(
         day_end + 60,
     )
     .await?;
+
+    let week_feeds_total = if tracking.feeds {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                matches!(event.kind.as_str(), "nursing" | "bottle")
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_diapers_total = if tracking.diaper {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
         .filter(|event| event.kind == "sleep")
@@ -238,6 +266,8 @@ pub(crate) async fn build_reports_view(
         logs,
         week,
         week_sleep_total,
+        week_feeds_total,
+        week_diapers_total,
         now_pct,
         summary_text,
     })
@@ -455,6 +485,7 @@ async fn render_export_json(
         return Ok(Redirect::to("/app").into_response());
     };
     let selected_date = date_raw.and_then(parse_date);
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
         let raw = db::events_in_range(
@@ -466,9 +497,12 @@ async fn render_export_json(
         )
         .await?;
         let now = auth::now_ts();
-        events_for_day(&raw, day_start, day_end, now)
+        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
     } else {
-        db::events_for_child(&conn, user.family_id, child.id).await?
+        filter_tracked_events(
+            &db::events_for_child(&conn, user.family_id, child.id).await?,
+            &tracking,
+        )
     };
     let body = export_events_json(&events, offset);
     let mut response = (StatusCode::OK, body).into_response();
@@ -574,5 +608,41 @@ mod tests {
         let csv = events_csv(&filtered, 0, true);
         assert!(csv.contains("sleep"));
         assert!(!csv.contains("diaper"));
+    }
+
+    #[test]
+    fn export_json_hides_untracked_kinds() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let events = vec![
+            Event {
+                id: 1,
+                family_id: 1,
+                child_id: 1,
+                kind: "sleep".to_string(),
+                started_at: 1_700_000_000,
+                ended_at: Some(1_700_003_600),
+                created_by: 1,
+                created_at: 1_700_000_000,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                family_id: 1,
+                child_id: 1,
+                kind: "diaper".to_string(),
+                started_at: 1_700_000_100,
+                created_by: 1,
+                created_at: 1_700_000_100,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+        ];
+        let filtered = filter_tracked_events(&events, &tracking);
+        let json = export_events_json(&filtered, 0);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value.as_array().unwrap().len(), 1);
+        assert_eq!(value[0]["kind"], "sleep");
+        assert!(!json.contains("\"diaper\""));
     }
 }

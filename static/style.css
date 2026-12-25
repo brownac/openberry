@@ -2269,6 +2269,20 @@ button.tile .tile-plus {
   padding-top: var(--space-xl);
 }
 
+.week-totals {
+  margin: var(--space-md) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.week-totals-standalone {
+  margin-top: 0;
+}
+
 .bar-col {
   flex: 1;
   min-width: 0;

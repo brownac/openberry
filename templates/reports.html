@@ -144,6 +144,26 @@
       </div>
       {% endfor %}
     </div>
+    {% if reports.tracking.feeds or reports.tracking.diaper %}
+    <p class="week-totals">
+      This week:
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.feeds and reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}
+      {% if reports.tracking.diaper %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
+    </p>
+    {% endif %}
+  </section>
+  {% elif reports.tracking.feeds or reports.tracking.diaper %}
+  <section class="card week-card">
+    <div class="card-head">
+      <h2>This week</h2>
+      <span>Last 7 days</span>
+    </div>
+    <p class="week-totals week-totals-standalone">
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.feeds and reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}
+      {% if reports.tracking.diaper %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
+    </p>
   </section>
   {% endif %}
 
