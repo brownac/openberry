@@ -261,6 +261,38 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's wet/dirty diaper breakdown on the diaper tile so caregivers can see the day at a glance.
+    if tracking.diaper {
+        let diaper_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "diaper")
+            .collect();
+        if !diaper_events_today.is_empty() {
+            let wet = diaper_events_today
+                .iter()
+                .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+                .count();
+            let dirty = diaper_events_today
+                .iter()
+                .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+                .count();
+            let mut parts: Vec<String> = Vec::new();
+            if wet > 0 {
+                parts.push(format!("{wet} wet"));
+            }
+            if dirty > 0 {
+                parts.push(format!("{dirty} dirty"));
+            }
+            if !parts.is_empty() {
+                if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "diaper") {
+                    if tile.summary != "Tap to log" {
+                        tile.summary = format!("{} · {} today", tile.summary, parts.join(", "));
+                    }
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
