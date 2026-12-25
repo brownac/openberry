@@ -199,6 +199,7 @@
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
               <span>{{ event.summary }} · {{ event.when_label }}</span>
+              {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
             </div>
             <div class="log-actions">
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
@@ -258,7 +259,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.bottle_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
@@ -276,10 +277,10 @@
       </div>
       <label>Type
         <select name="subtype">
-          <option value="">Milk</option>
-          <option value="breast_milk">Breast milk</option>
-          <option value="formula">Formula</option>
-          <option value="mixed">Mixed</option>
+          <option value=""{% if home.bottle_last_subtype == "" %} selected{% endif %}>Milk</option>
+          <option value="breast_milk"{% if home.bottle_last_subtype == "breast_milk" %} selected{% endif %}>Breast milk</option>
+          <option value="formula"{% if home.bottle_last_subtype == "formula" %} selected{% endif %}>Formula</option>
+          <option value="mixed"{% if home.bottle_last_subtype == "mixed" %} selected{% endif %}>Mixed</option>
         </select>
       </label>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
@@ -325,7 +326,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Amount
           <span class="input-unit">
-            <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}">
+            <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.pumping_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>

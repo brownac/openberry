@@ -18,9 +18,11 @@
     {% endif %}
   </div>
   <div class="export-actions">
+    <button type="button" class="btn btn-secondary" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
     <a class="btn btn-secondary" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
     <a class="text-link" href="/export.csv" download>All logs</a>
   </div>
+  <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 </div>
 {% if not reports.is_today %}
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>

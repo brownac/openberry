@@ -42,6 +42,60 @@ pub(crate) struct ReportsView {
     pub(crate) week_sleep_total: String,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
+    pub(crate) summary_text: String,
+}
+
+fn build_summary_text(
+    child_name: &str,
+    date: NaiveDate,
+    tracking: &TrackingFlags,
+    summary: &TodaySummary,
+    day_events_asc: &[Event],
+    offset: i32,
+    now: i64,
+    metric: bool,
+) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    lines.push(format!("{} — {}", child_name, format_date_long(date)));
+
+    let mut totals: Vec<String> = Vec::new();
+    if tracking.sleep {
+        totals.push(format!("Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+    }
+    if tracking.feeds {
+        totals.push(format!("Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+    }
+    if tracking.diaper {
+        totals.push(format!("Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+    }
+    if tracking.pumping {
+        totals.push(format!(
+            "Pumping: {} ({})",
+            summary.pumping, summary.pumping_hint
+        ));
+    }
+    if !totals.is_empty() {
+        lines.push(String::new());
+        lines.extend(totals);
+    }
+
+    if !day_events_asc.is_empty() {
+        lines.push(String::new());
+        lines.push("Logs:".to_string());
+        for event in day_events_asc {
+            let view = event_view(event, offset, now, metric);
+            let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
+            if !view.note.is_empty() {
+                line.push_str(&format!(" — Note: {}", view.note));
+            }
+            lines.push(line);
+        }
+    } else {
+        lines.push(String::new());
+        lines.push("No logs for this day.".to_string());
+    }
+
+    lines.join("\n")
 }
 
 pub(crate) async fn build_reports_view(
@@ -146,6 +200,16 @@ pub(crate) async fn build_reports_view(
     };
 
     let today_for_age = local_date(now, offset);
+    let summary_text = build_summary_text(
+        &child.name,
+        selected_date,
+        &tracking,
+        &summary,
+        &day_events_asc,
+        offset,
+        now,
+        metric,
+    );
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
         date_label: format_date_long(selected_date),
@@ -166,6 +230,7 @@ pub(crate) async fn build_reports_view(
         week,
         week_sleep_total,
         now_pct,
+        summary_text,
     })
 }
 

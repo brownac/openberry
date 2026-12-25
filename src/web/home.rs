@@ -20,9 +20,9 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
-    format_date_long, format_duration_short, format_local_input, local_date, parse_date, sweetspot,
-    tile_summary, time_ago, today_summary, today_summary_text, tz_offset, EventView, SweetSpotView,
-    TileView, TodaySummary, TrackingFlags,
+    format_date_long, format_duration_short, format_local_input, input_volume_from_ml, local_date,
+    parse_date, sweetspot, tile_summary, time_ago, today_summary, today_summary_text, tz_offset,
+    EventView, SweetSpotView, TileView, TodaySummary, TrackingFlags,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -66,6 +66,9 @@ pub(crate) struct HomeView {
     pub(crate) today: TodaySummary,
     pub(crate) today_summary_text: String,
     pub(crate) recent: Vec<EventView>,
+    pub(crate) bottle_last_amount: String,
+    pub(crate) bottle_last_subtype: String,
+    pub(crate) pumping_last_amount: String,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -177,6 +180,9 @@ pub(crate) async fn build_home_view(
     };
 
     let mut tiles = Vec::new();
+    let mut bottle_last_amount = String::new();
+    let mut bottle_last_subtype = String::new();
+    let mut pumping_last_amount = String::new();
     for (kind, title) in [
         ("bottle", "Bottle"),
         ("diaper", "Diaper"),
@@ -189,6 +195,20 @@ pub(crate) async fn build_home_view(
             continue;
         }
         let latest = db::latest_by_kind(conn, user.family_id, child.id, kind).await?;
+        if kind == "bottle" {
+            if let Some(event) = latest.as_ref() {
+                if let Some(ml) = event.amount_ml {
+                    bottle_last_amount = input_volume_from_ml(ml, metric);
+                }
+                bottle_last_subtype = event.subtype.clone().unwrap_or_default();
+            }
+        } else if kind == "pumping" {
+            if let Some(event) = latest.as_ref() {
+                if let Some(ml) = event.amount_ml {
+                    pumping_last_amount = input_volume_from_ml(ml, metric);
+                }
+            }
+        }
         tiles.push(TileView {
             kind: kind.to_string(),
             title: title.to_string(),
@@ -251,6 +271,9 @@ pub(crate) async fn build_home_view(
         today: summary,
         today_summary_text,
         recent,
+        bottle_last_amount,
+        bottle_last_subtype,
+        pumping_last_amount,
     })
 }
 
