@@ -132,6 +132,9 @@ pub(super) async fn sleep_commit(
     if started_at < earliest {
         return timer_bad_request("Sleep time cannot be before the birth date.");
     }
+    if started_at > now + 300 {
+        return timer_bad_request("Sleep start time cannot be in the future.");
+    }
     if ended_at > now + 300 {
         return timer_bad_request("Wake-up time cannot be in the future.");
     }
@@ -253,6 +256,9 @@ pub(super) async fn nursing_save(
     };
     if started_at < earliest {
         return timer_bad_request("Nursing time cannot be before the birth date.");
+    }
+    if started_at > now + 300 {
+        return timer_bad_request("Nursing start time cannot be in the future.");
     }
     if ended_at > now + 300 {
         return timer_bad_request("Nursing time cannot be in the future.");
