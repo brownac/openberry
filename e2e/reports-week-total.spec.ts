@@ -27,4 +27,5 @@ test('reports shows weekly sleep total', async ({ page }) => {
   await expect(page.locator('.week-card')).toContainText('total');
   // Default sleep dialog logs ~1 hour.
   await expect(page.locator('.week-card')).toContainText('1h total');
+  await expect(page.locator('.week-card')).toContainText('8m avg/day');
 });

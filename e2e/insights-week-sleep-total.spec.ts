@@ -26,4 +26,5 @@ test('insights shows weekly sleep total', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Sleep rhythm' })).toBeVisible();
   await expect(page.locator('.week-card')).toContainText('total');
   await expect(page.locator('.week-card')).toContainText('1h total');
+  await expect(page.locator('.week-card')).toContainText('8m avg/day');
 });
