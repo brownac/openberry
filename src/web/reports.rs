@@ -40,6 +40,8 @@ pub(crate) struct ReportsView {
     pub(crate) logs: Vec<EventView>,
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
+    pub(crate) week_feeds_total: i64,
+    pub(crate) week_diapers_total: i64,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
@@ -165,6 +167,32 @@ pub(crate) async fn build_reports_view(
         day_end + 60,
     )
     .await?;
+
+    let week_feeds_total = if tracking.feeds {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                matches!(event.kind.as_str(), "nursing" | "bottle")
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+    let week_diapers_total = if tracking.diaper {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
+
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
         .filter(|event| event.kind == "sleep")
@@ -238,6 +266,8 @@ pub(crate) async fn build_reports_view(
         logs,
         week,
         week_sleep_total,
+        week_feeds_total,
+        week_diapers_total,
         now_pct,
         summary_text,
     })
