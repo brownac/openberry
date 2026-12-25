@@ -1176,6 +1176,10 @@ pub struct TodaySummary {
     pub diapers_hint: String,
     pub pumping: String,
     pub pumping_hint: String,
+    pub solids: String,
+    pub solids_hint: String,
+    pub medicines: String,
+    pub medicines_hint: String,
 }
 
 pub fn today_summary_text(
@@ -1197,6 +1201,15 @@ pub fn today_summary_text(
     }
     if tracking.pumping {
         lines.push(format!("Pumping: {} ({})", summary.pumping, summary.pumping_hint));
+    }
+    if tracking.solids {
+        lines.push(format!("Solids: {} ({})", summary.solids, summary.solids_hint));
+    }
+    if tracking.medicine {
+        lines.push(format!(
+            "Medicine: {} ({})",
+            summary.medicines, summary.medicines_hint
+        ));
     }
     if lines.len() == 1 {
         lines.push("No trackers enabled.".to_string());
@@ -1318,6 +1331,42 @@ pub fn today_summary(
         )
     };
 
+    let solid_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "solids"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let solids_hint = if solid_events.is_empty() {
+        "no meals yet".to_string()
+    } else {
+        format!(
+            "{} meal{}",
+            solid_events.len(),
+            if solid_events.len() == 1 { "" } else { "s" }
+        )
+    };
+
+    let medicine_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "medicine"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let medicines_hint = if medicine_events.is_empty() {
+        "no doses yet".to_string()
+    } else {
+        format!(
+            "{} dose{}",
+            medicine_events.len(),
+            if medicine_events.len() == 1 { "" } else { "s" }
+        )
+    };
+
     TodaySummary {
         sleep: if sleep_secs > 0 {
             format_duration_short(sleep_secs)
@@ -1343,6 +1392,10 @@ pub fn today_summary(
             )
         },
         pumping_hint,
+        solids: solid_events.len().to_string(),
+        solids_hint,
+        medicines: medicine_events.len().to_string(),
+        medicines_hint,
     }
 }
 
@@ -2002,18 +2055,25 @@ mod tests {
             diapers_hint: "1 wet, 1 dirty".to_string(),
             pumping: "60 ml".to_string(),
             pumping_hint: "1 session".to_string(),
+            solids: "2".to_string(),
+            solids_hint: "2 meals".to_string(),
+            medicines: "1".to_string(),
+            medicines_hint: "1 dose".to_string(),
         };
         let tracking = TrackingFlags::from_kinds(&[
             "sleep".to_string(),
             "bottle".to_string(),
             "diaper".to_string(),
+            "solids".to_string(),
         ]);
         let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
+        assert!(text.contains("Solids: 2 (2 meals)"));
         assert!(!text.contains("Pumping"));
+        assert!(!text.contains("Medicine"));
     }
 
     #[test]
@@ -2063,6 +2123,49 @@ mod tests {
         assert_eq!(summary.feeds_hint, "1 nursing · 2 bottles · 180 ml");
         assert_eq!(summary.diapers, "2");
         assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
+    }
+
+    #[test]
+    fn today_summary_counts_solids_and_medicines() {
+        let day_start = 1_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_start + 3_600;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "solids".to_string(),
+                started_at: day_start + 600,
+                label: Some("Banana".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "solids".to_string(),
+                started_at: day_start + 1_200,
+                label: Some("Oats".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "medicine".to_string(),
+                started_at: day_start + 1_800,
+                label: Some("Vitamin D".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 4,
+                kind: "solids".to_string(),
+                started_at: day_start - 10, // previous day, should not count
+                label: Some("Old".to_string()),
+                ..Default::default()
+            },
+        ];
+
+        let summary = today_summary(&events, day_start, day_end, now, true);
+        assert_eq!(summary.solids, "2");
+        assert_eq!(summary.solids_hint, "2 meals");
+        assert_eq!(summary.medicines, "1");
+        assert_eq!(summary.medicines_hint, "1 dose");
     }
 }
 
