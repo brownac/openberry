@@ -173,6 +173,20 @@
       <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
       {% endif %}
     </section>
+
+    <section class="card export-card">
+      <div class="card-head">
+        <h2>Export data</h2>
+        <span>CSV</span>
+      </div>
+      {% if selected_child %}
+      <p>Download {{ selected_child.name }}'s logs as a CSV file you can open in a spreadsheet.</p>
+      <p><a class="btn btn-secondary" href="/export.csv" download>Export all logs (CSV)</a></p>
+      <p class="field-hint">This exports all logs for the selected child. To export a single day, use <a href="/reports">Reports</a>.</p>
+      {% else %}
+      <p class="field-hint">Add a child first to export logs.</p>
+      {% endif %}
+    </section>
   </div>
 </div>
 
