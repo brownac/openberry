@@ -340,6 +340,27 @@ button, input, select, textarea {
   color: var(--color-text-strong);
 }
 
+.btn-danger {
+  background: #b42318;
+  color: #fff;
+  border-color: #b42318;
+}
+
+.btn-danger:hover {
+  background: #912018;
+  border-color: #912018;
+}
+
+.child-delete-form {
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid #eadfd2;
+}
+
+.danger-hint {
+  color: #912018;
+}
+
 .btn-secondary:hover {
   border-color: var(--color-border-strong);
   background: var(--color-field);

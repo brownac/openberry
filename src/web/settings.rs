@@ -333,6 +333,36 @@ pub(super) async fn update_child(
     }
 }
 
+pub(super) async fn delete_child(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(child_id): Path<i64>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let children = match db::list_children(&conn, user.family_id).await {
+        Ok(children) => children,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let selected = pick_selected_child(&children, &headers);
+    let deleted = match db::delete_child(&conn, user.family_id, child_id).await {
+        Ok(deleted) => deleted,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    if !deleted {
+        return AppError::NotFound.into_response();
+    }
+
+    let mut response = Redirect::to("/settings#family").into_response();
+    if selected.as_ref().is_some_and(|child| child.id == child_id) {
+        append_header(&mut response, "set-cookie", &clear_child_cookie());
+    }
+    response
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct UnitsForm {
     units: Option<String>,

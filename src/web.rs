@@ -43,9 +43,8 @@ use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
 use reports::{export_csv, reports_page};
 use settings::{
-    change_password, join_family, settings_page, update_child, update_family_name, update_tracking,
-    update_units,
-    update_user_name,
+    change_password, delete_child, join_family, settings_page, update_child, update_family_name,
+    update_tracking, update_units, update_user_name,
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
@@ -96,6 +95,7 @@ pub fn router(state: AppState) -> Router {
         .route("/children", post(create_child))
         .route("/children/select", post(select_child))
         .route("/children/{id}", post(update_child))
+        .route("/children/{id}/delete", post(delete_child))
         .route("/events", post(create_event))
         .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))

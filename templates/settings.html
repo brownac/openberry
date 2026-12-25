@@ -81,6 +81,10 @@
                 <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
                 <button type="submit" class="btn btn-small btn-secondary">Save</button>
               </form>
+              <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" onsubmit="return confirm('Delete {{ child.name }} and all of their logs? This cannot be undone.');">
+                <p class="field-hint danger-hint">Remove {{ child.name }} and all of their logs from this family. This cannot be undone.</p>
+                <button type="submit" class="btn btn-small btn-danger">Delete child</button>
+              </form>
             </details>
           </div>
         </li>
