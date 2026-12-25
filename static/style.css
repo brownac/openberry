@@ -3770,6 +3770,17 @@ button.tile .tile-plus {
   }
 }
 
+/* ------------------------------------------------------------------ Danger zone */
+.btn-danger {
+  background: var(--status-error-bg);
+  border-color: var(--status-error-border);
+  color: var(--status-error-text);
+}
+
+.btn-danger:hover {
+  border-color: var(--status-error-text);
+}
+
 /* ------------------------------------------------------------------ Log search */
 .log-search {
   display: flex;
