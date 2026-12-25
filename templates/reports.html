@@ -136,7 +136,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
-      <span>{{ reports.week_sleep_total }} total · hours per day</span>
+      <span>{{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}

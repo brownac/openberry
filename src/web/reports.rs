@@ -40,6 +40,7 @@ pub(crate) struct ReportsView {
     pub(crate) logs: Vec<EventView>,
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
+    pub(crate) week_sleep_avg: String,
     pub(crate) week_feeds_total: i64,
     pub(crate) week_nursing_total: String,
     pub(crate) week_bottle_total: String,
@@ -279,7 +280,7 @@ pub(crate) async fn build_reports_view(
     } else {
         Vec::new()
     };
-    let week_sleep_total = if tracking.sleep {
+    let (week_sleep_total, week_sleep_avg) = if tracking.sleep {
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
@@ -287,13 +288,20 @@ pub(crate) async fn build_reports_view(
                 domain::sleep_secs_in_range(&sleep_events, start, end, now)
             })
             .sum();
-        if total_secs <= 0 {
+        let total = if total_secs <= 0 {
             "0m".to_string()
         } else {
             domain::format_duration_short(total_secs)
-        }
+        };
+        let avg_secs = total_secs / 7;
+        let avg = if avg_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(avg_secs)
+        };
+        (total, avg)
     } else {
-        String::new()
+        (String::new(), String::new())
     };
 
     let now_pct = if selected_date == today {
@@ -336,6 +344,7 @@ pub(crate) async fn build_reports_view(
         logs,
         week,
         week_sleep_total,
+        week_sleep_avg,
         week_feeds_total,
         week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
         week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
