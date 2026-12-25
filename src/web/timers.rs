@@ -818,6 +818,11 @@ pub(super) async fn nursing_timer_save(
         Ok(db::NursingFinishOutcome::TooLong) => {
             return timer_json_error("Nursing time must be 600 minutes or less per side.")
         }
+        Ok(db::NursingFinishOutcome::SpanTooLong) => {
+            return timer_json_error(
+                "A nursing session longer than 24 hours looks wrong. Check the times.",
+            )
+        }
         Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
     };
