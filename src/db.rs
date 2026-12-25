@@ -719,6 +719,11 @@ pub async fn delete_child(
             params![family_id, child_id],
         )
         .await?;
+        conn.execute(
+            "DELETE FROM push_deliveries WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
 
         // Remove the deleted child from any push subscription child filters.
         let mut rows = conn
@@ -1741,6 +1746,18 @@ mod tests {
         )
         .await
         .unwrap();
+        conn.execute(
+            "INSERT INTO push_deliveries (subscription_id, family_id, user_id, child_id, event_id, kind, action, source, snapshot_json, dedupe_key, deliver_at, next_attempt_at, status, attempts, created_at) VALUES (1, 1, 1, 10, 1, 'diaper', 'created', 'web', '{}', 'd10', ?1, ?1, 'pending', 0, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_deliveries (subscription_id, family_id, user_id, child_id, event_id, kind, action, source, snapshot_json, dedupe_key, deliver_at, next_attempt_at, status, attempts, created_at) VALUES (1, 1, 1, 11, 2, 'diaper', 'created', 'web', '{}', 'd11', ?1, ?1, 'pending', 0, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
 
         let deleted = delete_child(&conn, 1, 10).await.unwrap();
         assert!(deleted);
@@ -1760,11 +1777,25 @@ mod tests {
         assert_eq!(count, 0);
 
         let mut rows = conn
+            .query("SELECT COUNT(*) FROM push_deliveries WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0, "deleted child's pending deliveries removed");
+
+        let mut rows = conn
             .query("SELECT COUNT(*) FROM events WHERE child_id = 11", ())
             .await
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
         assert_eq!(count, 1, "other child's events remain");
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM push_deliveries WHERE child_id = 11", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1, "other child's deliveries remain");
 
         let mut rows = conn
             .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
