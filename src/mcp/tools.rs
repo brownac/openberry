@@ -2027,11 +2027,38 @@ pub async fn call_tool(
                 if let Ok(children) = db::list_children(&conn, user.family_id).await {
                     for child in &children {
                         if sleep_off {
+                            if let Ok(Some(active)) =
+                                db::active_sleep(&conn, user.family_id, child.id).await
+                            {
+                                push::cancel_for_event(
+                                    db,
+                                    user.family_id,
+                                    active.id,
+                                    "sleep tracker disabled",
+                                )
+                                .await;
+                            }
                             let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
                         }
                         if nursing_off {
-                            let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id)
+                            if let Ok(Some(session)) =
+                                db::active_nursing(&conn, user.family_id, child.id).await
+                            {
+                                let needle = format!(
+                                    ":nursing:{}:{}:nursing:{}:",
+                                    child.id,
+                                    session.started_at,
+                                    push::ACTION_STARTED
+                                );
+                                let _ = push::cancel_pending_for_dedupe_contains(
+                                    db,
+                                    &needle,
+                                    "nursing tracker disabled",
+                                )
                                 .await;
+                            }
+                            let _ =
+                                db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
                         }
                     }
                 }
