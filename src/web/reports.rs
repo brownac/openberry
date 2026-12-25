@@ -64,36 +64,36 @@ fn build_summary_text(
     metric: bool,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
-    lines.push(format!("{} — {}", child_name, format_date_long(date)));
+    lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
 
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
-        totals.push(format!("Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
     }
     if tracking.feeds {
-        totals.push(format!("Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
     }
     if tracking.diaper {
-        totals.push(format!("Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+        totals.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
     }
     if tracking.pumping {
         totals.push(format!(
-            "Pumping: {} ({})",
+            "🥛 Pumping: {} ({})",
             summary.pumping, summary.pumping_hint
         ));
     }
     if tracking.solids {
-        totals.push(format!("Solids: {} ({})", summary.solids, summary.solids_hint));
+        totals.push(format!("🥣 Solids: {} ({})", summary.solids, summary.solids_hint));
     }
     if tracking.medicine {
         totals.push(format!(
-            "Medicine: {} ({})",
+            "💊 Medicine: {} ({})",
             summary.medicines, summary.medicines_hint
         ));
     }
     if tracking.temperature {
         totals.push(format!(
-            "Temperature: {} ({})",
+            "🌡️ Temperature: {} ({})",
             summary.temperature, summary.temperature_hint
         ));
     }
@@ -104,7 +104,7 @@ fn build_summary_text(
 
     if !day_events_asc.is_empty() {
         lines.push(String::new());
-        lines.push("Logs:".to_string());
+        lines.push("📋 Logs:".to_string());
         for event in day_events_asc {
             let view = event_view(event, offset, now, metric);
             let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);

@@ -1205,31 +1205,31 @@ pub fn today_summary_text(
     tracking: &TrackingFlags,
 ) -> String {
     let mut lines = Vec::new();
-    lines.push(format!("{child_name} — Today so far ({date_label})"));
+    lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
     if tracking.sleep {
-        lines.push(format!("Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        lines.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
     }
     if tracking.feeds {
-        lines.push(format!("Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
     }
     if tracking.diaper {
-        lines.push(format!("Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+        lines.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
     }
     if tracking.pumping {
-        lines.push(format!("Pumping: {} ({})", summary.pumping, summary.pumping_hint));
+        lines.push(format!("🥛 Pumping: {} ({})", summary.pumping, summary.pumping_hint));
     }
     if tracking.solids {
-        lines.push(format!("Solids: {} ({})", summary.solids, summary.solids_hint));
+        lines.push(format!("🥣 Solids: {} ({})", summary.solids, summary.solids_hint));
     }
     if tracking.medicine {
         lines.push(format!(
-            "Medicine: {} ({})",
+            "💊 Medicine: {} ({})",
             summary.medicines, summary.medicines_hint
         ));
     }
     if tracking.temperature {
         lines.push(format!(
-            "Temperature: {} ({})",
+            "🌡️ Temperature: {} ({})",
             summary.temperature, summary.temperature_hint
         ));
     }
