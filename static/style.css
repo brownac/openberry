@@ -233,6 +233,14 @@
   --tl-label-width-sm: 46px;
   --backdrop-blur: blur(4px);
   --offline-banner-height: 36px;
+  --topbar-height: 66px;
+  --topbar-height-sm: 58px;
+  --art-size: 104px;
+  --art-size-sm: 88px;
+  --dot-size: 8px;
+  --tile-plus-size: 32px;
+  --checkbox-size: 22px;
+  --checkbox-mark-size: 10px;
   --z-nav: 50;
   --z-banner: 100;
   --z-progress: 110;
@@ -766,7 +774,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
 
 textarea {
   resize: vertical;
-  min-height: 64px;
+  min-height: var(--space-5xl);
   font-weight: var(--weight-medium);
 }
 
@@ -1050,7 +1058,7 @@ input[type="radio"]:focus-visible {
   align-items: center;
   gap: var(--gap-stack);
   padding: calc(var(--space-lg) + env(safe-area-inset-top, 0px)) var(--page-pad-x) 0;
-  min-height: 66px;
+  min-height: var(--topbar-height);
 }
 
 .mobile-brand {
@@ -1281,8 +1289,8 @@ input[type="radio"]:focus-visible {
 }
 
 .pulse-dot {
-  width: 8px;
-  height: 8px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: var(--radius-circle);
   background: var(--color-highlight);
   box-shadow: var(--pulse-ring);
@@ -1441,7 +1449,7 @@ input[type="radio"]:focus-visible {
 .tile::after {
   content: "";
   position: absolute;
-  right: -24px;
+  right: calc(-1 * var(--space-xl));
   bottom: -30px;
   width: 120px;
   height: 120px;
@@ -1513,8 +1521,8 @@ input[type="radio"]:focus-visible {
 }
 
 .tile-plus {
-  width: 32px;
-  height: 32px;
+  width: var(--tile-plus-size);
+  height: var(--tile-plus-size);
   flex: 0 0 auto;
   border-radius: var(--radius-circle);
   border: 0;
@@ -2163,8 +2171,8 @@ button.tile .tile-plus {
 
 .dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: var(--radius-circle);
   margin-left: var(--space-2xs);
 }
@@ -2208,7 +2216,7 @@ button.tile .tile-plus {
   position: absolute;
   top: 7px;
   height: 18px;
-  min-width: 4px;
+  min-width: var(--space-2xs);
   padding: 0 var(--space-xs);
   border-radius: var(--radius-pill);
   display: flex;
@@ -2246,7 +2254,7 @@ button.tile .tile-plus {
   position: absolute;
   top: calc(-1 * var(--space-2xs));
   bottom: calc(-1 * var(--space-2xs));
-  width: 2px;
+  width: var(--space-3xs);
   z-index: 3;
   border-radius: var(--radius-2xs);
   background: var(--color-accent);
@@ -2454,7 +2462,7 @@ button.tile .tile-plus {
 
 .guidance-card h2 {
   margin: 0 0 var(--space-md);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
 }
 
 .guide-list {
@@ -2826,10 +2834,10 @@ button.tile .tile-plus {
 .push-check input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
-  width: 22px;
-  height: 22px;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
-  flex: 0 0 22px;
+  flex: 0 0 var(--checkbox-size);
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-surface);
@@ -2841,8 +2849,8 @@ button.tile .tile-plus {
 .tracking-option input[type="checkbox"]::before,
 .push-check input[type="checkbox"]::before {
   content: "";
-  width: 10px;
-  height: 10px;
+  width: var(--checkbox-mark-size);
+  height: var(--checkbox-mark-size);
   border-radius: var(--radius-2xs);
   transform: scale(0);
   transition: transform var(--duration-fast) var(--ease-in-out);
@@ -3117,8 +3125,8 @@ button.tile .tile-plus {
 }
 
 .empty-art {
-  width: 104px;
-  height: 104px;
+  width: var(--art-size);
+  height: var(--art-size);
   margin-bottom: var(--space-xs);
 }
 
@@ -3184,8 +3192,8 @@ button.tile .tile-plus {
 }
 
 .offline-art {
-  width: 104px;
-  height: 104px;
+  width: var(--art-size);
+  height: var(--art-size);
   margin-bottom: var(--space-xs);
 }
 
@@ -3367,7 +3375,7 @@ button.tile .tile-plus {
 
   .topbar {
     padding: calc(var(--space-md) + env(safe-area-inset-top, 0px)) var(--page-pad-x) 0;
-    min-height: 58px;
+    min-height: var(--topbar-height-sm);
     gap: var(--space-sm);
   }
 
@@ -3561,6 +3569,18 @@ button.tile .tile-plus {
   .tracking-list {
     grid-template-columns: 1fr;
     gap: var(--space-xs);
+  }
+
+  .settings-tabs {
+    padding: var(--space-2xs);
+    gap: var(--space-2xs);
+  }
+
+  .settings-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: var(--space-sm) var(--space-xs);
+    font-size: var(--text-xs);
   }
 
   .log-dialog {
@@ -3757,8 +3777,8 @@ button.tile .tile-plus {
 
   .empty-art,
   .offline-art {
-    width: 88px;
-    height: 88px;
+    width: var(--art-size-sm);
+    height: var(--art-size-sm);
   }
 
   .page-head h1 {
@@ -3784,8 +3804,9 @@ button.tile .tile-plus {
 }
 
 .log-search input[type="search"] {
-  flex: 1 1 220px;
+  flex: 1 1 160px;
   width: auto;
+  min-width: 0;
   border: 1px solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
