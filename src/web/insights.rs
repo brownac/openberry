@@ -26,6 +26,7 @@ pub(crate) struct InsightsView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) cards: Vec<InsightCard>,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_sleep_total: String,
     pub(crate) guidance: Guidance,
     pub(crate) milestones: Vec<EventView>,
     pub(crate) growth: GrowthSummary,
@@ -77,6 +78,22 @@ pub(crate) async fn build_insights_view(
     } else {
         Vec::new()
     };
+    let week_sleep_total = if tracking.sleep {
+        let total_secs: i64 = (0..7)
+            .map(|index| {
+                let date = start_date + Duration::days(index);
+                let (start, end) = day_bounds(date, offset);
+                domain::sleep_secs_in_range(&sleep_events, start, end, now)
+            })
+            .sum();
+        if total_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(total_secs)
+        }
+    } else {
+        String::new()
+    };
     let age_days_value = age_days(&child.birth_date, today);
     let guidance = guidance_for_age(age_days_value);
     let milestone_events = if tracking.milestone {
@@ -105,6 +122,7 @@ pub(crate) async fn build_insights_view(
         tracking,
         cards,
         week,
+        week_sleep_total,
         guidance,
         milestones,
         growth,

@@ -316,6 +316,9 @@ pub(super) async fn nursing_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_bad_request(&tracker_off_message("nursing"));
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -560,6 +563,9 @@ pub(super) async fn sleep_wake(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("sleep") {
+        return timer_json_error(&tracker_off_message("sleep"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -696,6 +702,9 @@ pub(super) async fn nursing_timer_side(
     headers: HeaderMap,
     Form(form): Form<NursingTimerSideForm>,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -771,6 +780,9 @@ pub(super) async fn nursing_timer_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
