@@ -23,6 +23,16 @@ fn timer_bad_request(message: &str) -> Response {
     (StatusCode::BAD_REQUEST, message.to_string()).into_response()
 }
 
+fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static str> {
+    if ended_at < started_at {
+        return Err("End time must be after the start time.");
+    }
+    if ended_at - started_at > 24 * 3600 {
+        return Err("A nursing session longer than 24 hours looks wrong. Check the times.");
+    }
+    Ok(())
+}
+
 fn nursing_session_event(
     state_user: &CurrentUser,
     child: &Child,
@@ -263,8 +273,8 @@ pub(super) async fn nursing_save(
     if ended_at > now + 300 {
         return timer_bad_request("Nursing time cannot be in the future.");
     }
-    if ended_at < started_at {
-        return timer_bad_request("End time must be after the start time.");
+    if let Err(message) = validate_nursing_span(started_at, ended_at) {
+        return timer_bad_request(message);
     }
     let note = match clean_note(form.note.as_deref()) {
         Ok(note) => note,
@@ -838,4 +848,32 @@ pub(super) async fn nursing_timer_discard(
         Err(err) => return AppError::from(err).into_response(),
     };
     timer_state_response(&conn, &user, &child, toast).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_nursing_span;
+
+    #[test]
+    fn nursing_span_rejects_end_before_start() {
+        let err = validate_nursing_span(100, 99).unwrap_err();
+        assert!(err.contains("after the start time"));
+    }
+
+    #[test]
+    fn nursing_span_rejects_implausibly_long_session() {
+        let start = 1_700_000_000;
+        let end = start + 24 * 3600 + 1;
+        let err = validate_nursing_span(start, end).unwrap_err();
+        assert!(err.contains("24 hours"));
+    }
+
+    #[test]
+    fn nursing_span_accepts_valid_range() {
+        let start = 1_700_000_000;
+        let end = start + 45 * 60;
+        assert!(validate_nursing_span(start, end).is_ok());
+        // exactly 24h is allowed (not longer than 24h)
+        assert!(validate_nursing_span(start, start + 24 * 3600).is_ok());
+    }
 }
