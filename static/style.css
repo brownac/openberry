@@ -195,6 +195,7 @@
   --shadow-highlight: 0 10px 22px rgba(201, 245, 107, 0.22);
   --shadow-floating: 0 16px 34px rgba(113, 71, 255, 0.36);
   --shadow-toast: 0 18px 40px rgba(24, 15, 40, 0.3);
+  --shadow-avatar-ring: 0 0 0 3px var(--color-surface);
   --pulse-ring: 0 0 0 4px rgba(201, 245, 107, 0.18);
 
   /* Focus */
@@ -231,6 +232,7 @@
   --tl-label-width: 58px;
   --tl-label-width-sm: 46px;
   --backdrop-blur: blur(4px);
+  --offline-banner-height: 36px;
   --z-nav: 50;
   --z-banner: 100;
   --z-progress: 110;
@@ -579,7 +581,7 @@ button, input, select, textarea {
 
 .review-list {
   list-style: none;
-  margin: 0 0 var(--space-lg);
+  margin: 0 0 var(--space-md);
   padding: 0;
 }
 
@@ -691,7 +693,7 @@ button, input, select, textarea {
 }
 
 .avatar-link {
-  box-shadow: 0 0 0 3px var(--color-surface);
+  box-shadow: var(--shadow-avatar-ring);
 }
 
 /* ------------------------------------------------------------------ Forms */
@@ -2102,7 +2104,7 @@ button.tile .tile-plus {
 }
 
 .day-links {
-  margin: 0 0 var(--space-md);
+  margin: 0 0 var(--gap-section);
 }
 
 .summary-grid {
@@ -2946,7 +2948,7 @@ button.tile .tile-plus {
 
 .push-details {
   border-top: 1px solid var(--color-border);
-  padding-top: var(--space-md);
+  padding-top: var(--space-sm);
 }
 
 .push-details-body {
@@ -3219,7 +3221,7 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .error-card .brand-mark {
@@ -3260,18 +3262,18 @@ button.tile .tile-plus {
 }
 
 .offline-banner:not([hidden]) ~ .app-shell {
-  min-height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+  min-height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
 }
 
 .offline-banner:not([hidden]) ~ .app-shell .side-nav {
-  top: calc(36px + env(safe-area-inset-top, 0px));
-  height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+  top: calc(var(--offline-banner-height) + env(safe-area-inset-top, 0px));
+  height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
 }
 
 .offline-banner:not([hidden]) ~ .auth-shell,
 .offline-banner:not([hidden]) ~ .offline-shell,
 .offline-banner:not([hidden]) ~ .error-shell {
-  min-height: calc(100vh - 36px - env(safe-area-inset-top, 0px));
+  min-height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
 }
 
 .toast {
@@ -3279,7 +3281,7 @@ button.tile .tile-plus {
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-toast);
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - var(--space-2xl));
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   background: var(--color-inverse-surface);
