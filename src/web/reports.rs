@@ -85,6 +85,12 @@ fn build_summary_text(
             summary.medicines, summary.medicines_hint
         ));
     }
+    if tracking.temperature {
+        totals.push(format!(
+            "Temperature: {} ({})",
+            summary.temperature, summary.temperature_hint
+        ));
+    }
     if !totals.is_empty() {
         lines.push(String::new());
         lines.extend(totals);

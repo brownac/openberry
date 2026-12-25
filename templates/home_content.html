@@ -129,21 +129,11 @@
 
       {% if not home.tracking.any %}
       <p class="empty-note">All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.</p>
-      {% elif home.tracking.temperature or home.tracking.milestone %}
-      <div class="quick-row">
-        <span>More:</span>
-        {% if home.tracking.temperature %}
-        <button type="button" class="chip-btn" data-open-dialog="log-temperature">Temperature</button>
-        {% endif %}
-        {% if home.tracking.milestone %}
-        <button type="button" class="chip-btn" data-open-dialog="log-milestone">Milestone</button>
-        {% endif %}
-      </div>
       {% endif %}
     </div>
 
     <aside class="home-side">
-      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping %}
+      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping or home.tracking.solids or home.tracking.medicine or home.tracking.temperature %}
       <section class="card today-card">
         <div class="card-head">
           <h2>Today so far</h2>
@@ -194,6 +184,13 @@
             <span class="today-label">Medicine</span>
             <strong>{{ home.today.medicines }}</strong>
             <small>{{ home.today.medicines_hint }}</small>
+          </div>
+          {% endif %}
+          {% if home.tracking.temperature %}
+          <div class="today-item">
+            <span class="today-label">Temp</span>
+            <strong>{{ home.today.temperature }}</strong>
+            <small>{{ home.today.temperature_hint }}</small>
           </div>
           {% endif %}
         </div>
