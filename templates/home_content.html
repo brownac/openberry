@@ -373,7 +373,7 @@
       <div class="form-error" id="error-solids" aria-live="polite"></div>
       <div class="field-row">
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana"></label>
+        <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana" value="{{ home.solids_last_foods }}"></label>
       </div>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Liked it? Any reaction?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save meal</button>
