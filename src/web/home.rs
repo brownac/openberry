@@ -190,6 +190,8 @@ pub(crate) async fn build_home_view(
         ("solids", "Solids"),
         ("growth", "Growth"),
         ("medicine", "Medicine"),
+        ("temperature", "Temperature"),
+        ("milestone", "Milestone"),
     ] {
         if !tracking.contains(kind) {
             continue;
