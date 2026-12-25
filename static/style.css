@@ -3563,6 +3563,18 @@ button.tile .tile-plus {
     gap: var(--space-xs);
   }
 
+  .settings-tabs {
+    padding: var(--space-2xs);
+    gap: var(--space-2xs);
+  }
+
+  .settings-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: var(--space-sm) var(--space-xs);
+    font-size: var(--text-xs);
+  }
+
   .log-dialog {
     margin: auto auto 0;
     width: 100%;
@@ -3784,8 +3796,9 @@ button.tile .tile-plus {
 }
 
 .log-search input[type="search"] {
-  flex: 1 1 220px;
+  flex: 1 1 160px;
   width: auto;
+  min-width: 0;
   border: 1px solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
