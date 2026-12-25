@@ -343,6 +343,26 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's solids count on the solids tile so caregivers can see meal frequency at a glance.
+    if tracking.solids {
+        let solids_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "solids")
+            .count();
+        if solids_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "solids") {
+                if tile.summary != "Tap to log" {
+                    let label = if solids_count_today == 1 {
+                        "1 meal today".to_string()
+                    } else {
+                        format!("{solids_count_today} meals today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
