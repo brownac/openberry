@@ -304,6 +304,22 @@ pub fn format_tracked_kinds(kinds: &[String]) -> Result<String, String> {
     Ok(parse_tracked_kinds(&cleaned.join(",")).join(","))
 }
 
+pub async fn get_family_tracked_kinds(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT tracked_kinds FROM families WHERE id = ?1 LIMIT 1",
+            [family_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(parse_tracked_kinds(row.get::<String>(0)?.as_str())),
+        None => Ok(default_tracked_kinds()),
+    }
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
@@ -669,6 +685,98 @@ pub async fn update_child(
     Ok(changed > 0)
 }
 
+/// Deletes a child profile and all child-owned rows. Scoped to the family;
+/// returns `Ok(false)` when the child does not belong to the family.
+pub async fn delete_child(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<bool> {
+    // Ensure the child belongs to this family before touching dependent rows.
+    if get_child(conn, family_id, child_id).await?.is_none() {
+        return Ok(false);
+    }
+
+    conn.execute("BEGIN IMMEDIATE", ()).await?;
+    let result: libsql::Result<()> = async {
+        conn.execute(
+            "DELETE FROM events WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+        conn.execute(
+            "DELETE FROM nursing_sessions WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+        conn.execute(
+            "DELETE FROM import_previews WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+        conn.execute(
+            "DELETE FROM jobs WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+        conn.execute(
+            "DELETE FROM push_deliveries WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+
+        // Remove the deleted child from any push subscription child filters.
+        let mut rows = conn
+            .query(
+                "SELECT id, child_ids FROM push_subscriptions WHERE family_id = ?1 AND child_ids <> ''",
+                [family_id],
+            )
+            .await?;
+        let mut updates: Vec<(i64, String)> = Vec::new();
+        while let Some(row) = rows.next().await? {
+            let sub_id: i64 = row.get(0)?;
+            let raw: String = row.get::<String>(1).unwrap_or_default();
+            let filtered: Vec<String> = raw
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .filter(|value| value.parse::<i64>().ok() != Some(child_id))
+                .map(|value| value.to_string())
+                .collect();
+            let next = filtered.join(",");
+            if next != raw {
+                updates.push((sub_id, next));
+            }
+        }
+        for (sub_id, next) in updates {
+            conn.execute(
+                "UPDATE push_subscriptions SET child_ids = ?1 WHERE id = ?2 AND family_id = ?3",
+                params![next, sub_id, family_id],
+            )
+            .await?;
+        }
+
+        conn.execute(
+            "DELETE FROM children WHERE id = ?1 AND family_id = ?2",
+            params![child_id, family_id],
+        )
+        .await?;
+        Ok(())
+    }
+    .await;
+
+    match result {
+        Ok(()) => {
+            conn.execute("COMMIT", ()).await?;
+            Ok(true)
+        }
+        Err(err) => {
+            let _ = conn.execute("ROLLBACK", ()).await;
+            Err(err)
+        }
+    }
+}
+
 pub async fn list_members(
     conn: &Connection,
     family_id: i64,
@@ -941,6 +1049,7 @@ pub enum NursingFinishOutcome {
     Saved(i64),
     Empty,
     TooLong,
+    SpanTooLong,
     None,
 }
 
@@ -966,6 +1075,9 @@ pub async fn finish_nursing(
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
         return Ok(NursingFinishOutcome::TooLong);
+    }
+    if now - session.started_at > 24 * 3600 {
+        return Ok(NursingFinishOutcome::SpanTooLong);
     }
     let event_id = insert_event(
         conn,
@@ -1565,6 +1677,203 @@ mod tests {
         );
         assert_eq!(format_tracked_kinds(&[]).unwrap(), "");
         assert!(format_tracked_kinds(&["nonsense".to_string()]).is_err());
+    }
+
+    #[tokio::test]
+    async fn delete_child_removes_owned_rows_and_keeps_other_children() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (11, 1, 'B', '2025-02-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, created_by, created_at) VALUES (1, 10, 'diaper', ?1, 1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, created_by, created_at) VALUES (1, 11, 'diaper', ?1, 1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, created_by, created_at) VALUES (1, 10, ?1, 0, 0, 1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO jobs (kind, dedupe_key, family_id, user_id, child_id, payload, status, created_at) VALUES ('import', 'd1', 1, 1, 10, '{}', 'pending', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO import_previews (token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at) VALUES ('t1', 1, 1, 10, 'csv', 0, ?1, ?2)",
+            params![now, now + 3600],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, created_at, last_seen_at) VALUES (1, 1, 'dev', 'https://example.test/sub', 'p', 'a', '10,11', ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_deliveries (subscription_id, family_id, user_id, child_id, event_id, kind, action, source, snapshot_json, dedupe_key, deliver_at, next_attempt_at, status, attempts, created_at) VALUES (1, 1, 1, 10, 1, 'diaper', 'created', 'web', '{}', 'd10', ?1, ?1, 'pending', 0, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_deliveries (subscription_id, family_id, user_id, child_id, event_id, kind, action, source, snapshot_json, dedupe_key, deliver_at, next_attempt_at, status, attempts, created_at) VALUES (1, 1, 1, 11, 2, 'diaper', 'created', 'web', '{}', 'd11', ?1, ?1, 'pending', 0, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let deleted = delete_child(&conn, 1, 10).await.unwrap();
+        assert!(deleted);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM children WHERE id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM events WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM push_deliveries WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0, "deleted child's pending deliveries removed");
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM events WHERE child_id = 11", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1, "other child's events remain");
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM push_deliveries WHERE child_id = 11", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1, "other child's deliveries remain");
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM jobs WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+
+        let mut rows = conn
+            .query("SELECT child_ids FROM push_subscriptions WHERE id = 1", ())
+            .await
+            .unwrap();
+        let child_ids: String = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(child_ids, "11");
+
+        // Family scoping: wrong family cannot delete.
+        let deleted = delete_child(&conn, 999, 11).await.unwrap();
+        assert!(!deleted);
+    }
+
+    #[tokio::test]
+    async fn finish_nursing_rejects_sessions_longer_than_24_hours() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-nursing-span.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_800_000_000i64;
+        let started_at = now - (24 * 3600 + 60);
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, active_side, side_since, created_by, created_at) VALUES (1, 10, ?1, 600, 0, NULL, NULL, 1, ?1)",
+            [started_at],
+        )
+        .await
+        .unwrap();
+
+        let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
+        assert!(matches!(outcome, NursingFinishOutcome::SpanTooLong));
+
+        // Timer remains so the caregiver can correct and save.
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1);
     }
 }
 

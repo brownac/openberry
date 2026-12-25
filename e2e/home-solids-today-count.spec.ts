@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+
+test('home solids tile shows today meal count', async ({ page }) => {
+  const email = `e2e-${Date.now()}@example.com`;
+
+  await page.goto('/signup');
+  await page.getByLabel('Your name').fill('E2E Caregiver');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.getByLabel("Child's name").fill('Berry');
+  await page.getByLabel('Birth date').fill('2025-01-15');
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.locator('button.tile-solids').click();
+  await expect(page.locator('#log-solids')).toBeVisible();
+  await page.locator('#log-solids input[name="label"]').fill('Banana');
+  await page.locator('#log-solids').getByRole('button', { name: 'Save meal' }).click();
+
+  const solidsTile = page.locator('button.tile-solids');
+  await expect(solidsTile).toContainText('Banana');
+  await expect(solidsTile).toContainText('1 meal today');
+
+  await page.locator('button.tile-solids').click();
+  await expect(page.locator('#log-solids')).toBeVisible();
+  await page.locator('#log-solids input[name="label"]').fill('Oatmeal');
+  await page.locator('#log-solids').getByRole('button', { name: 'Save meal' }).click();
+
+  await expect(solidsTile).toContainText('Oatmeal');
+  await expect(solidsTile).toContainText('2 meals today');
+});

@@ -23,6 +23,16 @@ fn timer_bad_request(message: &str) -> Response {
     (StatusCode::BAD_REQUEST, message.to_string()).into_response()
 }
 
+fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static str> {
+    if ended_at < started_at {
+        return Err("End time must be after the start time.");
+    }
+    if ended_at - started_at > 24 * 3600 {
+        return Err("A nursing session longer than 24 hours looks wrong. Check the times.");
+    }
+    Ok(())
+}
+
 fn nursing_session_event(
     state_user: &CurrentUser,
     child: &Child,
@@ -132,6 +142,9 @@ pub(super) async fn sleep_commit(
     if started_at < earliest {
         return timer_bad_request("Sleep time cannot be before the birth date.");
     }
+    if started_at > now + 300 {
+        return timer_bad_request("Sleep start time cannot be in the future.");
+    }
     if ended_at > now + 300 {
         return timer_bad_request("Wake-up time cannot be in the future.");
     }
@@ -143,6 +156,15 @@ pub(super) async fn sleep_commit(
     }
 
     // Clear any timer row left by an older server-side timer before saving.
+    if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
+        push::cancel_for_event(
+            &state.db,
+            user.family_id,
+            active.id,
+            "sleep timer superseded by commit",
+        )
+        .await;
+    }
     if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
     }
@@ -245,20 +267,31 @@ pub(super) async fn nursing_save(
     if started_at < earliest {
         return timer_bad_request("Nursing time cannot be before the birth date.");
     }
+    if started_at > now + 300 {
+        return timer_bad_request("Nursing start time cannot be in the future.");
+    }
     if ended_at > now + 300 {
         return timer_bad_request("Nursing time cannot be in the future.");
     }
-    if ended_at < started_at {
-        return timer_bad_request("End time must be after the start time.");
+    if let Err(message) = validate_nursing_span(started_at, ended_at) {
+        return timer_bad_request(message);
     }
     let note = match clean_note(form.note.as_deref()) {
         Ok(note) => note,
         Err(message) => return timer_bad_request(&message),
     };
 
+    let active_session = db::active_nursing(&conn, user.family_id, child.id)
+        .await
+        .ok()
+        .flatten();
+
     if left_seconds + right_seconds <= 0 {
         if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
             return AppError::from(err).into_response();
+        }
+        if let Some(session) = &active_session {
+            cancel_nursing_started(&state, child.id, session.started_at, "nursing timer empty").await;
         }
         return home_after_nursing(
             &state,
@@ -293,6 +326,9 @@ pub(super) async fn nursing_save(
         Ok(id) => id,
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Some(session) = &active_session {
+        cancel_nursing_started(&state, child.id, session.started_at, "nursing timer finished").await;
+    }
     if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
         push::enqueue_for_event(
             &state.db,
@@ -316,6 +352,9 @@ pub(super) async fn nursing_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_bad_request(&tracker_off_message("nursing"));
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -325,8 +364,15 @@ pub(super) async fn nursing_discard(
         Ok(None) => return error_redirect(&state, &headers, "/app"),
         Err(err) => return err.into_response(),
     };
+    let active_session = db::active_nursing(&conn, user.family_id, child.id)
+        .await
+        .ok()
+        .flatten();
     if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
+    }
+    if let Some(session) = &active_session {
+        cancel_nursing_started(&state, child.id, session.started_at, "nursing timer discarded").await;
     }
     home_after_nursing(&state, &user, &headers, &child, None).await
 }
@@ -560,6 +606,9 @@ pub(super) async fn sleep_wake(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("sleep") {
+        return timer_json_error(&tracker_off_message("sleep"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -568,6 +617,9 @@ pub(super) async fn sleep_wake(
     let before = db::active_sleep(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::wake_sleep(&conn, user.family_id, child.id, now).await {
         Ok(db::SleepWakeOutcome::Woke) => {
+            if let Some(event) = &before {
+                push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer finished").await;
+            }
             if let Some(mut event) = before.clone() {
                 event.ended_at = Some(now);
                 push::enqueue_for_event(
@@ -696,6 +748,9 @@ pub(super) async fn nursing_timer_side(
     headers: HeaderMap,
     Form(form): Form<NursingTimerSideForm>,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -737,6 +792,9 @@ pub(super) async fn nursing_timer_save(
     let before = db::active_nursing(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::finish_nursing(&conn, user.family_id, child.id, user.id, now, note).await {
         Ok(db::NursingFinishOutcome::Saved(event_id)) => {
+            if let Some(session) = &before {
+                cancel_nursing_started(&state, child.id, session.started_at, "nursing timer finished").await;
+            }
             if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
                 push::enqueue_for_event(
                     &state.db,
@@ -760,6 +818,11 @@ pub(super) async fn nursing_timer_save(
         Ok(db::NursingFinishOutcome::TooLong) => {
             return timer_json_error("Nursing time must be 600 minutes or less per side.")
         }
+        Ok(db::NursingFinishOutcome::SpanTooLong) => {
+            return timer_json_error(
+                "A nursing session longer than 24 hours looks wrong. Check the times.",
+            )
+        }
         Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
     };
@@ -771,6 +834,9 @@ pub(super) async fn nursing_timer_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if !user.tracks("nursing") {
+        return timer_json_error(&tracker_off_message("nursing"));
+    }
     let (conn, child) = match timer_context(&state, &user, &headers).await {
         Ok(pair) => pair,
         Err(response) => return response,
@@ -787,4 +853,32 @@ pub(super) async fn nursing_timer_discard(
         Err(err) => return AppError::from(err).into_response(),
     };
     timer_state_response(&conn, &user, &child, toast).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_nursing_span;
+
+    #[test]
+    fn nursing_span_rejects_end_before_start() {
+        let err = validate_nursing_span(100, 99).unwrap_err();
+        assert!(err.contains("after the start time"));
+    }
+
+    #[test]
+    fn nursing_span_rejects_implausibly_long_session() {
+        let start = 1_700_000_000;
+        let end = start + 24 * 3600 + 1;
+        let err = validate_nursing_span(start, end).unwrap_err();
+        assert!(err.contains("24 hours"));
+    }
+
+    #[test]
+    fn nursing_span_accepts_valid_range() {
+        let start = 1_700_000_000;
+        let end = start + 45 * 60;
+        assert!(validate_nursing_span(start, end).is_ok());
+        // exactly 24h is allowed (not longer than 24h)
+        assert!(validate_nursing_span(start, start + 24 * 3600).is_ok());
+    }
 }

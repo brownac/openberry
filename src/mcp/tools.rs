@@ -996,8 +996,12 @@ fn build_validated(
             if left > 600 || right > 600 {
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
+            let ended_at = input.started_at + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = input.started_at;
-            out.ended_at = Some(input.started_at + (left + right) * 60);
+            out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -1807,6 +1811,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if matches!(outcome, db::SleepWakeOutcome::Woke) {
+                if let Some(event) = &before {
+                    push::cancel_for_event(db, user.family_id, event.id, "sleep timer finished").await;
+                }
                 if let Some(mut event) = before.clone() {
                     event.ended_at = Some(now);
                     push::enqueue_for_event(
@@ -1911,6 +1918,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if let db::NursingFinishOutcome::Saved(event_id) = &outcome {
+                if let Some(session) = &before {
+                    cancel_mcp_nursing_started(db, child.id, session.started_at, "nursing timer finished").await;
+                }
                 if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, *event_id).await {
                     push::enqueue_for_event(
                         db,
@@ -1936,6 +1946,12 @@ pub async fn call_tool(
                 db::NursingFinishOutcome::TooLong => {
                     return Err(
                         "Nursing time must be 600 minutes or less per side.".to_string()
+                    )
+                }
+                db::NursingFinishOutcome::SpanTooLong => {
+                    return Err(
+                        "A nursing session longer than 24 hours looks wrong. Check the times."
+                            .to_string(),
                     )
                 }
                 db::NursingFinishOutcome::None => {
@@ -2008,20 +2024,60 @@ pub async fn call_tool(
                 kinds.push(text.to_string());
             }
             let stored = auth::update_tracked_kinds(db, user, &kinds).await?;
-            // Mirror the web settings handler: turning sleep/nursing off
-            // cancels running timers so no invisible timer is left behind.
+            // Mirror the web settings handler: turning a kind off cancels
+            // timers for sleep/nursing and drops pending push deliveries for
+            // that kind so no hidden notifications are sent.
             let now_kinds = db::parse_tracked_kinds(&stored);
-            let sleep_off = !now_kinds.iter().any(|k| k == "sleep");
-            let nursing_off = !now_kinds.iter().any(|k| k == "nursing");
-            if sleep_off || nursing_off {
-                if let Ok(children) = db::list_children(&conn, user.family_id).await {
-                    for child in &children {
-                        if sleep_off {
-                            let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
-                        }
-                        if nursing_off {
-                            let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id)
-                                .await;
+            let disabled: Vec<String> = user
+                .tracked_kinds
+                .iter()
+                .filter(|kind| !now_kinds.iter().any(|on| on == *kind))
+                .cloned()
+                .collect();
+            let sleep_off = disabled.iter().any(|k| k == "sleep");
+            let nursing_off = disabled.iter().any(|k| k == "nursing");
+            if !disabled.is_empty() {
+                for kind in &disabled {
+                    let reason = format!("{kind} tracker disabled");
+                    let _ = push::cancel_pending_for_kind(&conn, user.family_id, kind, &reason).await;
+                }
+                if sleep_off || nursing_off {
+                    if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                        for child in &children {
+                            if sleep_off {
+                                if let Ok(Some(active)) =
+                                    db::active_sleep(&conn, user.family_id, child.id).await
+                                {
+                                    push::cancel_for_event(
+                                        db,
+                                        user.family_id,
+                                        active.id,
+                                        "sleep tracker disabled",
+                                    )
+                                    .await;
+                                }
+                                let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
+                            }
+                            if nursing_off {
+                                if let Ok(Some(session)) =
+                                    db::active_nursing(&conn, user.family_id, child.id).await
+                                {
+                                    let needle = format!(
+                                        ":nursing:{}:{}:nursing:{}:",
+                                        child.id,
+                                        session.started_at,
+                                        push::ACTION_STARTED
+                                    );
+                                    let _ = push::cancel_pending_for_dedupe_contains(
+                                        db,
+                                        &needle,
+                                        "nursing tracker disabled",
+                                    )
+                                    .await;
+                                }
+                                let _ =
+                                    db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
+                            }
                         }
                     }
                 }

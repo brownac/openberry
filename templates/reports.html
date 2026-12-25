@@ -16,14 +16,26 @@
     {% else %}
     <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
     {% endif %}
+    <form class="date-jump" method="get" action="/reports" aria-label="Jump to date">
+      <label class="sr-only" for="reports-date">Jump to date</label>
+      <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
+      <button type="submit" class="btn btn-secondary btn-small">Go</button>
+    </form>
   </div>
-  <a class="btn btn-secondary" href="/export.csv" download>Export CSV</a>
+  <div class="export-actions">
+    <button type="button" class="btn btn-secondary" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+    <a class="btn btn-secondary" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
+    <a class="text-link" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+    <a class="text-link" href="/export.csv" download>All logs CSV</a>
+    <a class="text-link" href="/export.json" download>All logs JSON</a>
+  </div>
+  <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 </div>
 {% if not reports.is_today %}
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
 {% endif %}
 
-{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}
+{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature %}
 <section class="summary-grid" aria-label="Day totals">
   {% if reports.tracking.sleep %}
   <div class="summary-card">
@@ -51,6 +63,27 @@
     <span class="today-label">Pumping</span>
     <strong>{{ reports.summary.pumping }}</strong>
     <small>{{ reports.summary.pumping_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.solids %}
+  <div class="summary-card">
+    <span class="today-label">Solids</span>
+    <strong>{{ reports.summary.solids }}</strong>
+    <small>{{ reports.summary.solids_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.medicine %}
+  <div class="summary-card">
+    <span class="today-label">Medicine</span>
+    <strong>{{ reports.summary.medicines }}</strong>
+    <small>{{ reports.summary.medicines_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.temperature %}
+  <div class="summary-card">
+    <span class="today-label">Temp</span>
+    <strong>{{ reports.summary.temperature }}</strong>
+    <small>{{ reports.summary.temperature_hint }}</small>
   </div>
   {% endif %}
 </section>
@@ -103,7 +136,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
-      <span>hours per day</span>
+      <span>{{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}
@@ -118,14 +151,45 @@
       </div>
       {% endfor %}
     </div>
+    {% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
+    <p class="week-totals">
+      This week:
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span><span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span><span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
+    </p>
+    {% endif %}
+  </section>
+  {% elif reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
+  <section class="card week-card">
+    <div class="card-head">
+      <h2>This week</h2>
+      <span>Last 7 days</span>
+    </div>
+    <p class="week-totals week-totals-standalone">
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span><span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span><span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
+    </p>
   </section>
   {% endif %}
 
   <section class="card logs-card">
     <div class="card-head">
       <h2>Logs</h2>
-      <span>{{ reports.logs|length }} entries</span>
+      <span>{% if reports.query %}{{ reports.logs|length }} of {{ reports.total_logs }} entries{% else %}{{ reports.logs|length }} entries{% endif %}</span>
     </div>
+    <form class="log-search" method="get" action="/reports">
+      <input type="hidden" name="date" value="{{ reports.date_value }}">
+      <label class="sr-only" for="log-search">Search logs</label>
+      <input id="log-search" type="search" name="q" value="{{ reports.query }}" maxlength="100" placeholder="Search notes, foods, medicine, caregiver...">
+      <button type="submit" class="btn btn-small btn-secondary">Search</button>
+      {% if reports.query %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">Clear</a>{% endif %}
+    </form>
     {% if reports.logs %}
     <ul class="log-list">
       {% for event in reports.logs %}
@@ -146,6 +210,8 @@
       </li>
       {% endfor %}
     </ul>
+    {% elif reports.query %}
+    <p class="empty-note">No logs match your search on this day.</p>
     {% else %}
     <p class="empty-note">No logs for this day.</p>
     {% endif %}
