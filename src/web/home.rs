@@ -176,7 +176,7 @@ pub(crate) async fn build_home_view(
     } else {
         None
     };
-    let nursing_tile = NursingTileView {
+    let mut nursing_tile = NursingTileView {
         summary: tile_summary("nursing", latest_nursing.as_ref(), now, metric),
         timer: nursing_timer,
     };
@@ -290,6 +290,22 @@ pub(crate) async fn build_home_view(
                     }
                 }
             }
+        }
+    }
+
+    // Show today's nursing total on the nursing tile so caregivers can see daily feeding time at a glance.
+    if tracking.nursing {
+        let nursing_minutes_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "nursing")
+            .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+            .sum();
+        if nursing_minutes_today > 0 && nursing_tile.summary != "Tap to log" {
+            nursing_tile.summary = format!(
+                "{} · {} today",
+                nursing_tile.summary,
+                format_duration_short(nursing_minutes_today * 60)
+            );
         }
     }
 
