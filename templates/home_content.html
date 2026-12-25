@@ -182,6 +182,20 @@
             <small>{{ home.today.pumping_hint }}</small>
           </div>
           {% endif %}
+          {% if home.tracking.solids %}
+          <div class="today-item">
+            <span class="today-label">Solids</span>
+            <strong>{{ home.today.solids }}</strong>
+            <small>{{ home.today.solids_hint }}</small>
+          </div>
+          {% endif %}
+          {% if home.tracking.medicine %}
+          <div class="today-item">
+            <span class="today-label">Medicine</span>
+            <strong>{{ home.today.medicines }}</strong>
+            <small>{{ home.today.medicines_hint }}</small>
+          </div>
+          {% endif %}
         </div>
       </section>
       {% endif %}
