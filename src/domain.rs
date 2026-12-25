@@ -1178,6 +1178,33 @@ pub struct TodaySummary {
     pub pumping_hint: String,
 }
 
+pub fn today_summary_text(
+    child_name: &str,
+    date_label: &str,
+    summary: &TodaySummary,
+    tracking: &TrackingFlags,
+) -> String {
+    let mut lines = Vec::new();
+    lines.push(format!("{child_name} — Today so far ({date_label})"));
+    if tracking.sleep {
+        lines.push(format!("Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+    }
+    if tracking.feeds {
+        lines.push(format!("Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+    }
+    if tracking.diaper {
+        lines.push(format!("Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+    }
+    if tracking.pumping {
+        lines.push(format!("Pumping: {} ({})", summary.pumping, summary.pumping_hint));
+    }
+    if lines.len() == 1 {
+        lines.push("No trackers enabled.".to_string());
+    }
+    lines.join("\n")
+}
+
+
 pub fn today_summary(
     events: &[Event],
     day_start: i64,
@@ -1879,6 +1906,31 @@ mod tests {
         assert_eq!(age_label("2026-12-03", today), "2 wk old");
         assert_eq!(age_label("2026-08-17", today), "4 mo old");
         assert!(age_label("2024-12-17", today).contains("2 yr"));
+    }
+
+    #[test]
+    fn today_summary_text_includes_tracked_categories() {
+        let summary = TodaySummary {
+            sleep: "2h 30m".to_string(),
+            sleep_hint: "2 naps".to_string(),
+            feeds: "3".to_string(),
+            feeds_hint: "120 ml total".to_string(),
+            diapers: "2".to_string(),
+            diapers_hint: "1 wet, 1 dirty".to_string(),
+            pumping: "60 ml".to_string(),
+            pumping_hint: "1 session".to_string(),
+        };
+        let tracking = TrackingFlags::from_kinds(&[
+            "sleep".to_string(),
+            "bottle".to_string(),
+            "diaper".to_string(),
+        ]);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        assert!(text.contains("Berry — Today so far (Friday, December 25)"));
+        assert!(text.contains("Sleep: 2h 30m (2 naps)"));
+        assert!(text.contains("Feeds: 3 (120 ml total)"));
+        assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
+        assert!(!text.contains("Pumping"));
     }
 }
 

@@ -20,9 +20,9 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
-    format_duration_short, format_local_input, local_date, parse_date, sweetspot, tile_summary,
-    time_ago, today_summary, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
-    TrackingFlags,
+    format_date_long, format_duration_short, format_local_input, local_date, parse_date, sweetspot,
+    tile_summary, time_ago, today_summary, today_summary_text, tz_offset, EventView, SweetSpotView,
+    TileView, TodaySummary, TrackingFlags,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -64,6 +64,7 @@ pub(crate) struct HomeView {
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
     pub(crate) today: TodaySummary,
+    pub(crate) today_summary_text: String,
     pub(crate) recent: Vec<EventView>,
 }
 
@@ -227,6 +228,13 @@ pub(crate) async fn build_home_view(
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
+    let today_summary_text = today_summary_text(
+        &child.name,
+        &format_date_long(today),
+        &summary,
+        &tracking,
+    );
+
     Ok(HomeView {
         child_id: child.id,
         units: user.units.clone(),
@@ -241,6 +249,7 @@ pub(crate) async fn build_home_view(
         nursing: nursing_tile,
         tiles,
         today: summary,
+        today_summary_text,
         recent,
     })
 }
