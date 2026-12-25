@@ -74,6 +74,15 @@ fn build_summary_text(
             summary.pumping, summary.pumping_hint
         ));
     }
+    if tracking.solids {
+        totals.push(format!("Solids: {} ({})", summary.solids, summary.solids_hint));
+    }
+    if tracking.medicine {
+        totals.push(format!(
+            "Medicine: {} ({})",
+            summary.medicines, summary.medicines_hint
+        ));
+    }
     if !totals.is_empty() {
         lines.push(String::new());
         lines.extend(totals);

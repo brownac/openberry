@@ -35,7 +35,7 @@
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
 {% endif %}
 
-{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}
+{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
 <section class="summary-grid" aria-label="Day totals">
   {% if reports.tracking.sleep %}
   <div class="summary-card">
@@ -63,6 +63,20 @@
     <span class="today-label">Pumping</span>
     <strong>{{ reports.summary.pumping }}</strong>
     <small>{{ reports.summary.pumping_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.solids %}
+  <div class="summary-card">
+    <span class="today-label">Solids</span>
+    <strong>{{ reports.summary.solids }}</strong>
+    <small>{{ reports.summary.solids_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.medicine %}
+  <div class="summary-card">
+    <span class="today-label">Medicine</span>
+    <strong>{{ reports.summary.medicines }}</strong>
+    <small>{{ reports.summary.medicines_hint }}</small>
   </div>
   {% endif %}
 </section>
