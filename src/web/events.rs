@@ -217,6 +217,9 @@ fn build_event(
                 return Err("Enter an amount greater than zero.".to_string());
             }
             let ml = input_volume_to_ml(amount, metric);
+            if ml <= 0 {
+                return Err("Enter an amount greater than zero.".to_string());
+            }
             if ml > 2000 {
                 return Err("That bottle amount looks too large. Check the amount.".to_string());
             }
@@ -260,6 +263,9 @@ fn build_event(
                     return Err("Enter an amount greater than zero.".to_string());
                 }
                 let ml = input_volume_to_ml(amount, metric);
+                if ml <= 0 {
+                    return Err("Enter an amount greater than zero.".to_string());
+                }
                 if ml > 2000 {
                     return Err("That pumping amount looks too large. Check the amount.".to_string());
                 }
@@ -935,5 +941,38 @@ mod tests {
         assert_eq!(event.left_minutes, Some(10));
         assert_eq!(event.right_minutes, Some(5));
         assert_eq!(event.ended_at, Some(start_ts + 15 * 60));
+    }
+
+    #[test]
+    fn bottle_rejects_amount_that_rounds_to_zero_ml() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("bottle".to_string()),
+            at: Some(at),
+            amount: Some("0.01".to_string()), // imperial oz -> 0 ml after rounding
+            subtype: Some("formula".to_string()),
+            ..Default::default()
+        };
+        let err = build_event(&form, "bottle", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("greater than zero"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn pumping_rejects_amount_that_rounds_to_zero_ml() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("pumping".to_string()),
+            at: Some(at),
+            amount: Some("0.01".to_string()), // imperial oz -> 0 ml after rounding
+            ..Default::default()
+        };
+        let err = build_event(&form, "pumping", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(err.contains("greater than zero"), "unexpected error: {err}");
     }
 }

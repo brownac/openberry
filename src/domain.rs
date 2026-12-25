@@ -77,6 +77,20 @@ pub fn format_duration_short(seconds: i64) -> String {
     }
 }
 
+/// Formats a whole-minute total as `Xh Ym` / `Xh` / `Ym` (or `0m` for zero).
+pub fn format_minutes_short(minutes: i64) -> String {
+    let minutes = minutes.max(0);
+    let hours = minutes / 60;
+    let rem_minutes = minutes % 60;
+    if hours > 0 && rem_minutes > 0 {
+        format!("{hours}h {rem_minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h")
+    } else {
+        format!("{rem_minutes}m")
+    }
+}
+
 pub fn time_ago(ts: i64, now: i64) -> String {
     let diff = (now - ts).max(0);
     if diff < 45 {
@@ -1180,6 +1194,8 @@ pub struct TodaySummary {
     pub solids_hint: String,
     pub medicines: String,
     pub medicines_hint: String,
+    pub temperature: String,
+    pub temperature_hint: String,
 }
 
 pub fn today_summary_text(
@@ -1209,6 +1225,12 @@ pub fn today_summary_text(
         lines.push(format!(
             "Medicine: {} ({})",
             summary.medicines, summary.medicines_hint
+        ));
+    }
+    if tracking.temperature {
+        lines.push(format!(
+            "Temperature: {} ({})",
+            summary.temperature, summary.temperature_hint
         ));
     }
     if lines.len() == 1 {
@@ -1367,6 +1389,37 @@ pub fn today_summary(
         )
     };
 
+    let temp_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "temperature"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let (temperature, temperature_hint) = if temp_events.is_empty() {
+        ("--".to_string(), "no readings yet".to_string())
+    } else {
+        let latest = temp_events
+            .iter()
+            .max_by_key(|event| event.started_at)
+            .unwrap();
+        let value = latest
+            .temperature_c
+            .map(|temp| temperature_text(temp, metric))
+            .unwrap_or_else(|| "--".to_string());
+        let hint = if temp_events.len() == 1 {
+            format!("1 reading · last {}", time_ago(latest.started_at, now))
+        } else {
+            format!(
+                "{} readings · last {}",
+                temp_events.len(),
+                time_ago(latest.started_at, now)
+            )
+        };
+        (value, hint)
+    };
+
     TodaySummary {
         sleep: if sleep_secs > 0 {
             format_duration_short(sleep_secs)
@@ -1396,6 +1449,8 @@ pub fn today_summary(
         solids_hint,
         medicines: medicine_events.len().to_string(),
         medicines_hint,
+        temperature,
+        temperature_hint,
     }
 }
 
@@ -2059,6 +2114,8 @@ mod tests {
             solids_hint: "2 meals".to_string(),
             medicines: "1".to_string(),
             medicines_hint: "1 dose".to_string(),
+            temperature: "98.6°F".to_string(),
+            temperature_hint: "1 reading · last 1h ago".to_string(),
         };
         let tracking = TrackingFlags::from_kinds(&[
             "sleep".to_string(),
@@ -2074,6 +2131,7 @@ mod tests {
         assert!(text.contains("Solids: 2 (2 meals)"));
         assert!(!text.contains("Pumping"));
         assert!(!text.contains("Medicine"));
+        assert!(!text.contains("Temperature"));
     }
 
     #[test]
@@ -2166,6 +2224,59 @@ mod tests {
         assert_eq!(summary.solids_hint, "2 meals");
         assert_eq!(summary.medicines, "1");
         assert_eq!(summary.medicines_hint, "1 dose");
+    }
+
+    #[test]
+    fn today_summary_includes_temperature_latest() {
+        let day_start = 1_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_start + 7_200;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "temperature".to_string(),
+                started_at: day_start + 600,
+                temperature_c: Some(37.0),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "temperature".to_string(),
+                started_at: day_start + 3_600,
+                temperature_c: Some(38.2),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "temperature".to_string(),
+                started_at: day_start - 10, // previous day
+                temperature_c: Some(36.8),
+                ..Default::default()
+            },
+        ];
+
+        let summary = today_summary(&events, day_start, day_end, now, false);
+        assert_eq!(summary.temperature, "100.8°F");
+        assert!(summary.temperature_hint.contains("2 readings"));
+        assert!(summary.temperature_hint.contains("last 1h ago"));
+
+        let metric = today_summary(&events, day_start, day_end, now, true);
+        assert_eq!(metric.temperature, "38.2°C");
+
+        let none = today_summary(&[], day_start, day_end, now, true);
+        assert_eq!(none.temperature, "--");
+        assert_eq!(none.temperature_hint, "no readings yet");
+    }
+
+    #[test]
+    fn format_minutes_short_handles_zero_and_hours() {
+        assert_eq!(format_minutes_short(0), "0m");
+        assert_eq!(format_minutes_short(1), "1m");
+        assert_eq!(format_minutes_short(59), "59m");
+        assert_eq!(format_minutes_short(60), "1h");
+        assert_eq!(format_minutes_short(61), "1h 1m");
+        assert_eq!(format_minutes_short(130), "2h 10m");
+        assert_eq!(format_minutes_short(-5), "0m");
     }
 }
 
