@@ -412,18 +412,7 @@ pub(super) async fn create_event(
         .map(str::trim)
         .unwrap_or("")
         .to_string();
-    let known_kind = matches!(
-        kind.as_str(),
-        "sleep"
-            | "bottle"
-            | "diaper"
-            | "pumping"
-            | "solids"
-            | "growth"
-            | "medicine"
-            | "temperature"
-            | "milestone"
-    );
+    let known_kind = creatable_kind(&kind);
 
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -438,10 +427,11 @@ pub(super) async fn create_event(
     };
 
     // A tracker the family turned off cannot be logged, even from a stale
-    // page or another device that has not refreshed yet.
+    // page or another device that has not refreshed yet. Activity is not a
+    // tracked kind but is always allowed.
     let build_result = if !known_kind {
         Err("Unknown log type.".to_string())
-    } else if !user.tracks(&kind) {
+    } else if kind != "activity" && !user.tracks(&kind) {
         Err(tracker_off_message(&kind))
     } else {
         build_event(&form, &kind, &user, &child, offset, now, true)
@@ -545,7 +535,7 @@ struct EditEventView {
     is_metric: bool,
 }
 
-fn editable_kind(kind: &str) -> bool {
+fn creatable_kind(kind: &str) -> bool {
     matches!(
         kind,
         "sleep"
@@ -560,6 +550,10 @@ fn editable_kind(kind: &str) -> bool {
             | "milestone"
             | "activity"
     )
+}
+
+fn editable_kind(kind: &str) -> bool {
+    creatable_kind(kind)
 }
 
 fn positive_number(value: Option<i64>) -> String {
@@ -974,5 +968,29 @@ mod tests {
         let err = build_event(&form, "pumping", &test_user(), &test_child(), offset, now, true)
             .unwrap_err();
         assert!(err.contains("greater than zero"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn creatable_kind_accepts_activity_and_nursing() {
+        assert!(super::creatable_kind("nursing"));
+        assert!(super::creatable_kind("activity"));
+        assert!(!super::creatable_kind("bogus"));
+    }
+
+    #[test]
+    fn activity_event_is_accepted_without_tracked_kind() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let at = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("activity".to_string()),
+            at: Some(at),
+            label: Some("Tummy time".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "activity", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.kind, "activity");
+        assert_eq!(event.label.as_deref(), Some("Tummy time"));
     }
 }

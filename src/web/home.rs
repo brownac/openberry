@@ -69,6 +69,8 @@ pub(crate) struct HomeView {
     pub(crate) bottle_last_amount: String,
     pub(crate) bottle_last_subtype: String,
     pub(crate) pumping_last_amount: String,
+    pub(crate) medicine_last_name: String,
+    pub(crate) medicine_last_dose: String,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -183,6 +185,8 @@ pub(crate) async fn build_home_view(
     let mut bottle_last_amount = String::new();
     let mut bottle_last_subtype = String::new();
     let mut pumping_last_amount = String::new();
+    let mut medicine_last_name = String::new();
+    let mut medicine_last_dose = String::new();
     for (kind, title) in [
         ("bottle", "Bottle"),
         ("diaper", "Diaper"),
@@ -210,6 +214,11 @@ pub(crate) async fn build_home_view(
                     pumping_last_amount = input_volume_from_ml(ml, metric);
                 }
             }
+        } else if kind == "medicine" {
+            if let Some(event) = latest.as_ref() {
+                medicine_last_name = event.label.clone().unwrap_or_default();
+                medicine_last_dose = event.dose.clone().unwrap_or_default();
+            }
         }
         tiles.push(TileView {
             kind: kind.to_string(),
@@ -231,6 +240,26 @@ pub(crate) async fn build_home_view(
         &tracking,
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
+
+    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    if tracking.bottle {
+        let bottle_ml_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "bottle")
+            .filter_map(|event| event.amount_ml)
+            .sum();
+        if bottle_ml_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+                if tile.summary != "Tap to log" {
+                    tile.summary = format!(
+                        "{} · {} today",
+                        tile.summary,
+                        domain::volume_ml_text(bottle_ml_today, metric)
+                    );
+                }
+            }
+        }
+    }
 
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
@@ -276,6 +305,8 @@ pub(crate) async fn build_home_view(
         bottle_last_amount,
         bottle_last_subtype,
         pumping_last_amount,
+        medicine_last_name,
+        medicine_last_dose,
     })
 }
 
