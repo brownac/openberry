@@ -304,6 +304,22 @@ pub fn format_tracked_kinds(kinds: &[String]) -> Result<String, String> {
     Ok(parse_tracked_kinds(&cleaned.join(",")).join(","))
 }
 
+pub async fn get_family_tracked_kinds(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT tracked_kinds FROM families WHERE id = ?1 LIMIT 1",
+            [family_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(parse_tracked_kinds(row.get::<String>(0)?.as_str())),
+        None => Ok(default_tracked_kinds()),
+    }
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
