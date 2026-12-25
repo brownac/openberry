@@ -996,8 +996,12 @@ fn build_validated(
             if left > 600 || right > 600 {
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
+            let ended_at = input.started_at + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = input.started_at;
-            out.ended_at = Some(input.started_at + (left + right) * 60);
+            out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
