@@ -181,8 +181,15 @@
   <section class="card logs-card">
     <div class="card-head">
       <h2>Logs</h2>
-      <span>{{ reports.logs|length }} entries</span>
+      <span>{% if reports.query %}{{ reports.logs|length }} of {{ reports.total_logs }} entries{% else %}{{ reports.logs|length }} entries{% endif %}</span>
     </div>
+    <form class="log-search" method="get" action="/reports">
+      <input type="hidden" name="date" value="{{ reports.date_value }}">
+      <label class="sr-only" for="log-search">Search logs</label>
+      <input id="log-search" type="search" name="q" value="{{ reports.query }}" maxlength="100" placeholder="Search notes, foods, medicine, caregiver...">
+      <button type="submit" class="btn btn-small btn-secondary">Search</button>
+      {% if reports.query %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">Clear</a>{% endif %}
+    </form>
     {% if reports.logs %}
     <ul class="log-list">
       {% for event in reports.logs %}
@@ -203,6 +210,8 @@
       </li>
       {% endfor %}
     </ul>
+    {% elif reports.query %}
+    <p class="empty-note">No logs match your search on this day.</p>
     {% else %}
     <p class="empty-note">No logs for this day.</p>
     {% endif %}

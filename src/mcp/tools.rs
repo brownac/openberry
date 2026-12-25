@@ -1948,6 +1948,12 @@ pub async fn call_tool(
                         "Nursing time must be 600 minutes or less per side.".to_string()
                     )
                 }
+                db::NursingFinishOutcome::SpanTooLong => {
+                    return Err(
+                        "A nursing session longer than 24 hours looks wrong. Check the times."
+                            .to_string(),
+                    )
+                }
                 db::NursingFinishOutcome::None => {
                     "No nursing timer was running; it may already be saved.".to_string()
                 }

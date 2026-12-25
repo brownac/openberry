@@ -25,10 +25,10 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
-- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete. **Copy summary** copies a plain-text day summary, and **Export** downloads the selected day's logs or all of the selected child's logs as CSV or JSON.
+- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. **Copy summary** copies a plain-text day summary, and **Export** downloads the selected day's logs or all of the selected child's logs as CSV or JSON.
 - **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
-- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out). Changing your password signs out your other devices.
+- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out, delete account). Changing your password signs out your other devices. Deleting your account asks for your password; if you are the last caregiver, it also deletes your family, children and logs.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.
 - **Local time display:** timestamps are stored in UTC. A `tz_offset` cookie set by the browser renders them in the caregiver's local time.
 - **Import from Huckleberry:** in Settings, upload the CSV that Huckleberry emails you ("Export tracking data as CSV" from a child's profile). OpenBerry stages a preview (in your browser's time zone) for review before anything is saved, then imports it in the background.
@@ -337,7 +337,7 @@ This is a bootstrap clone focused on the core tracking loop. It does not include
 - predictive reminders (for example SweetSpot-due nudges independent of a logged event)
 - photo attachments for milestones
 - native widgets or app-store packages
-- password reset, email verification, or account deletion
+- password reset or email verification
 - offline log writes and conflict sync
 - multi-server real-time updates (caregivers see changes on their next page load or htmx refresh)
 

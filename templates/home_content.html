@@ -313,9 +313,9 @@
       <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       <fieldset class="segmented">
         <legend>What was in it?</legend>
-        <label><input type="radio" name="subtype" value="wet" checked><span>Wet</span></label>
-        <label><input type="radio" name="subtype" value="dirty"><span>Dirty</span></label>
-        <label><input type="radio" name="subtype" value="both"><span>Wet + dirty</span></label>
+        <label><input type="radio" name="subtype" value="wet"{% if home.diaper_last_subtype != "dirty" and home.diaper_last_subtype != "both" %} checked{% endif %}><span>Wet</span></label>
+        <label><input type="radio" name="subtype" value="dirty"{% if home.diaper_last_subtype == "dirty" %} checked{% endif %}><span>Dirty</span></label>
+        <label><input type="radio" name="subtype" value="both"{% if home.diaper_last_subtype == "both" %} checked{% endif %}><span>Wet + dirty</span></label>
       </fieldset>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save diaper</button>
@@ -373,7 +373,7 @@
       <div class="form-error" id="error-solids" aria-live="polite"></div>
       <div class="field-row">
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana"></label>
+        <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana" value="{{ home.solids_last_foods }}"></label>
       </div>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Liked it? Any reaction?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save meal</button>
@@ -479,7 +479,7 @@
         <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
         <label>When <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       </div>
-      <label>Note <textarea name="note" rows="3" maxlength="500" placeholder="What happened?"></textarea></label>
+      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="What happened?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save milestone</button>
     </form>
   </dialog>

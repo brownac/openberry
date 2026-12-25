@@ -43,7 +43,8 @@ use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
 use reports::{export_csv, export_json, reports_page};
 use settings::{
-    change_password, delete_child, join_family, settings_page, update_child, update_family_name,
+    change_password, delete_account, delete_child, join_family, settings_page, update_child,
+    update_family_name,
     update_tracking, update_units, update_user_name,
 };
 use push::{
@@ -118,6 +119,7 @@ pub fn router(state: AppState) -> Router {
         .route("/settings", get(settings_page))
         .route("/settings/name", post(update_user_name))
         .route("/settings/password", post(change_password))
+        .route("/settings/account/delete", post(delete_account))
         .route("/settings/family", post(update_family_name))
         .route("/settings/units", post(update_units))
         .route("/settings/tracking", post(update_tracking))

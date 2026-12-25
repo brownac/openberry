@@ -1049,6 +1049,7 @@ pub enum NursingFinishOutcome {
     Saved(i64),
     Empty,
     TooLong,
+    SpanTooLong,
     None,
 }
 
@@ -1074,6 +1075,9 @@ pub async fn finish_nursing(
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
         return Ok(NursingFinishOutcome::TooLong);
+    }
+    if now - session.started_at > 24 * 3600 {
+        return Ok(NursingFinishOutcome::SpanTooLong);
     }
     let event_id = insert_event(
         conn,
@@ -1821,6 +1825,55 @@ mod tests {
         // Family scoping: wrong family cannot delete.
         let deleted = delete_child(&conn, 999, 11).await.unwrap();
         assert!(!deleted);
+    }
+
+    #[tokio::test]
+    async fn finish_nursing_rejects_sessions_longer_than_24_hours() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-nursing-span.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_800_000_000i64;
+        let started_at = now - (24 * 3600 + 60);
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, active_side, side_since, created_by, created_at) VALUES (1, 10, ?1, 600, 0, NULL, NULL, 1, ?1)",
+            [started_at],
+        )
+        .await
+        .unwrap();
+
+        let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
+        assert!(matches!(outcome, NursingFinishOutcome::SpanTooLong));
+
+        // Timer remains so the caregiver can correct and save.
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1);
     }
 }
 

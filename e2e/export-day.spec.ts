@@ -28,7 +28,7 @@ test('reports export day CSV downloads only the selected day', async ({ page }) 
   const href = await dayLink.getAttribute('href');
   expect(href).toMatch(/\/export\.csv\?date=\d{4}-\d{2}-\d{2}/);
 
-  const allLink = page.getByRole('link', { name: 'All logs' });
+  const allLink = page.getByRole('link', { name: 'All logs CSV', exact: true });
   await expect(allLink).toHaveAttribute('href', '/export.csv');
 
   // The day export should contain the bottle row.
