@@ -71,6 +71,7 @@ pub(crate) struct HomeView {
     pub(crate) pumping_last_amount: String,
     pub(crate) medicine_last_name: String,
     pub(crate) medicine_last_dose: String,
+    pub(crate) solids_last_foods: String,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -187,6 +188,7 @@ pub(crate) async fn build_home_view(
     let mut pumping_last_amount = String::new();
     let mut medicine_last_name = String::new();
     let mut medicine_last_dose = String::new();
+    let mut solids_last_foods = String::new();
     for (kind, title) in [
         ("bottle", "Bottle"),
         ("diaper", "Diaper"),
@@ -218,6 +220,10 @@ pub(crate) async fn build_home_view(
             if let Some(event) = latest.as_ref() {
                 medicine_last_name = event.label.clone().unwrap_or_default();
                 medicine_last_dose = event.dose.clone().unwrap_or_default();
+            }
+        } else if kind == "solids" {
+            if let Some(event) = latest.as_ref() {
+                solids_last_foods = event.label.clone().unwrap_or_default();
             }
         }
         tiles.push(TileView {
@@ -409,6 +415,7 @@ pub(crate) async fn build_home_view(
         pumping_last_amount,
         medicine_last_name,
         medicine_last_dose,
+        solids_last_foods,
     })
 }
 
