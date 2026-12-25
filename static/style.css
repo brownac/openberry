@@ -232,6 +232,65 @@
   --z-toast: 120;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-bg: #16121f;
+    --color-surface: #1f1a2b;
+    --color-card: rgba(31, 26, 43, 0.94);
+    --color-card-border: rgba(255, 255, 255, 0.08);
+    --color-tint: #251f33;
+    --color-field: #1b1626;
+    --color-hover: #2a2238;
+    --color-border: #342c45;
+    --color-border-faint: rgba(255, 255, 255, 0.07);
+    --color-field-border: #3a314d;
+    --color-border-strong: #6f5aa8;
+    --color-backdrop: rgba(8, 6, 14, 0.72);
+    --color-banner-bg: #120d1d;
+    --color-inverse-surface: #120d1d;
+
+    --color-text: #ece7f6;
+    --color-text-strong: #f7f4fb;
+    --color-text-soft: #cdc4de;
+    --color-text-muted: #a79dbd;
+    --color-text-inverse: #ffffff;
+
+    --glass-bg: rgba(31, 26, 43, 0.72);
+    --glass-bg-soft: rgba(31, 26, 43, 0.84);
+    --glass-bg-strong: rgba(31, 26, 43, 0.96);
+    --glass-border: rgba(255, 255, 255, 0.08);
+
+    --bg-glow-app:
+      radial-gradient(1100px 560px at 100% -10%, rgba(113, 71, 255, 0.18) 0, transparent 60%),
+      radial-gradient(800px 560px at -10% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      var(--color-bg);
+    --bg-glow-auth:
+      radial-gradient(800px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
+      radial-gradient(700px 500px at 100% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      var(--color-bg);
+    --bg-glow-offline:
+      radial-gradient(700px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
+      var(--color-bg);
+
+    --skeleton-shimmer: linear-gradient(100deg, #2a2438 40%, #352d46 50%, #2a2438 60%);
+    --timeline-grid: #342c45;
+
+    --status-error-bg: #3a1d24;
+    --status-error-border: #6a2e3a;
+    --status-error-text: #ffb8c5;
+    --status-success-bg: #243018;
+    --status-success-border: #445a25;
+    --status-success-text: #d7ef9e;
+    --status-warning-bg: #3a2d14;
+    --status-warning-border: #6a5220;
+    --status-warning-text: #ffd98a;
+    --status-tip-bg: #27301c;
+    --status-tip-border: #46562a;
+    --status-tip-text: #d7e7b2;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
