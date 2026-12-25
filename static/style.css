@@ -1819,6 +1819,10 @@ button.tile .tile-plus {
   overflow-wrap: anywhere;
 }
 
+.today-card-actions {
+  margin-bottom: var(--space-md);
+}
+
 .today-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
