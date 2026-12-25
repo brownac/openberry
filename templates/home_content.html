@@ -149,6 +149,10 @@
           <h2>Today so far</h2>
           <span>{{ home.age_label }}</span>
         </div>
+        <div class="today-card-actions">
+          <button type="button" class="btn btn-small btn-secondary" data-copy="#today-summary-text" data-copy-message="Today's summary copied.">Copy summary</button>
+        </div>
+        <pre id="today-summary-text" hidden>{{ home.today_summary_text }}</pre>
         <div class="today-grid">
           {% if home.tracking.sleep %}
           <div class="today-item">
