@@ -16,6 +16,11 @@
     {% else %}
     <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
     {% endif %}
+    <form class="date-jump" method="get" action="/reports" aria-label="Jump to date">
+      <label class="sr-only" for="reports-date">Jump to date</label>
+      <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
+      <button type="submit" class="btn btn-secondary btn-small">Go</button>
+    </form>
   </div>
   <div class="export-actions">
     <button type="button" class="btn btn-secondary" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
