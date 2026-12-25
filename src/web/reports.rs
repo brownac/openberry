@@ -325,6 +325,7 @@ async fn render_export_csv(
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let selected_date = date_raw.and_then(parse_date);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
@@ -337,9 +338,12 @@ async fn render_export_csv(
         )
         .await?;
         let now = auth::now_ts();
-        events_for_day(&raw, day_start, day_end, now)
+        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
     } else {
-        db::events_for_child(&conn, user.family_id, child.id).await?
+        filter_tracked_events(
+            &db::events_for_child(&conn, user.family_id, child.id).await?,
+            &tracking,
+        )
     };
     let body = domain::events_csv(&events, offset, user.is_metric());
     let mut response = (StatusCode::OK, body).into_response();
@@ -359,6 +363,8 @@ async fn render_export_csv(
 #[cfg(test)]
 mod tests {
     use super::export_filename;
+    use crate::db::Event;
+    use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
     use chrono::NaiveDate;
 
     #[test]
@@ -378,5 +384,39 @@ mod tests {
             export_filename("Berry", Some(date)),
             "openberry-berry-logs-2026-12-24.csv"
         );
+    }
+
+    #[test]
+    fn export_hides_untracked_kinds() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let events = vec![
+            Event {
+                id: 1,
+                family_id: 1,
+                child_id: 1,
+                kind: "sleep".to_string(),
+                started_at: 1_700_000_000,
+                ended_at: Some(1_700_003_600),
+                created_by: 1,
+                created_at: 1_700_000_000,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                family_id: 1,
+                child_id: 1,
+                kind: "diaper".to_string(),
+                started_at: 1_700_000_100,
+                created_by: 1,
+                created_at: 1_700_000_100,
+                created_by_name: "Caregiver".to_string(),
+                ..Default::default()
+            },
+        ];
+        let filtered = filter_tracked_events(&events, &tracking);
+        let csv = events_csv(&filtered, 0, true);
+        assert!(csv.contains("sleep"));
+        assert!(!csv.contains("diaper"));
     }
 }
