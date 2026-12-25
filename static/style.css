@@ -76,7 +76,9 @@
   --kind-medicine: #bc5050;
   --kind-medicine-light: #ec7d7d;
   --kind-temperature: #d07a2c;
+  --kind-temperature-light: #ec9a52;
   --kind-milestone: #7147ff;
+  --kind-milestone-deep: #5530c9;
   --kind-bell: #7147ff;
   --kind-activity: #3f8d68;
 
@@ -1556,6 +1558,14 @@ button.tile .tile-plus {
 
 .tile-medicine {
   background: linear-gradient(135deg, var(--kind-medicine), var(--kind-medicine-light));
+}
+
+.tile-temperature {
+  background: linear-gradient(135deg, var(--kind-temperature), var(--kind-temperature-light));
+}
+
+.tile-milestone {
+  background: linear-gradient(135deg, var(--kind-milestone-deep), var(--kind-milestone));
 }
 
 .sleep-body {
