@@ -241,6 +241,26 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
 
+    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    if tracking.bottle {
+        let bottle_ml_today: i64 = today_events
+            .iter()
+            .filter(|event| event.kind == "bottle")
+            .filter_map(|event| event.amount_ml)
+            .sum();
+        if bottle_ml_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+                if tile.summary != "Tap to log" {
+                    tile.summary = format!(
+                        "{} · {} today",
+                        tile.summary,
+                        domain::volume_ml_text(bottle_ml_today, metric)
+                    );
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
