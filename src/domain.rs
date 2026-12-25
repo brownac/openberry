@@ -1213,6 +1213,22 @@ pub fn today_summary(
     metric: bool,
 ) -> TodaySummary {
     let sleep_secs = sleep_secs_in_range(events, day_start, day_end, now);
+    let sleep_count = events
+        .iter()
+        .filter(|event| {
+            if event.kind != "sleep" {
+                return false;
+            }
+            let end = event.ended_at.unwrap_or(now).min(day_end);
+            let start = event.started_at.max(day_start);
+            end > start
+        })
+        .count();
+    let sleep_hint = match sleep_count {
+        0 => "no sleeps yet".to_string(),
+        1 => "1 sleep".to_string(),
+        n => format!("{n} sleeps"),
+    };
     let feed_events: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -1281,7 +1297,7 @@ pub fn today_summary(
         } else {
             "0m".to_string()
         },
-        sleep_hint: "night + naps".to_string(),
+        sleep_hint,
         feeds: feed_events.len().to_string(),
         feeds_hint,
         diapers: diaper_events.len().to_string(),
@@ -1906,6 +1922,46 @@ mod tests {
         assert_eq!(age_label("2026-12-03", today), "2 wk old");
         assert_eq!(age_label("2026-08-17", today), "4 mo old");
         assert!(age_label("2024-12-17", today).contains("2 yr"));
+    }
+
+    #[test]
+    fn today_summary_sleep_hint_counts_sleep_logs() {
+        let day_start = 1_700_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_end;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day_start + 3600,
+                ended_at: Some(day_start + 7200),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day_start + 10_800,
+                ended_at: Some(day_start + 12_600),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "bottle".to_string(),
+                started_at: day_start + 4000,
+                amount_ml: Some(120),
+                ..Default::default()
+            },
+        ];
+        let summary = today_summary(&events, day_start, day_end, now, true);
+        assert_eq!(summary.sleep, "1h 30m");
+        assert_eq!(summary.sleep_hint, "2 sleeps");
+
+        let one = today_summary(&events[..1], day_start, day_end, now, true);
+        assert_eq!(one.sleep_hint, "1 sleep");
+
+        let none = today_summary(&[], day_start, day_end, now, true);
+        assert_eq!(none.sleep, "0m");
+        assert_eq!(none.sleep_hint, "no sleeps yet");
     }
 
     #[test]
