@@ -143,6 +143,15 @@ pub(super) async fn sleep_commit(
     }
 
     // Clear any timer row left by an older server-side timer before saving.
+    if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
+        push::cancel_for_event(
+            &state.db,
+            user.family_id,
+            active.id,
+            "sleep timer superseded by commit",
+        )
+        .await;
+    }
     if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
     }
