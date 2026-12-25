@@ -592,6 +592,9 @@ pub(super) async fn sleep_wake(
     let before = db::active_sleep(&conn, user.family_id, child.id).await.ok().flatten();
     let toast = match db::wake_sleep(&conn, user.family_id, child.id, now).await {
         Ok(db::SleepWakeOutcome::Woke) => {
+            if let Some(event) = &before {
+                push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer finished").await;
+            }
             if let Some(mut event) = before.clone() {
                 event.ended_at = Some(now);
                 push::enqueue_for_event(

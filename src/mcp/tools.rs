@@ -1811,6 +1811,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if matches!(outcome, db::SleepWakeOutcome::Woke) {
+                if let Some(event) = &before {
+                    push::cancel_for_event(db, user.family_id, event.id, "sleep timer finished").await;
+                }
                 if let Some(mut event) = before.clone() {
                     event.ended_at = Some(now);
                     push::enqueue_for_event(
