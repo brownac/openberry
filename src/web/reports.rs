@@ -41,6 +41,8 @@ pub(crate) struct ReportsView {
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
     pub(crate) week_feeds_total: i64,
+    pub(crate) week_nursing_total: String,
+    pub(crate) week_bottle_total: String,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_pumping_total: i64,
     pub(crate) week_solids_total: i64,
@@ -238,6 +240,29 @@ pub(crate) async fn build_reports_view(
         0
     };
 
+    let (week_nursing_minutes, week_bottle_ml) = if tracking.feeds {
+        let mut nursing_minutes = 0i64;
+        let mut bottle_ml = 0i64;
+        for event in &sleep_raw {
+            if event.started_at < week_start || event.started_at >= day_end {
+                continue;
+            }
+            match event.kind.as_str() {
+                "nursing" => {
+                    nursing_minutes +=
+                        event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
+                }
+                "bottle" => {
+                    bottle_ml += event.amount_ml.unwrap_or(0);
+                }
+                _ => {}
+            }
+        }
+        (nursing_minutes, bottle_ml)
+    } else {
+        (0, 0)
+    };
+
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
         .filter(|event| event.kind == "sleep")
@@ -312,6 +337,8 @@ pub(crate) async fn build_reports_view(
         week,
         week_sleep_total,
         week_feeds_total,
+        week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
+        week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
         week_diapers_total,
         week_pumping_total,
         week_solids_total,

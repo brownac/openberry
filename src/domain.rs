@@ -77,6 +77,20 @@ pub fn format_duration_short(seconds: i64) -> String {
     }
 }
 
+/// Formats a whole-minute total as `Xh Ym` / `Xh` / `Ym` (or `0m` for zero).
+pub fn format_minutes_short(minutes: i64) -> String {
+    let minutes = minutes.max(0);
+    let hours = minutes / 60;
+    let rem_minutes = minutes % 60;
+    if hours > 0 && rem_minutes > 0 {
+        format!("{hours}h {rem_minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h")
+    } else {
+        format!("{rem_minutes}m")
+    }
+}
+
 pub fn time_ago(ts: i64, now: i64) -> String {
     let diff = (now - ts).max(0);
     if diff < 45 {
@@ -2252,6 +2266,17 @@ mod tests {
         let none = today_summary(&[], day_start, day_end, now, true);
         assert_eq!(none.temperature, "--");
         assert_eq!(none.temperature_hint, "no readings yet");
+    }
+
+    #[test]
+    fn format_minutes_short_handles_zero_and_hours() {
+        assert_eq!(format_minutes_short(0), "0m");
+        assert_eq!(format_minutes_short(1), "1m");
+        assert_eq!(format_minutes_short(59), "59m");
+        assert_eq!(format_minutes_short(60), "1h");
+        assert_eq!(format_minutes_short(61), "1h 1m");
+        assert_eq!(format_minutes_short(130), "2h 10m");
+        assert_eq!(format_minutes_short(-5), "0m");
     }
 }
 
