@@ -132,6 +132,9 @@ pub(super) async fn sleep_commit(
     if started_at < earliest {
         return timer_bad_request("Sleep time cannot be before the birth date.");
     }
+    if started_at > now + 300 {
+        return timer_bad_request("Sleep start time cannot be in the future.");
+    }
     if ended_at > now + 300 {
         return timer_bad_request("Wake-up time cannot be in the future.");
     }
@@ -143,6 +146,15 @@ pub(super) async fn sleep_commit(
     }
 
     // Clear any timer row left by an older server-side timer before saving.
+    if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
+        push::cancel_for_event(
+            &state.db,
+            user.family_id,
+            active.id,
+            "sleep timer superseded by commit",
+        )
+        .await;
+    }
     if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
         return AppError::from(err).into_response();
     }
@@ -244,6 +256,9 @@ pub(super) async fn nursing_save(
     };
     if started_at < earliest {
         return timer_bad_request("Nursing time cannot be before the birth date.");
+    }
+    if started_at > now + 300 {
+        return timer_bad_request("Nursing start time cannot be in the future.");
     }
     if ended_at > now + 300 {
         return timer_bad_request("Nursing time cannot be in the future.");

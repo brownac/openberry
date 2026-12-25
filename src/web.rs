@@ -41,7 +41,7 @@ use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
-use reports::{export_csv, reports_page};
+use reports::{export_csv, export_json, reports_page};
 use settings::{
     change_password, join_family, settings_page, update_child, update_family_name, update_tracking,
     update_units,
@@ -112,6 +112,7 @@ pub fn router(state: AppState) -> Router {
         .route("/events/{id}/delete", post(delete_event))
         .route("/reports", get(reports_page))
         .route("/export.csv", get(export_csv))
+        .route("/export.json", get(export_json))
         .route("/insights", get(insights_page))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
