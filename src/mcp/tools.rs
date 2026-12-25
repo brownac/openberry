@@ -1915,6 +1915,9 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?;
             if let db::NursingFinishOutcome::Saved(event_id) = &outcome {
+                if let Some(session) = &before {
+                    cancel_mcp_nursing_started(db, child.id, session.started_at, "nursing timer finished").await;
+                }
                 if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, *event_id).await {
                     push::enqueue_for_event(
                         db,
