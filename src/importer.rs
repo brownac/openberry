@@ -19,6 +19,9 @@ pub struct ImportContext {
     pub offset: i32,
     /// Events starting before this timestamp are skipped (the child's birth date).
     pub earliest_ts: i64,
+    /// Kinds the family currently tracks. New logs of a disabled kind are
+    /// refused (skipped) during import, matching web and MCP behavior.
+    pub tracked_kinds: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -199,7 +202,21 @@ pub fn prepare_import(
         report.total_rows += 1;
         let row = row_from_record(record, &columns);
         match convert_row(&row, ctx) {
-            Ok(events) => drafts.extend(events),
+            Ok(events) => {
+                for event in events {
+                    if crate::db::TRACKABLE_KINDS.contains(&event.kind.as_str())
+                        && !ctx.tracked_kinds.iter().any(|k| k == &event.kind)
+                    {
+                        report.skipped += 1;
+                        *report
+                            .skip_reasons
+                            .entry("tracker turned off".to_string())
+                            .or_insert(0) += 1;
+                    } else {
+                        drafts.push(event);
+                    }
+                }
+            }
             Err(reason) => {
                 report.skipped += 1;
                 *report.skip_reasons.entry(reason).or_insert(0) += 1;
@@ -1542,6 +1559,7 @@ mod tests {
             now: 1_800_000_000,
             offset,
             earliest_ts: 0,
+            tracked_kinds: crate::db::default_tracked_kinds(),
         }
     }
 
@@ -1754,5 +1772,35 @@ mod tests {
         let text = prepared.report.summary("Berry", 300);
         assert!(text.contains("Imported 2 entries for Berry: 2 diapers"), "{text}");
         assert!(text.contains("Jan 5, 2026"), "{text}");
+    }
+
+    #[test]
+    fn import_skips_kinds_the_family_turned_off() {
+        let csv = format!(
+            "{HEADER}Sleep,2026-03-10 22:00:00,2026-03-11 05:00:00,7:00:00,,,,\nBottle,2026-03-11 06:00:00,2026-03-11 06:10:00,00:10:00,Formula,120ml,,\n"
+        );
+        let mut context = ctx(300);
+        context.tracked_kinds = vec!["sleep".to_string()]; // bottle turned off
+        let prepared = prepare_import(&csv, &context, &[]).expect("parse");
+        assert_eq!(prepared.report.imported, 1);
+        assert_eq!(prepared.report.skipped, 1);
+        assert_eq!(prepared.events.len(), 1);
+        assert_eq!(prepared.events[0].kind, "sleep");
+        assert_eq!(
+            prepared.report.skip_reasons.get("tracker turned off"),
+            Some(&1)
+        );
+    }
+
+    #[test]
+    fn import_allows_activity_even_when_not_a_tracked_kind() {
+        let csv = format!(
+            "{HEADER}Tummy time,2026-03-11 09:00:00,2026-03-11 09:10:00,00:10:00,,,,\n"
+        );
+        let mut context = ctx(300);
+        context.tracked_kinds = vec!["sleep".to_string()]; // everything else off
+        let prepared = prepare_import(&csv, &context, &[]).expect("parse");
+        assert_eq!(prepared.report.imported, 1);
+        assert_eq!(prepared.events[0].kind, "activity");
     }
 }
