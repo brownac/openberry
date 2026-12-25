@@ -309,6 +309,38 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's pumping total on the pumping tile so caregivers can see daily output at a glance.
+    if tracking.pumping {
+        let pump_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "pumping")
+            .collect();
+        if !pump_events_today.is_empty() {
+            let pump_ml_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.amount_ml)
+                .sum();
+            let pump_minutes_today: i64 = pump_events_today
+                .iter()
+                .filter_map(|event| event.duration_minutes)
+                .sum();
+            let today_total = if pump_ml_today > 0 {
+                domain::volume_ml_text(pump_ml_today, metric)
+            } else if pump_minutes_today > 0 {
+                format_duration_short(pump_minutes_today * 60)
+            } else {
+                String::new()
+            };
+            if !today_total.is_empty() {
+                if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "pumping") {
+                    if tile.summary != "Tap to log" {
+                        tile.summary = format!("{} · {} today", tile.summary, today_total);
+                    }
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
