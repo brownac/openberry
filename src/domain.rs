@@ -1237,17 +1237,39 @@ pub fn today_summary(
                 && event.started_at < day_end
         })
         .collect();
+    let nursing_count = feed_events
+        .iter()
+        .filter(|event| event.kind == "nursing")
+        .count();
+    let bottle_count = feed_events
+        .iter()
+        .filter(|event| event.kind == "bottle")
+        .count();
     let bottle_ml: i64 = feed_events
         .iter()
         .filter(|event| event.kind == "bottle")
         .filter_map(|event| event.amount_ml)
         .sum();
-    let feeds_hint = if bottle_ml > 0 {
-        format!("{} in bottles", volume_ml_text(bottle_ml, metric))
-    } else if !feed_events.is_empty() {
-        "nursing + bottles".to_string()
-    } else {
+    let feeds_hint = if feed_events.is_empty() {
         "no feeds yet".to_string()
+    } else {
+        let mut parts = Vec::new();
+        if nursing_count > 0 {
+            parts.push(format!(
+                "{nursing_count} nursing{}",
+                if nursing_count == 1 { "" } else { "s" }
+            ));
+        }
+        if bottle_count > 0 {
+            parts.push(format!(
+                "{bottle_count} bottle{}",
+                if bottle_count == 1 { "" } else { "s" }
+            ));
+        }
+        if bottle_ml > 0 {
+            parts.push(volume_ml_text(bottle_ml, metric));
+        }
+        parts.join(" · ")
     };
 
     let diaper_events: Vec<&Event> = events
@@ -1269,7 +1291,12 @@ pub fn today_summary(
     let diapers_hint = if diaper_events.is_empty() {
         "no changes yet".to_string()
     } else {
-        format!("{wet} wet · {dirty} dirty")
+        let last = diaper_events
+            .iter()
+            .map(|event| event.started_at)
+            .max()
+            .unwrap_or(0);
+        format!("{wet} wet · {dirty} dirty · last {}", time_ago(last, now))
     };
 
     let pump_events: Vec<&Event> = events
@@ -1987,6 +2014,55 @@ mod tests {
         assert!(text.contains("Feeds: 3 (120 ml total)"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(!text.contains("Pumping"));
+    }
+
+    #[test]
+    fn today_summary_breaks_down_feeds_and_diapers() {
+        let day_start = 1_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_start + 3_600;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "nursing".to_string(),
+                started_at: day_start + 600,
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: day_start + 1_200,
+                amount_ml: Some(120),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "bottle".to_string(),
+                started_at: day_start + 1_800,
+                amount_ml: Some(60),
+                ..Default::default()
+            },
+            Event {
+                id: 4,
+                kind: "diaper".to_string(),
+                started_at: day_start + 900,
+                subtype: Some("wet".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 5,
+                kind: "diaper".to_string(),
+                started_at: day_start + 2_400,
+                subtype: Some("dirty".to_string()),
+                ..Default::default()
+            },
+        ];
+
+        let summary = today_summary(&events, day_start, day_end, now, true);
+        assert_eq!(summary.feeds, "3");
+        assert_eq!(summary.feeds_hint, "1 nursing · 2 bottles · 180 ml");
+        assert_eq!(summary.diapers, "2");
+        assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
     }
 }
 
