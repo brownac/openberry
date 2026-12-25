@@ -57,6 +57,9 @@
   --status-tip-bg: #eef8d8;
   --status-tip-border: #e1f0be;
   --status-tip-text: #4b5a31;
+  --color-danger: #b42318;
+  --color-danger-hover: #912018;
+  --color-on-danger: #ffffff;
 
   /* Colors: log kinds */
   --kind-sleep: #4b3192;
@@ -402,24 +405,24 @@ button, input, select, textarea {
 }
 
 .btn-danger {
-  background: #b42318;
-  color: #fff;
-  border-color: #b42318;
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+  border-color: var(--color-danger);
 }
 
 .btn-danger:hover {
-  background: #912018;
-  border-color: #912018;
+  background: var(--color-danger-hover);
+  border-color: var(--color-danger-hover);
 }
 
 .child-delete-form {
-  margin-top: .75rem;
-  padding-top: .75rem;
-  border-top: 1px solid #eadfd2;
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-border);
 }
 
 .danger-hint {
-  color: #912018;
+  color: var(--status-error-text);
 }
 
 .btn-secondary:hover {
@@ -921,7 +924,7 @@ input[type="radio"]:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  margin-top: -4px;
+  margin-top: calc(-1 * var(--space-2xs));
 }
 
 .quick-picks button {
@@ -2066,7 +2069,7 @@ button.tile .tile-plus {
 }
 
 .date-input {
-  padding: 8px 10px;
+  padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -2079,7 +2082,7 @@ button.tile .tile-plus {
 .export-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-sm);
   flex-wrap: wrap;
 }
 
@@ -2231,8 +2234,8 @@ button.tile .tile-plus {
 
 .tl-now {
   position: absolute;
-  top: -4px;
-  bottom: -4px;
+  top: calc(-1 * var(--space-2xs));
+  bottom: calc(-1 * var(--space-2xs));
   width: 2px;
   z-index: 3;
   border-radius: var(--radius-2xs);
@@ -2284,7 +2287,7 @@ button.tile .tile-plus {
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   display: flex;
-  gap: 0.35rem;
+  gap: var(--space-xs);
   flex-wrap: wrap;
   align-items: center;
 }
@@ -2695,6 +2698,7 @@ button.tile .tile-plus {
 
 .member-list li div,
 .child-list li div {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   display: flex;
@@ -3389,7 +3393,7 @@ button.tile .tile-plus {
     flex-direction: column;
     align-items: center;
     gap: var(--gap-tight);
-    padding: var(--space-xs);
+    padding: var(--space-xs) var(--space-3xs);
     border-radius: var(--radius-md);
     color: var(--color-text-muted);
     font-size: var(--text-2xs);
@@ -3419,12 +3423,6 @@ button.tile .tile-plus {
   .settings-grid,
   .notifications-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .bottom-link {
-    padding-left: var(--space-3xs);
-    padding-right: var(--space-3xs);
-    font-size: var(--text-2xs);
   }
 
   .stat-grid {
@@ -3570,11 +3568,9 @@ button.tile .tile-plus {
     max-height: 94vh;
   }
 
-  .field-row,
-  .field-row.three {
+  .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
-
 
   .field-row.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
