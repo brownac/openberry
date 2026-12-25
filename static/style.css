@@ -441,7 +441,7 @@ button, input, select, textarea {
 
 .btn-lime {
   background: var(--color-highlight);
-  color: var(--color-text-strong);
+  color: var(--color-on-highlight);
   box-shadow: var(--shadow-highlight);
 }
 
@@ -679,7 +679,7 @@ button, input, select, textarea {
   flex: 0 0 auto;
   border-radius: var(--radius-circle);
   background: var(--color-highlight);
-  color: var(--color-text-strong);
+  color: var(--color-on-highlight);
   font-weight: var(--weight-heavy);
   text-decoration: none;
 }
@@ -1603,7 +1603,7 @@ button.tile .tile-plus {
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
   background: var(--color-highlight);
-  color: var(--color-text-strong);
+  color: var(--color-on-highlight);
   font-weight: var(--weight-heavy);
   font-size: var(--text-sm);
   cursor: pointer;
@@ -1692,7 +1692,7 @@ button.tile .tile-plus {
 .nursing-side.is-active {
   border-color: var(--color-highlight);
   background: var(--color-highlight);
-  color: var(--color-text-strong);
+  color: var(--color-on-highlight);
 }
 
 .nursing-side-label {
@@ -2152,7 +2152,7 @@ button.tile .tile-plus {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2xs) var(--space-xs);
-  font-size: var(--text-xs) !important;
+  font-size: var(--text-xs);
 }
 
 .dot {
@@ -3010,7 +3010,10 @@ button.tile .tile-plus {
 }
 
 .install-card > p:not(.field-hint),
-.import-card > p:not(.field-hint) {
+.import-card > p:not(.field-hint),
+.connections-card > p:not(.field-hint),
+.export-card > p:not(.field-hint),
+.account-card > p:not(.field-hint) {
   margin: 0 0 var(--space-sm);
   font-size: var(--text-sm);
   color: var(--color-text-soft);
@@ -3023,11 +3026,6 @@ button.tile .tile-plus {
 
 .install-card .btn {
   margin-bottom: var(--space-sm);
-}
-
-.account-card p {
-  font-size: var(--text-sm);
-  margin: var(--space-sm) 0;
 }
 
 .account-card .btn-ghost {
@@ -3768,17 +3766,6 @@ button.tile .tile-plus {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-}
-
-/* ------------------------------------------------------------------ Danger zone */
-.btn-danger {
-  background: var(--status-error-bg);
-  border-color: var(--status-error-border);
-  color: var(--status-error-text);
-}
-
-.btn-danger:hover {
-  border-color: var(--status-error-text);
 }
 
 /* ------------------------------------------------------------------ Log search */
