@@ -37,6 +37,17 @@ pub(super) async fn health() -> Response {
         .into_response()
 }
 
+pub(super) async fn robots_txt() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        "User-agent: *\nDisallow: /\n",
+    )
+        .into_response()
+}
+
 pub(super) async fn dev_version() -> Response {
     (
         [
@@ -222,5 +233,15 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "ok");
         assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[tokio::test]
+    async fn robots_txt_disallows_indexing() {
+        let response = robots_txt().await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("User-agent: *"));
+        assert!(text.contains("Disallow: /"));
     }
 }
