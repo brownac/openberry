@@ -974,7 +974,7 @@ pub fn when_label(event: &Event, offset: i32, now: i64) -> String {
     let today = local_date(now, offset);
     let time = format_time(event.started_at, offset);
     if event_date == today {
-        time
+        format!("{time} · {}", time_ago(event.started_at, now))
     } else if Some(event_date) == today.pred_opt() {
         format!("Yesterday {time}")
     } else {
@@ -2222,6 +2222,20 @@ mod tests {
         assert_eq!(time_ago(1_000, 1_045), "1m ago");
         assert_eq!(time_ago(1_000, 1_059), "1m ago");
         assert_eq!(time_ago(1_000, 1_060), "1m ago");
+    }
+
+    #[test]
+    fn when_label_shows_relative_time_for_today() {
+        let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
+        let event = sleep(1, now - 5 * 60, Some(now));
+        assert_eq!(when_label(&event, 0, now), "9:55 AM · 5m ago");
+    }
+
+    #[test]
+    fn when_label_keeps_yesterday_without_relative_time() {
+        let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
+        let event = sleep(1, now - 26 * 3600, Some(now - 25 * 3600));
+        assert_eq!(when_label(&event, 0, now), "Yesterday 8:00 AM");
     }
 
     #[test]
