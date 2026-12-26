@@ -1440,6 +1440,23 @@ pub fn sleep_secs_in_range(
         .sum()
 }
 
+pub fn longest_sleep_secs_in_range(
+    events: &[Event],
+    range_start: i64,
+    range_end: i64,
+    now: i64,
+) -> i64 {
+    events
+        .iter()
+        .filter(|event| event.kind == "sleep")
+        .map(|event| {
+            let end = event.ended_at.unwrap_or(now).min(range_end);
+            overlap_secs(event.started_at, end, range_start, range_end)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 /// Splits sleep in a local day into day (06:00–19:00) and night (the rest).
 pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64) -> (i64, i64) {
     let day_begin = day_start + 6 * 3600;
@@ -2607,6 +2624,39 @@ mod tests {
         let none = today_summary(&[], day_start, day_end, now, true);
         assert_eq!(none.sleep, "0m");
         assert_eq!(none.sleep_hint, "no sleeps yet");
+    }
+
+    #[test]
+    fn longest_sleep_secs_in_range_picks_longest_overlap() {
+        let day_start = 1_700_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_end;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day_start + 3600,
+                ended_at: Some(day_start + 7200), // 1h
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day_start + 10_800,
+                ended_at: Some(day_start + 16_200), // 1h 30m
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "sleep".to_string(),
+                // crosses day end: only 30m counts in range
+                started_at: day_end - 1800,
+                ended_at: Some(day_end + 1800),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(longest_sleep_secs_in_range(&events, day_start, day_end, now), 5400);
+        assert_eq!(longest_sleep_secs_in_range(&[], day_start, day_end, now), 0);
     }
 
     #[test]
