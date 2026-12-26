@@ -31,7 +31,7 @@ use crate::mcp;
 use crate::oauth;
 
 use assets::{
-    dev_version, favicon, health, icon_asset, manifest_asset, not_found, offline_page,
+    dev_version, favicon, health, icon_asset, manifest_asset, not_found, offline_page, robots_txt,
     service_worker, static_asset,
 };
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
@@ -151,6 +151,7 @@ pub fn router(state: AppState) -> Router {
         .route("/signup", get(signup_page).post(signup_submit))
         .route("/offline", get(offline_page))
         .route("/healthz", get(health))
+        .route("/robots.txt", get(robots_txt))
         .route("/manifest.webmanifest", get(manifest_asset))
         .route("/sw.js", get(service_worker))
         .route("/favicon.svg", get(favicon))
