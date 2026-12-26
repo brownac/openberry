@@ -168,8 +168,6 @@
   --row-pad-y: 12px;
   --pad-input-unit: 46px;
   --pad-input-unit-sm: 34px;
-  --tl-axis-inset: 68px;
-  --tl-axis-inset-sm: 56px;
 
   /* Radius */
   --radius-2xs: 2px;
@@ -224,6 +222,7 @@
   --avatar-size-sm: 34px;
   --brand-mark-size: 34px;
   --brand-mark-size-sm: 28px;
+  --brand-mark-size-lg: 52px;
   --tile-icon-size: 40px;
   --tile-icon-size-sm: 34px;
   --badge-size: 34px;
@@ -1381,7 +1380,7 @@ input[type="radio"]:focus-visible {
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 330px;
-  gap: var(--space-lg);
+  gap: var(--gap-section);
   align-items: start;
 }
 
@@ -1392,7 +1391,7 @@ input[type="radio"]:focus-visible {
 .home-side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  gap: var(--gap-section);
   min-width: 0;
 }
 
@@ -2309,7 +2308,7 @@ button.tile .tile-plus {
 .tl-axis {
   display: flex;
   justify-content: space-between;
-  margin: var(--space-xs) 0 0 var(--tl-axis-inset);
+  margin: var(--space-xs) 0 0 calc(var(--tl-label-width) + var(--space-sm));
   color: var(--color-text-muted);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
@@ -3256,7 +3255,7 @@ button.tile .tile-plus {
 
 /* ------------------------------------------------------------------ Empty states */
 .empty-hero {
-  max-width: 520px;
+  max-width: var(--layout-dialog-max);
   margin: var(--space-xl) auto 0;
   display: flex;
   flex-direction: column;
@@ -3365,8 +3364,7 @@ button.tile .tile-plus {
 }
 
 .error-card {
-  width: 100%;
-  max-width: 460px;
+  width: min(100%, var(--layout-auth-card));
   padding: var(--space-2xl);
   border-radius: var(--radius-xl);
   background: var(--color-surface);
@@ -3378,8 +3376,8 @@ button.tile .tile-plus {
 }
 
 .error-card .brand-mark {
-  width: 52px;
-  height: 52px;
+  width: var(--brand-mark-size-lg);
+  height: var(--brand-mark-size-lg);
   margin-bottom: var(--space-xs);
 }
 
@@ -3676,7 +3674,7 @@ button.tile .tile-plus {
   }
 
   .tl-axis {
-    margin-left: var(--tl-axis-inset-sm);
+    margin-left: calc(var(--tl-label-width-sm) + var(--space-sm));
     font-size: var(--text-2xs);
   }
 

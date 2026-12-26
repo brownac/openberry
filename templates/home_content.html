@@ -210,7 +210,7 @@
             <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
-              <span>{{ event.summary }} · {{ event.when_label }}</span>
+              <span>{{ event.summary }} · {{ event.when_label }} · {{ event.caregiver }}</span>
               {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
             </div>
             <div class="log-actions">
