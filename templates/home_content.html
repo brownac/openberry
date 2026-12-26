@@ -354,7 +354,7 @@
         <button type="button" data-fill-target="#pumping-amount" data-fill-value="6">6 oz</button>
         {% endif %}
       </div>
-      <label>Duration (min) <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional"></label>
+      <label>Duration (min) <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional" value="{{ home.pumping_last_duration }}"></label>
       <p class="field-hint">Add an amount, a duration, or both.</p>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save pumping</button>

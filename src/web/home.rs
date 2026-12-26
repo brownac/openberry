@@ -71,6 +71,7 @@ pub(crate) struct HomeView {
     pub(crate) bottle_last_amount: String,
     pub(crate) bottle_last_subtype: String,
     pub(crate) pumping_last_amount: String,
+    pub(crate) pumping_last_duration: String,
     pub(crate) medicine_last_name: String,
     pub(crate) medicine_last_dose: String,
     pub(crate) diaper_last_subtype: String,
@@ -191,6 +192,7 @@ pub(crate) async fn build_home_view(
     let mut bottle_last_amount = String::new();
     let mut bottle_last_subtype = String::new();
     let mut pumping_last_amount = String::new();
+    let mut pumping_last_duration = String::new();
     let mut medicine_last_name = String::new();
     let mut medicine_last_dose = String::new();
     let mut diaper_last_subtype = String::new();
@@ -221,6 +223,11 @@ pub(crate) async fn build_home_view(
             if let Some(event) = latest.as_ref() {
                 if let Some(ml) = event.amount_ml {
                     pumping_last_amount = input_volume_from_ml(ml, metric);
+                }
+                if let Some(mins) = event.duration_minutes {
+                    if mins > 0 {
+                        pumping_last_duration = mins.to_string();
+                    }
                 }
             }
         } else if kind == "medicine" {
@@ -437,6 +444,7 @@ pub(crate) async fn build_home_view(
         bottle_last_amount,
         bottle_last_subtype,
         pumping_last_amount,
+        pumping_last_duration,
         medicine_last_name,
         medicine_last_dose,
         diaper_last_subtype,
