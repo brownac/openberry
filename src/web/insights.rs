@@ -75,7 +75,7 @@ pub(crate) async fn build_insights_view(
         conn,
         user.family_id,
         child.id,
-        week_start - 2 * 86400,
+        week_start - 14 * 86400,
         now + 300,
     )
     .await?;
@@ -83,7 +83,12 @@ pub(crate) async fn build_insights_view(
         &raw_events
             .iter()
             .filter(|event| {
-                event.started_at >= week_start && event.started_at < week_end.max(now + 300)
+                if event.kind == "sleep" {
+                    let end = event.ended_at.unwrap_or(now);
+                    event.started_at < week_end && end > week_start
+                } else {
+                    event.started_at >= week_start && event.started_at < week_end.max(now + 300)
+                }
             })
             .cloned()
             .collect::<Vec<_>>(),
@@ -94,7 +99,11 @@ pub(crate) async fn build_insights_view(
     let sleep_events: Vec<Event> = raw_events
         .into_iter()
         .filter(|event| {
-            event.kind == "sleep" && event.started_at < week_end && event.started_at >= week_start - Duration::days(2).num_seconds()
+            if event.kind != "sleep" || event.started_at >= week_end {
+                return false;
+            }
+            let end = event.ended_at.unwrap_or(now);
+            end > week_start
         })
         .collect();
     let week = if tracking.sleep {

@@ -171,7 +171,7 @@ pub(crate) async fn build_reports_view(
         conn,
         user.family_id,
         child.id,
-        day_start - 2 * 86400,
+        day_start - 14 * 86400,
         day_end + 60,
     )
     .await?;
@@ -216,7 +216,7 @@ pub(crate) async fn build_reports_view(
         conn,
         user.family_id,
         child.id,
-        week_start - 2 * 86400,
+        week_start - 14 * 86400,
         day_end + 60,
     )
     .await?;
@@ -503,7 +503,7 @@ async fn render_export_csv(
             &conn,
             user.family_id,
             child.id,
-            day_start - 2 * 86400,
+            day_start - 14 * 86400,
             day_end + 60,
         )
         .await?;
@@ -623,7 +623,7 @@ async fn render_export_json(
             &conn,
             user.family_id,
             child.id,
-            day_start - 2 * 86400,
+            day_start - 14 * 86400,
             day_end + 60,
         )
         .await?;
