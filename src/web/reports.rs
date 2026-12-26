@@ -72,7 +72,19 @@ fn build_summary_text(
 
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
-        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        let (day_start, day_end) = day_bounds(date, offset);
+        let longest = domain::longest_sleep_secs_in_range(day_events_asc, day_start, day_end, now);
+        let sleep_line = if longest > 0 {
+            format!(
+                "😴 Sleep: {} ({}, longest {})",
+                summary.sleep,
+                summary.sleep_hint,
+                domain::format_duration_short(longest)
+            )
+        } else {
+            format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint)
+        };
+        totals.push(sleep_line);
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -652,9 +664,9 @@ async fn render_export_json(
 
 #[cfg(test)]
 mod tests {
-    use super::{export_events_json, export_filename, query_matches};
+    use super::{build_summary_text, export_events_json, export_filename, query_matches};
     use crate::db::Event;
-    use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
+    use crate::domain::{events_csv, filter_tracked_events, TodaySummary, TrackingFlags};
     use chrono::NaiveDate;
 
     #[test]
@@ -831,5 +843,45 @@ mod tests {
         assert_eq!(feeds, 3);
         assert_eq!(nursing_min, 22);
         assert_eq!(bottle_ml, 120);
+    }
+
+    #[test]
+    fn build_summary_text_includes_longest_sleep() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let summary = TodaySummary {
+            sleep: "2h 0m".to_string(),
+            sleep_hint: "2 sleeps".to_string(),
+            ..Default::default()
+        };
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day_start + 3600,
+                ended_at: Some(day_start + 7200), // 1h
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day_start + 10_800,
+                ended_at: Some(day_start + 14_400), // 1h
+                ..Default::default()
+            },
+        ];
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true);
+        assert!(text.contains("😴 Sleep: 2h 0m (2 sleeps, longest 1h)"));
+
+        let empty: Vec<Event> = vec![];
+        let none_summary = TodaySummary {
+            sleep: "0m".to_string(),
+            sleep_hint: "no sleeps yet".to_string(),
+            ..Default::default()
+        };
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true);
+        assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
+        assert!(!no_sleep.contains("longest"));
     }
 }
