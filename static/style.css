@@ -237,13 +237,18 @@
   --art-size: 104px;
   --art-size-sm: 88px;
   --dot-size: 8px;
+  --dot-size-lg: 10px;
+  --timeline-track-height: 32px;
+  --timeline-block-height: 18px;
+  --timeline-block-offset: 7px;
   --tile-plus-size: 32px;
   --checkbox-size: 22px;
   --checkbox-mark-size: 10px;
   --z-nav: 50;
   --z-banner: 100;
   --z-progress: 110;
-  --z-toast: 120;
+  --z-dropdown: 120;
+  --z-toast: 130;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -605,7 +610,7 @@ button, input, select, textarea {
   display: flex;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--row-pad-y) var(--space-3xs);
+  padding: var(--row-pad-y) 0;
   border-top: 1px solid var(--color-border);
   font-size: var(--text-md);
   text-transform: capitalize;
@@ -1857,7 +1862,7 @@ button.tile .tile-plus {
   align-items: center;
   gap: var(--space-xs);
   flex-wrap: wrap;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-sm);
 }
 
 .today-grid {
@@ -2153,7 +2158,7 @@ button.tile .tile-plus {
   position: absolute;
   top: calc(100% + var(--space-xs));
   right: 0;
-  z-index: 20;
+  z-index: var(--z-dropdown);
   width: max-content;
   min-width: 12rem;
   max-width: 100%;
@@ -2270,7 +2275,7 @@ button.tile .tile-plus {
 .tl-track {
   position: relative;
   flex: 1;
-  height: 32px;
+  height: var(--timeline-track-height);
   border-radius: var(--radius-sm);
   background-color: var(--color-tint);
   background-image: linear-gradient(90deg, var(--timeline-grid) 1px, transparent 1px);
@@ -2279,8 +2284,8 @@ button.tile .tile-plus {
 
 .tl-block {
   position: absolute;
-  top: 7px;
-  height: 18px;
+  top: var(--timeline-block-offset);
+  height: var(--timeline-block-height);
   min-width: var(--space-2xs);
   padding: 0 var(--space-xs);
   border-radius: var(--radius-pill);
@@ -2296,8 +2301,8 @@ button.tile .tile-plus {
 .tl-dot {
   position: absolute;
   top: 50%;
-  width: 10px;
-  height: 10px;
+  width: var(--dot-size-lg);
+  height: var(--dot-size-lg);
   border-radius: var(--radius-circle);
   border: 2px solid var(--color-surface);
   transform: translate(-50%, -50%);
