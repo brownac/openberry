@@ -10,8 +10,9 @@
       <p class="sweetspot-sub">{{ home.sweetspot.subline }}</p>
       <p class="sweetspot-detail">{{ home.sweetspot.detail }}</p>
       <div class="sweetspot-meta">
-        <span>Typical wake window {{ home.sweetspot.typical_window }}</span>
+        <span>{{ home.sweetspot.window_label }} {{ home.sweetspot.typical_window }}</span>
         <span>{{ home.sweetspot.sleep_range }}</span>
+        {% if home.sleep_goal_line %}<span class="sweetspot-goal">{{ home.sleep_goal_line }}</span>{% endif %}
       </div>
     </div>
     <div class="ring" style="--progress: {{ home.sweetspot.progress }}%">

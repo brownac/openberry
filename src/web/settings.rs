@@ -286,6 +286,9 @@ pub(super) async fn change_password(
 pub(super) struct ChildEditForm {
     name: Option<String>,
     birth_date: Option<String>,
+    sleep_goal_day_hours: Option<String>,
+    sleep_goal_night_hours: Option<String>,
+    wake_window_override_minutes: Option<String>,
 }
 
 pub(super) async fn update_child(
@@ -296,6 +299,15 @@ pub(super) async fn update_child(
     Form(form): Form<ChildEditForm>,
 ) -> Response {
     let today = local_date(auth::now_ts(), tz_offset(&headers));
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let existing = match db::get_child(&conn, user.family_id, child_id).await {
+        Ok(Some(child)) => child,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
     let (name, birth_date) = match validate_child_profile(
         form.name.as_deref().unwrap_or_default(),
         form.birth_date.as_deref().unwrap_or_default(),
@@ -318,16 +330,58 @@ pub(super) async fn update_child(
             };
         }
     };
-    let conn = match state.db.conn() {
-        Ok(conn) => conn,
-        Err(err) => return AppError::from(err).into_response(),
+    // A missing field keeps the saved value; an empty field clears it.
+    let day_hours = form.sleep_goal_day_hours.unwrap_or_else(|| {
+        existing
+            .sleep_goal_day_minutes
+            .map(domain::minutes_to_hours_input)
+            .unwrap_or_default()
+    });
+    let night_hours = form.sleep_goal_night_hours.unwrap_or_else(|| {
+        existing
+            .sleep_goal_night_minutes
+            .map(domain::minutes_to_hours_input)
+            .unwrap_or_default()
+    });
+    let wake_minutes = form.wake_window_override_minutes.unwrap_or_else(|| {
+        existing
+            .wake_window_override_minutes
+            .map(|minutes| minutes.to_string())
+            .unwrap_or_default()
+    });
+    let sleep_plan = match domain::parse_sleep_plan(&day_hours, &night_hours, &wake_minutes) {
+        Ok(plan) => plan,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
     };
-    match db::get_child(&conn, user.family_id, child_id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return AppError::NotFound.into_response(),
+    match db::update_child(&conn, user.family_id, child_id, &name, &birth_date).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     }
-    match db::update_child(&conn, user.family_id, child_id, &name, &birth_date).await {
+    match db::update_child_sleep_plan(
+        &conn,
+        user.family_id,
+        child_id,
+        sleep_plan.day_goal_minutes,
+        sleep_plan.night_goal_minutes,
+        sleep_plan.wake_window_override_minutes,
+    )
+    .await
+    {
         Ok(true) => Redirect::to("/settings#family").into_response(),
         Ok(false) => AppError::NotFound.into_response(),
         Err(err) => AppError::from(err).into_response(),

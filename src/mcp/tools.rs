@@ -807,6 +807,9 @@ fn child_json(child: &Child, js_offset: i32, now: i64) -> Value {
         "birth_date": child.birth_date,
         "age_days": age_days(&child.birth_date, today),
         "age_label": domain::age_label(&child.birth_date, today),
+        "sleep_goal_day_minutes": child.sleep_goal_day_minutes,
+        "sleep_goal_night_minutes": child.sleep_goal_night_minutes,
+        "wake_window_override_minutes": child.wake_window_override_minutes,
     })
 }
 
@@ -1429,7 +1432,14 @@ pub async fn call_tool(
                 .map_err(|_| "database error".to_string())?;
             let today = local_date(now, js_off);
             let days = age_days(&child.birth_date, today);
-            let spot = domain::sweetspot(days, &recent_sleeps, active.as_ref(), now, js_off);
+            let spot = domain::sweetspot_with_window(
+                days,
+                &recent_sleeps,
+                active.as_ref(),
+                now,
+                js_off,
+                child.wake_window_override_minutes,
+            );
             let mut value = serde_json::to_value(&spot).unwrap_or_else(|_| json!({}));
             if let Some(obj) = value.as_object_mut() {
                 obj.insert("child_id".into(), json!(child.id));

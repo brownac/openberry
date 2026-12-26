@@ -21,7 +21,7 @@ use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
     format_date_long, format_duration_short, format_local_input, input_volume_from_ml, local_date,
-    parse_date, sweetspot, tile_summary, time_ago, today_summary, today_summary_text, tz_offset,
+    parse_date, sweetspot_with_window, tile_summary, time_ago, today_summary, today_summary_text, tz_offset,
     EventView, SweetSpotView, TileView, TodaySummary, TrackingFlags,
 };
 
@@ -60,6 +60,7 @@ pub(crate) struct HomeView {
     pub(crate) age_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) sweetspot: SweetSpotView,
+    pub(crate) sleep_goal_line: String,
     pub(crate) sleep: SleepTileView,
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
@@ -114,16 +115,17 @@ pub(crate) async fn build_home_view(
     };
     let age_days_value = age_days(&child.birth_date, today);
     let sweetspot_view = if tracking.sleep {
-        sweetspot(
+        sweetspot_with_window(
             age_days_value,
             &recent_sleeps,
             active.as_ref(),
             now,
             offset,
+            child.wake_window_override_minutes,
         )
     } else {
         // Do not build a prediction from sleep logs the family turned off.
-        sweetspot(age_days_value, &[], None, now, offset)
+        sweetspot_with_window(age_days_value, &[], None, now, offset, None)
     };
 
     // A disabled tracker never surfaces its timer to the page, even if a
@@ -252,6 +254,12 @@ pub(crate) async fn build_home_view(
         &tracking,
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
+    let sleep_goal_line = if tracking.sleep {
+        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now);
+        domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
+    } else {
+        String::new()
+    };
 
     // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
     if tracking.bottle {
@@ -410,6 +418,7 @@ pub(crate) async fn build_home_view(
         age_label: domain::age_label(&child.birth_date, today),
         tracking,
         sweetspot: sweetspot_view,
+        sleep_goal_line,
         sleep: sleep_tile,
         nursing: nursing_tile,
         tiles,
