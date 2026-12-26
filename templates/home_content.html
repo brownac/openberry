@@ -354,7 +354,7 @@
         <button type="button" data-fill-target="#pumping-amount" data-fill-value="6">6 oz</button>
         {% endif %}
       </div>
-      <label>Duration (min) <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional"></label>
+      <label>Duration (min) <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional" value="{{ home.pumping_last_duration }}"></label>
       <p class="field-hint">Add an amount, a duration, or both.</p>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save pumping</button>
@@ -455,7 +455,7 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Temperature
           <span class="input-unit">
-            <input type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}">
+            <input type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}" value="{{ home.temperature_last_value }}">
             <span>{% if home.is_metric %}°C{% else %}°F{% endif %}</span>
           </span>
         </label>

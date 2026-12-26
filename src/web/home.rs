@@ -20,9 +20,10 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
-    format_date_long, format_duration_short, format_local_input, input_volume_from_ml, local_date,
-    parse_date, sweetspot_with_window, tile_summary, time_ago, today_summary, today_summary_text, tz_offset,
-    EventView, SweetSpotView, TileView, TodaySummary, TrackingFlags,
+    format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
+    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary, time_ago,
+    today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
+    TrackingFlags,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -70,10 +71,12 @@ pub(crate) struct HomeView {
     pub(crate) bottle_last_amount: String,
     pub(crate) bottle_last_subtype: String,
     pub(crate) pumping_last_amount: String,
+    pub(crate) pumping_last_duration: String,
     pub(crate) medicine_last_name: String,
     pub(crate) medicine_last_dose: String,
     pub(crate) diaper_last_subtype: String,
     pub(crate) solids_last_foods: String,
+    pub(crate) temperature_last_value: String,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -189,10 +192,12 @@ pub(crate) async fn build_home_view(
     let mut bottle_last_amount = String::new();
     let mut bottle_last_subtype = String::new();
     let mut pumping_last_amount = String::new();
+    let mut pumping_last_duration = String::new();
     let mut medicine_last_name = String::new();
     let mut medicine_last_dose = String::new();
     let mut diaper_last_subtype = String::new();
     let mut solids_last_foods = String::new();
+    let mut temperature_last_value = String::new();
     for (kind, title) in [
         ("bottle", "Bottle"),
         ("diaper", "Diaper"),
@@ -219,6 +224,11 @@ pub(crate) async fn build_home_view(
                 if let Some(ml) = event.amount_ml {
                     pumping_last_amount = input_volume_from_ml(ml, metric);
                 }
+                if let Some(mins) = event.duration_minutes {
+                    if mins > 0 {
+                        pumping_last_duration = mins.to_string();
+                    }
+                }
             }
         } else if kind == "medicine" {
             if let Some(event) = latest.as_ref() {
@@ -232,6 +242,12 @@ pub(crate) async fn build_home_view(
         } else if kind == "solids" {
             if let Some(event) = latest.as_ref() {
                 solids_last_foods = event.label.clone().unwrap_or_default();
+            }
+        } else if kind == "temperature" {
+            if let Some(event) = latest.as_ref() {
+                if let Some(celsius) = event.temperature_c {
+                    temperature_last_value = input_temperature_from_c(celsius, metric);
+                }
             }
         }
         tiles.push(TileView {
@@ -428,10 +444,12 @@ pub(crate) async fn build_home_view(
         bottle_last_amount,
         bottle_last_subtype,
         pumping_last_amount,
+        pumping_last_duration,
         medicine_last_name,
         medicine_last_dose,
         diaper_last_subtype,
         solids_last_foods,
+        temperature_last_value,
     })
 }
 

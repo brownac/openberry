@@ -1504,10 +1504,11 @@ fn event_overlaps_day(event: &Event, day_start: i64, day_end: i64, now: i64) -> 
     if event.kind == "sleep" {
         let end = event.ended_at.unwrap_or(now);
         event.started_at < day_end && end > day_start
-    } else if event.kind == "nursing" {
-        let end = event.ended_at.unwrap_or(event.started_at);
-        event.started_at < day_end && end > day_start
     } else {
+        // Point-in-time logs (including nursing) belong to the day they
+        // started. Treating nursing as a range like sleep would duplicate a
+        // midnight-crossing session into the next day while summary totals
+        // only count it on its start day.
         event.started_at >= day_start && event.started_at < day_end
     }
 }
@@ -2882,6 +2883,28 @@ mod tests {
         assert_eq!(format_minutes_short(61), "1h 1m");
         assert_eq!(format_minutes_short(130), "2h 10m");
         assert_eq!(format_minutes_short(-5), "0m");
+    }
+
+    #[test]
+    fn events_for_day_keeps_midnight_crossing_nursing_on_start_day() {
+        let day1_start = 1_700_000_000;
+        let day2_start = day1_start + 86_400;
+        let day3_start = day2_start + 86_400;
+        let now = day3_start;
+        let nursing = Event {
+            id: 1,
+            kind: "nursing".to_string(),
+            started_at: day2_start - 600, // 11:50 PM previous day
+            ended_at: Some(day2_start + 600), // 12:10 AM next day
+            left_minutes: Some(10),
+            right_minutes: Some(10),
+            ..Default::default()
+        };
+        let day1 = events_for_day(std::slice::from_ref(&nursing), day1_start, day2_start, now);
+        let day2 = events_for_day(std::slice::from_ref(&nursing), day2_start, day3_start, now);
+
+        assert_eq!(day1.len(), 1, "nursing should appear on the day it started");
+        assert!(day2.is_empty(), "nursing should not be duplicated onto the next day");
     }
 }
 
