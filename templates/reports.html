@@ -158,7 +158,7 @@
     {% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
     <p class="week-totals">
       This week:
-      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span><span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span><span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
       {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
@@ -173,7 +173,7 @@
       <span>Last 7 days</span>
     </div>
     <p class="week-totals week-totals-standalone">
-      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span><span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span><span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}
+      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
       {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}

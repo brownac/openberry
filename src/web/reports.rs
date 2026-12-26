@@ -72,7 +72,19 @@ fn build_summary_text(
 
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
-        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        let (day_start, day_end) = day_bounds(date, offset);
+        let longest = domain::longest_sleep_secs_in_range(day_events_asc, day_start, day_end, now);
+        let sleep_line = if longest > 0 {
+            format!(
+                "😴 Sleep: {} ({}, longest {})",
+                summary.sleep,
+                summary.sleep_hint,
+                domain::format_duration_short(longest)
+            )
+        } else {
+            format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint)
+        };
+        totals.push(sleep_line);
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -123,6 +135,35 @@ fn build_summary_text(
     }
 
     lines.join("\n")
+}
+
+fn week_feed_totals(
+    events: &[Event],
+    week_start: i64,
+    day_end: i64,
+    tracking: &TrackingFlags,
+) -> (i64, i64, i64) {
+    let mut feeds_total = 0i64;
+    let mut nursing_minutes = 0i64;
+    let mut bottle_ml = 0i64;
+    for event in events {
+        if event.started_at < week_start || event.started_at >= day_end {
+            continue;
+        }
+        match event.kind.as_str() {
+            "nursing" if tracking.nursing => {
+                feeds_total += 1;
+                nursing_minutes +=
+                    event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
+            }
+            "bottle" if tracking.bottle => {
+                feeds_total += 1;
+                bottle_ml += event.amount_ml.unwrap_or(0);
+            }
+            _ => {}
+        }
+    }
+    (feeds_total, nursing_minutes, bottle_ml)
 }
 
 pub(crate) async fn build_reports_view(
@@ -192,18 +233,8 @@ pub(crate) async fn build_reports_view(
     )
     .await?;
 
-    let week_feeds_total = if tracking.feeds {
-        sleep_raw
-            .iter()
-            .filter(|event| {
-                matches!(event.kind.as_str(), "nursing" | "bottle")
-                    && event.started_at >= week_start
-                    && event.started_at < day_end
-            })
-            .count() as i64
-    } else {
-        0
-    };
+    let (week_feeds_total, week_nursing_minutes, week_bottle_ml) =
+        week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
     let week_diapers_total = if tracking.diaper {
         sleep_raw
             .iter()
@@ -251,29 +282,6 @@ pub(crate) async fn build_reports_view(
             .count() as i64
     } else {
         0
-    };
-
-    let (week_nursing_minutes, week_bottle_ml) = if tracking.feeds {
-        let mut nursing_minutes = 0i64;
-        let mut bottle_ml = 0i64;
-        for event in &sleep_raw {
-            if event.started_at < week_start || event.started_at >= day_end {
-                continue;
-            }
-            match event.kind.as_str() {
-                "nursing" => {
-                    nursing_minutes +=
-                        event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
-                }
-                "bottle" => {
-                    bottle_ml += event.amount_ml.unwrap_or(0);
-                }
-                _ => {}
-            }
-        }
-        (nursing_minutes, bottle_ml)
-    } else {
-        (0, 0)
     };
 
     let sleep_events: Vec<Event> = sleep_raw
@@ -656,9 +664,9 @@ async fn render_export_json(
 
 #[cfg(test)]
 mod tests {
-    use super::{export_events_json, export_filename, query_matches};
+    use super::{build_summary_text, export_events_json, export_filename, query_matches};
     use crate::db::Event;
-    use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
+    use crate::domain::{events_csv, filter_tracked_events, TodaySummary, TrackingFlags};
     use chrono::NaiveDate;
 
     #[test]
@@ -788,5 +796,92 @@ mod tests {
         assert_eq!(value.as_array().unwrap().len(), 1);
         assert_eq!(value[0]["kind"], "sleep");
         assert!(!json.contains("\"diaper\""));
+    }
+
+    #[test]
+    fn week_feed_totals_respect_individual_tracking() {
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "nursing".to_string(),
+                started_at: 100,
+                left_minutes: Some(10),
+                right_minutes: Some(5),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: 200,
+                amount_ml: Some(120),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "nursing".to_string(),
+                started_at: 300,
+                left_minutes: Some(7),
+                right_minutes: Some(0),
+                ..Default::default()
+            },
+        ];
+
+        let nursing_only = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &nursing_only);
+        assert_eq!(feeds, 2);
+        assert_eq!(nursing_min, 22);
+        assert_eq!(bottle_ml, 0);
+
+        let bottle_only = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &bottle_only);
+        assert_eq!(feeds, 1);
+        assert_eq!(nursing_min, 0);
+        assert_eq!(bottle_ml, 120);
+
+        let both = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string()]);
+        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &both);
+        assert_eq!(feeds, 3);
+        assert_eq!(nursing_min, 22);
+        assert_eq!(bottle_ml, 120);
+    }
+
+    #[test]
+    fn build_summary_text_includes_longest_sleep() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let summary = TodaySummary {
+            sleep: "2h 0m".to_string(),
+            sleep_hint: "2 sleeps".to_string(),
+            ..Default::default()
+        };
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day_start + 3600,
+                ended_at: Some(day_start + 7200), // 1h
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day_start + 10_800,
+                ended_at: Some(day_start + 14_400), // 1h
+                ..Default::default()
+            },
+        ];
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true);
+        assert!(text.contains("😴 Sleep: 2h 0m (2 sleeps, longest 1h)"));
+
+        let empty: Vec<Event> = vec![];
+        let none_summary = TodaySummary {
+            sleep: "0m".to_string(),
+            sleep_hint: "no sleeps yet".to_string(),
+            ..Default::default()
+        };
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true);
+        assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
+        assert!(!no_sleep.contains("longest"));
     }
 }

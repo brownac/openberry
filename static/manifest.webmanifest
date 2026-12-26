@@ -10,6 +10,26 @@
   "background_color": "#f6f2fc",
   "theme_color": "#241a38",
   "categories": ["health", "lifestyle", "medical"],
+  "shortcuts": [
+    {
+      "name": "Log sleep",
+      "short_name": "Sleep",
+      "description": "Log a past sleep",
+      "url": "/app?action=sleep"
+    },
+    {
+      "name": "Log bottle",
+      "short_name": "Bottle",
+      "description": "Log a bottle feed",
+      "url": "/app?action=bottle"
+    },
+    {
+      "name": "Log diaper",
+      "short_name": "Diaper",
+      "description": "Log a diaper change",
+      "url": "/app?action=diaper"
+    }
+  ],
   "icons": [
     {
       "src": "/favicon.svg",
