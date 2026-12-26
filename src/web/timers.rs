@@ -283,6 +283,10 @@ pub(super) async fn nursing_save(
         .ok()
         .flatten();
 
+    if let Err(message) = validate_nursing_span(started_at, ended_at) {
+        return timer_bad_request(message);
+    }
+
     if left_seconds + right_seconds <= 0 {
         if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
             return AppError::from(err).into_response();
@@ -298,10 +302,6 @@ pub(super) async fn nursing_save(
             Some("That nursing session was empty, so it was not saved."),
         )
         .await;
-    }
-
-    if let Err(message) = validate_nursing_span(started_at, ended_at) {
-        return timer_bad_request(message);
     }
 
     let left_minutes = seconds_to_minutes(left_seconds);

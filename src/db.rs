@@ -1129,13 +1129,13 @@ pub async fn finish_nursing(
     let Some(session) = active_nursing(conn, family_id, child_id).await? else {
         return Ok(NursingFinishOutcome::None);
     };
+    if now < session.started_at {
+        return Ok(NursingFinishOutcome::EndedBeforeStart);
+    }
     let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
     if left_seconds + right_seconds <= 0 {
         delete_nursing_for_child(conn, family_id, child_id).await?;
         return Ok(NursingFinishOutcome::Empty);
-    }
-    if now < session.started_at {
-        return Ok(NursingFinishOutcome::EndedBeforeStart);
     }
     if now == session.started_at {
         delete_nursing_for_child(conn, family_id, child_id).await?;
@@ -1978,6 +1978,55 @@ mod tests {
         .unwrap();
         conn.execute(
             "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, active_side, side_since, created_by, created_at) VALUES (1, 10, ?1, 600, 0, NULL, NULL, 1, ?1)",
+            [started_at],
+        )
+        .await
+        .unwrap();
+
+        let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
+        assert!(matches!(outcome, NursingFinishOutcome::EndedBeforeStart));
+
+        // Timer remains so the caregiver can retry after clock/data is fixed.
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn finish_nursing_rejects_end_before_start_when_timer_is_empty() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-nursing-end-before-start-empty.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_800_000_000i64;
+        let started_at = now + 600; // future start (clock skew)
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, active_side, side_since, created_by, created_at) VALUES (1, 10, ?1, 0, 0, NULL, NULL, 1, ?1)",
             [started_at],
         )
         .await
