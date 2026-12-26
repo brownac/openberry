@@ -74,7 +74,7 @@ async fn enqueue_mcp_nursing_started(
 }
 
 async fn cancel_mcp_nursing_started(db: &Db, child_id: i64, started_at: i64, reason: &str) {
-    let needle = format!(":nursing:{child_id}:{started_at}:nursing:{}:", push::ACTION_STARTED);
+    let needle = format!(":nursing:{child_id}:{started_at}:{}:", push::ACTION_STARTED);
     if let Err(err) = push::cancel_pending_for_dedupe_contains(db, &needle, reason).await {
         tracing::warn!(error = %err, "push cancellation failed");
     }
@@ -2073,7 +2073,7 @@ pub async fn call_tool(
                                     db::active_nursing(&conn, user.family_id, child.id).await
                                 {
                                     let needle = format!(
-                                        ":nursing:{}:{}:nursing:{}:",
+                                        ":nursing:{}:{}:{}",
                                         child.id,
                                         session.started_at,
                                         push::ACTION_STARTED
