@@ -1632,6 +1632,9 @@ pub fn today_summary(
         if bottle_ml > 0 {
             parts.push(volume_ml_text(bottle_ml, metric));
         }
+        if let Some(last) = feed_events.iter().map(|event| event.started_at).max() {
+            parts.push(format!("last {}", time_ago(last, now)));
+        }
         parts.join(" · ")
     };
 
@@ -1674,10 +1677,16 @@ pub fn today_summary(
     let pumping_hint = if pump_events.is_empty() {
         "no sessions yet".to_string()
     } else {
+        let last = pump_events
+            .iter()
+            .map(|event| event.started_at)
+            .max()
+            .unwrap_or(0);
         format!(
-            "{} session{}",
+            "{} session{} · last {}",
             pump_events.len(),
-            if pump_events.len() == 1 { "" } else { "s" }
+            if pump_events.len() == 1 { "" } else { "s" },
+            time_ago(last, now)
         )
     };
 
@@ -1692,10 +1701,16 @@ pub fn today_summary(
     let solids_hint = if solid_events.is_empty() {
         "no meals yet".to_string()
     } else {
+        let last = solid_events
+            .iter()
+            .map(|event| event.started_at)
+            .max()
+            .unwrap_or(0);
         format!(
-            "{} meal{}",
+            "{} meal{} · last {}",
             solid_events.len(),
-            if solid_events.len() == 1 { "" } else { "s" }
+            if solid_events.len() == 1 { "" } else { "s" },
+            time_ago(last, now)
         )
     };
 
@@ -1710,10 +1725,16 @@ pub fn today_summary(
     let medicines_hint = if medicine_events.is_empty() {
         "no doses yet".to_string()
     } else {
+        let last = medicine_events
+            .iter()
+            .map(|event| event.started_at)
+            .max()
+            .unwrap_or(0);
         format!(
-            "{} dose{}",
+            "{} dose{} · last {}",
             medicine_events.len(),
-            if medicine_events.len() == 1 { "" } else { "s" }
+            if medicine_events.len() == 1 { "" } else { "s" },
+            time_ago(last, now)
         )
     };
 
@@ -2667,7 +2688,10 @@ mod tests {
 
         let summary = today_summary(&events, day_start, day_end, now, true);
         assert_eq!(summary.feeds, "3");
-        assert_eq!(summary.feeds_hint, "1 nursing · 2 bottles · 180 ml");
+        assert_eq!(
+            summary.feeds_hint,
+            "1 nursing · 2 bottles · 180 ml · last 30m ago"
+        );
         assert_eq!(summary.diapers, "2");
         assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
     }
@@ -2710,9 +2734,9 @@ mod tests {
 
         let summary = today_summary(&events, day_start, day_end, now, true);
         assert_eq!(summary.solids, "2");
-        assert_eq!(summary.solids_hint, "2 meals");
+        assert_eq!(summary.solids_hint, "2 meals · last 40m ago");
         assert_eq!(summary.medicines, "1");
-        assert_eq!(summary.medicines_hint, "1 dose");
+        assert_eq!(summary.medicines_hint, "1 dose · last 30m ago");
     }
 
     #[test]
