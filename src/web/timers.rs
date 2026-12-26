@@ -24,7 +24,7 @@ fn timer_bad_request(message: &str) -> Response {
 }
 
 fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static str> {
-    if ended_at < started_at {
+    if ended_at <= started_at {
         return Err("End time must be after the start time.");
     }
     if ended_at - started_at > 24 * 3600 {
@@ -273,9 +273,6 @@ pub(super) async fn nursing_save(
     if ended_at > now + 300 {
         return timer_bad_request("Nursing time cannot be in the future.");
     }
-    if let Err(message) = validate_nursing_span(started_at, ended_at) {
-        return timer_bad_request(message);
-    }
     let note = match clean_note(form.note.as_deref()) {
         Ok(note) => note,
         Err(message) => return timer_bad_request(&message),
@@ -301,6 +298,10 @@ pub(super) async fn nursing_save(
             Some("That nursing session was empty, so it was not saved."),
         )
         .await;
+    }
+
+    if let Err(message) = validate_nursing_span(started_at, ended_at) {
+        return timer_bad_request(message);
     }
 
     let left_minutes = seconds_to_minutes(left_seconds);
@@ -862,6 +863,12 @@ mod tests {
     #[test]
     fn nursing_span_rejects_end_before_start() {
         let err = validate_nursing_span(100, 99).unwrap_err();
+        assert!(err.contains("after the start time"));
+    }
+
+    #[test]
+    fn nursing_span_rejects_zero_length_session() {
+        let err = validate_nursing_span(100, 100).unwrap_err();
         assert!(err.contains("after the start time"));
     }
 
