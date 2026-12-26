@@ -645,6 +645,9 @@ pub(super) async fn sleep_wake(
         Ok(db::SleepWakeOutcome::TooLong) => {
             return timer_json_error("A sleep longer than 24 hours looks wrong. Check the times.")
         }
+        Ok(db::SleepWakeOutcome::EndedBeforeStart) => {
+            return timer_json_error("Wake-up time must be after the sleep start time.")
+        }
         Ok(db::SleepWakeOutcome::None) => "Wake-up already logged.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
     };
@@ -823,6 +826,9 @@ pub(super) async fn nursing_timer_save(
             return timer_json_error(
                 "A nursing session longer than 24 hours looks wrong. Check the times.",
             )
+        }
+        Ok(db::NursingFinishOutcome::EndedBeforeStart) => {
+            return timer_json_error("End time must be after the start time.")
         }
         Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
