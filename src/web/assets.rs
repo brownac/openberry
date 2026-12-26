@@ -21,8 +21,31 @@ pub(super) async fn offline_page(State(state): State<AppState>) -> Response {
     }
 }
 
-pub(super) async fn health() -> &'static str {
-    "ok"
+pub(super) async fn health() -> Response {
+    let body = serde_json::json!({
+        "status": "ok",
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+    .to_string();
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+pub(super) async fn robots_txt() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        "User-agent: *\nDisallow: /\n",
+    )
+        .into_response()
 }
 
 pub(super) async fn dev_version() -> Response {
@@ -187,5 +210,38 @@ pub(super) async fn not_found(State(state): State<AppState>, headers: HeaderMap)
     ) {
         Ok(html) => (StatusCode::NOT_FOUND, Html(html)).into_response(),
         Err(err) => err.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+
+    #[tokio::test]
+    async fn healthz_returns_json_status_ok() {
+        let response = health().await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(content_type.starts_with("application/json"));
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["status"], "ok");
+        assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[tokio::test]
+    async fn robots_txt_disallows_indexing() {
+        let response = robots_txt().await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("User-agent: *"));
+        assert!(text.contains("Disallow: /"));
     }
 }

@@ -283,6 +283,10 @@ pub(super) async fn nursing_save(
         .ok()
         .flatten();
 
+    if let Err(message) = validate_nursing_span(started_at, ended_at) {
+        return timer_bad_request(message);
+    }
+
     if left_seconds + right_seconds <= 0 {
         if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
             return AppError::from(err).into_response();
@@ -298,10 +302,6 @@ pub(super) async fn nursing_save(
             Some("That nursing session was empty, so it was not saved."),
         )
         .await;
-    }
-
-    if let Err(message) = validate_nursing_span(started_at, ended_at) {
-        return timer_bad_request(message);
     }
 
     let left_minutes = seconds_to_minutes(left_seconds);
@@ -645,6 +645,9 @@ pub(super) async fn sleep_wake(
         Ok(db::SleepWakeOutcome::TooLong) => {
             return timer_json_error("A sleep longer than 24 hours looks wrong. Check the times.")
         }
+        Ok(db::SleepWakeOutcome::EndedBeforeStart) => {
+            return timer_json_error("Wake-up time must be after the sleep start time.")
+        }
         Ok(db::SleepWakeOutcome::None) => "Wake-up already logged.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
     };
@@ -823,6 +826,9 @@ pub(super) async fn nursing_timer_save(
             return timer_json_error(
                 "A nursing session longer than 24 hours looks wrong. Check the times.",
             )
+        }
+        Ok(db::NursingFinishOutcome::EndedBeforeStart) => {
+            return timer_json_error("End time must be after the start time.")
         }
         Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
         Err(err) => return AppError::from(err).into_response(),

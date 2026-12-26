@@ -1853,6 +1853,11 @@ pub async fn call_tool(
                         "A sleep longer than 24 hours looks wrong. Check the times.".to_string()
                     )
                 }
+                db::SleepWakeOutcome::EndedBeforeStart => {
+                    return Err(
+                        "Wake-up time must be after the sleep start time.".to_string()
+                    )
+                }
                 db::SleepWakeOutcome::None => "No sleep timer was running.".to_string(),
             };
             let value = timer_state_json(&conn, user, &child).await?;
@@ -1962,6 +1967,11 @@ pub async fn call_tool(
                     return Err(
                         "A nursing session longer than 24 hours looks wrong. Check the times."
                             .to_string(),
+                    )
+                }
+                db::NursingFinishOutcome::EndedBeforeStart => {
+                    return Err(
+                        "Nursing end time must be after the start time.".to_string()
                     )
                 }
                 db::NursingFinishOutcome::None => {

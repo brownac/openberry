@@ -209,7 +209,7 @@ vercel env add PORT production --value 8080   # must match the port the server b
 
 # 4. Deploy
 vercel deploy --prod
-curl https://<your-deployment-url>/healthz   # expect: ok
+curl https://<your-deployment-url>/healthz   # expect: {"status":"ok","version":"..."}
 ```
 
 Notes:
