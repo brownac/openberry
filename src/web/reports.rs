@@ -171,7 +171,7 @@ pub(crate) async fn build_reports_view(
         conn,
         user.family_id,
         child.id,
-        day_start - 2 * 86400,
+        day_start - 14 * 86400,
         day_end + 60,
     )
     .await?;
@@ -216,7 +216,7 @@ pub(crate) async fn build_reports_view(
         conn,
         user.family_id,
         child.id,
-        week_start - 2 * 86400,
+        week_start - 14 * 86400,
         day_end + 60,
     )
     .await?;
@@ -333,9 +333,16 @@ pub(crate) async fn build_reports_view(
         now,
         metric,
     );
+    let date_label = if selected_date == today_for_age {
+        format!("Today · {}", format_date_long(selected_date))
+    } else if selected_date + Duration::days(1) == today_for_age {
+        format!("Yesterday · {}", format_date_long(selected_date))
+    } else {
+        format_date_long(selected_date)
+    };
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
-        date_label: format_date_long(selected_date),
+        date_label,
         prev_date: (selected_date - Duration::days(1))
             .format("%Y-%m-%d")
             .to_string(),
@@ -418,7 +425,10 @@ async fn render_reports_page(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let today = local_date(now, offset);
-    let selected_date = date_raw.and_then(parse_date).unwrap_or(today);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
@@ -490,20 +500,23 @@ async fn render_export_csv(
     date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
+    let today = local_date(auth::now_ts(), offset);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let selected_date = date_raw.and_then(parse_date);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .map(|date| date.min(today));
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
         let raw = db::events_in_range(
             &conn,
             user.family_id,
             child.id,
-            day_start - 2 * 86400,
+            day_start - 14 * 86400,
             day_end + 60,
         )
         .await?;
@@ -610,12 +623,15 @@ async fn render_export_json(
     date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
+    let today = local_date(auth::now_ts(), offset);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let selected_date = date_raw.and_then(parse_date);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .map(|date| date.min(today));
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
@@ -623,7 +639,7 @@ async fn render_export_json(
             &conn,
             user.family_id,
             child.id,
-            day_start - 2 * 86400,
+            day_start - 14 * 86400,
             day_end + 60,
         )
         .await?;

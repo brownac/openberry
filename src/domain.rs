@@ -2121,7 +2121,11 @@ pub fn build_insight_cards(
     let week_sleeps: Vec<Event> = events
         .iter()
         .filter(|event| {
-            event.kind == "sleep" && event.started_at < week_end && event.started_at >= week_start - Duration::days(2).num_seconds()
+            if event.kind != "sleep" || event.started_at >= week_end {
+                return false;
+            }
+            let end = event.ended_at.unwrap_or(now);
+            end > week_start
         })
         .cloned()
         .collect();
@@ -2468,6 +2472,31 @@ mod tests {
         let cards = build_insight_cards(&[], today, 0, now, false, &flags);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
         assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
+    }
+
+    #[test]
+    fn insight_cards_include_sleep_that_started_before_week_but_overlaps() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let week_start = day_bounds(today - Duration::days(6), 0).0; // 2026-12-11 00:00Z
+        // Started 4 days before the week window and ended 2 hours into the first week day.
+        let events = vec![sleep(1, week_start - 4 * 86400, Some(week_start + 2 * 3600))];
+        let flags = TrackingFlags::from_kinds(&[
+            "sleep".to_string(),
+            "nursing".to_string(),
+            "bottle".to_string(),
+            "diaper".to_string(),
+            "pumping".to_string(),
+            "solids".to_string(),
+            "growth".to_string(),
+            "medicine".to_string(),
+            "temperature".to_string(),
+            "milestone".to_string(),
+        ]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let sleep_card = cards.iter().find(|card| card.label == "Avg sleep / day").unwrap();
+        // 2 hours overlapped into the 7-day window => 2/7 = 0.2857h/day
+        assert_eq!(sleep_card.value, "0.3h");
     }
 
     #[test]
