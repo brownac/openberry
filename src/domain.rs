@@ -1012,9 +1012,31 @@ pub struct GrowthMetric {
     pub change: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct GrowthChartPoint {
+    pub cx: f64,
+    pub cy: f64,
+    pub value: String,
+    pub date_label: String,
+    pub tooltip: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct GrowthChart {
+    pub kind: String,
+    pub label: String,
+    pub count: usize,
+    pub latest: String,
+    pub first_date: String,
+    pub last_date: String,
+    pub points: Vec<GrowthChartPoint>,
+    pub polyline: String,
+}
+
 #[derive(Clone, Debug, Serialize, Default)]
 pub struct GrowthSummary {
     pub metrics: Vec<GrowthMetric>,
+    pub charts: Vec<GrowthChart>,
 }
 
 fn signed_weight_delta(grams: i64, metric: bool) -> Option<String> {
@@ -1126,7 +1148,127 @@ pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSumm
     ) {
         metrics.push(head);
     }
-    GrowthSummary { metrics }
+    let mut charts = Vec::new();
+    if let Some(chart) = growth_chart(
+        "weight",
+        "Weight",
+        events,
+        |event| event.weight_g,
+        weight_text,
+        metric,
+        offset,
+    ) {
+        charts.push(chart);
+    }
+    if let Some(chart) = growth_chart(
+        "height",
+        "Height",
+        events,
+        |event| event.height_mm,
+        length_text,
+        metric,
+        offset,
+    ) {
+        charts.push(chart);
+    }
+    if let Some(chart) = growth_chart(
+        "head",
+        "Head",
+        events,
+        |event| event.head_mm,
+        length_text,
+        metric,
+        offset,
+    ) {
+        charts.push(chart);
+    }
+    GrowthSummary { metrics, charts }
+}
+
+const GROWTH_CHART_WIDTH: f64 = 320.0;
+const GROWTH_CHART_HEIGHT: f64 = 130.0;
+const GROWTH_CHART_PAD_X: f64 = 12.0;
+const GROWTH_CHART_PAD_Y: f64 = 14.0;
+
+/// Builds a time-scaled SVG chart for one measurement type. A single
+/// measurement becomes one centered point; several measurements are placed
+/// by date so irregular gaps stay visible.
+fn growth_chart(
+    kind: &str,
+    label: &str,
+    events: &[Event],
+    field: fn(&Event) -> Option<i64>,
+    value_text: fn(i64, bool) -> String,
+    metric: bool,
+    offset: i32,
+) -> Option<GrowthChart> {
+    let mut series: Vec<(i64, i64)> = events
+        .iter()
+        .filter_map(|event| field(event).map(|value| (event.started_at, value)))
+        .collect();
+    if series.is_empty() {
+        return None;
+    }
+    series.sort_by_key(|(started_at, _)| *started_at);
+    let min_time = series.first().map(|(started_at, _)| *started_at).unwrap_or(0);
+    let max_time = series.last().map(|(started_at, _)| *started_at).unwrap_or(0);
+    let min_value = series.iter().map(|(_, value)| *value).min().unwrap_or(0);
+    let max_value = series.iter().map(|(_, value)| *value).max().unwrap_or(0);
+    let time_range = (max_time - min_time) as f64;
+    let value_range = (max_value - min_value) as f64;
+    let plot_width = GROWTH_CHART_WIDTH - 2.0 * GROWTH_CHART_PAD_X;
+    let plot_height = GROWTH_CHART_HEIGHT - 2.0 * GROWTH_CHART_PAD_Y;
+    let mut points = Vec::with_capacity(series.len());
+    for (started_at, value) in &series {
+        let cx = if time_range > 0.0 {
+            GROWTH_CHART_PAD_X + ((*started_at - min_time) as f64 / time_range) * plot_width
+        } else {
+            GROWTH_CHART_WIDTH / 2.0
+        };
+        let cy = if value_range > 0.0 {
+            GROWTH_CHART_PAD_Y
+                + (1.0 - ((*value - min_value) as f64 / value_range)) * plot_height
+        } else {
+            GROWTH_CHART_PAD_Y + plot_height / 2.0
+        };
+        let cx = (cx * 10.0).round() / 10.0;
+        let cy = (cy * 10.0).round() / 10.0;
+        let value_label = value_text(*value, metric);
+        let date_label = local_dt(*started_at, offset)
+            .format("%b %-d, %Y")
+            .to_string();
+        let tooltip = format!("{date_label} · {value_label}");
+        points.push(GrowthChartPoint {
+            cx,
+            cy,
+            value: value_label,
+            date_label,
+            tooltip,
+        });
+    }
+    let polyline = if points.len() >= 2 {
+        points
+            .iter()
+            .map(|point| format!("{},{}", point.cx, point.cy))
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        String::new()
+    };
+    let latest = points
+        .last()
+        .map(|point| point.value.clone())
+        .unwrap_or_default();
+    Some(GrowthChart {
+        kind: kind.to_string(),
+        label: label.to_string(),
+        count: points.len(),
+        latest,
+        first_date: local_dt(min_time, offset).format("%b %-d").to_string(),
+        last_date: local_dt(max_time, offset).format("%b %-d").to_string(),
+        points,
+        polyline,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2047,6 +2189,67 @@ mod tests {
             "No change since Dec 20"
         );
         assert!(growth_summary(&[], true, 0).metrics.is_empty());
+    }
+
+    #[test]
+    fn growth_charts_scale_points_by_date_and_value() {
+        let day = |d: u32| parse_local_datetime(&format!("2026-12-{d:02}T09:00"), 0).unwrap();
+        let events = vec![
+            Event {
+                id: 3,
+                kind: "growth".to_string(),
+                started_at: day(30),
+                weight_g: Some(7000),
+                ..Default::default()
+            },
+            Event {
+                id: 1,
+                kind: "growth".to_string(),
+                started_at: day(10),
+                weight_g: Some(6000),
+                height_mm: Some(640),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "growth".to_string(),
+                started_at: day(20),
+                weight_g: Some(6500),
+                ..Default::default()
+            },
+        ];
+        let summary = growth_summary(&events, true, 0);
+        assert_eq!(summary.charts.len(), 2);
+        let weight = &summary.charts[0];
+        assert_eq!(weight.kind, "weight");
+        assert_eq!(weight.label, "Weight");
+        assert_eq!(weight.count, 3);
+        assert_eq!(weight.latest, "7.00 kg");
+        assert_eq!(weight.first_date, "Dec 10");
+        assert_eq!(weight.last_date, "Dec 30");
+        // Oldest first, dates left to right, larger weight higher up.
+        assert_eq!(weight.points[0].date_label, "Dec 10, 2026");
+        assert_eq!(weight.points[0].value, "6.00 kg");
+        assert_eq!(weight.points[0].tooltip, "Dec 10, 2026 · 6.00 kg");
+        assert!(weight.points[0].cx < weight.points[1].cx);
+        assert!(weight.points[1].cx < weight.points[2].cx);
+        assert!(weight.points[0].cy > weight.points[1].cy);
+        assert!(weight.points[1].cy > weight.points[2].cy);
+        assert_eq!(weight.polyline.split(' ').count(), 3);
+        // A single measurement has a point but no line.
+        let height = &summary.charts[1];
+        assert_eq!(height.kind, "height");
+        assert_eq!(height.count, 1);
+        assert!(height.polyline.is_empty());
+        assert_eq!(height.points[0].cx, 160.0);
+
+        let imperial = growth_summary(&events, false, 0);
+        assert_eq!(imperial.charts[0].latest, "15.4 lb");
+        assert_eq!(
+            imperial.charts[0].points[0].tooltip,
+            "Dec 10, 2026 · 13.2 lb"
+        );
+        assert!(growth_summary(&[], true, 0).charts.is_empty());
     }
 
     #[test]
