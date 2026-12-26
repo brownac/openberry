@@ -198,9 +198,6 @@ fn build_event(
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
             let ended_at = start + (left + right) * 60;
-            if ended_at > now + 300 {
-                return Err("Nursing end time cannot be in the future.".to_string());
-            }
             out.started_at = start;
             out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
@@ -888,35 +885,28 @@ mod tests {
     }
 
     #[test]
-    fn nursing_manual_rejects_end_time_in_future() {
-        // now = 1_800_000_000 (2027-ish), offset 0 (UTC)
+    fn nursing_manual_allows_recent_start_with_duration_extending_past_now() {
+        // A caregiver can log a session that started recently and lasted longer
+        // than the elapsed time so far (e.g. still in progress / just finished).
+        // The start time is already validated; the duration should not be
+        // rejected just because start+duration lands after "now".
         let now = 1_800_000_000_i64;
         let offset = 0_i32;
-        // Start 60s before now, left 20 min + right 20 min => ends 2340s in the future.
-        let start_ts = now - 60;
+        let start_ts = now - 300; // started 5 minutes ago
         let start_str = crate::domain::format_local_input(start_ts, offset);
         let form = EventForm {
             kind: Some("nursing".to_string()),
-            at: None,
             started_at: Some(start_str),
-            ended_at: None,
-            amount: None,
-            duration_minutes: None,
-            left_minutes: Some("20".to_string()),
-            right_minutes: Some("20".to_string()),
-            subtype: None,
-            label: None,
-            dose: None,
-            note: None,
-            weight: None,
-            height: None,
-            head: None,
-            temperature: None,
-            next: None,
+            left_minutes: Some("10".to_string()),
+            right_minutes: Some("0".to_string()),
+            ..Default::default()
         };
-        let err = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
-            .unwrap_err();
-        assert!(err.contains("future"), "unexpected error: {err}");
+        let event = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.started_at, start_ts);
+        assert_eq!(event.left_minutes, Some(10));
+        assert_eq!(event.right_minutes, Some(0));
+        assert_eq!(event.ended_at, Some(start_ts + 10 * 60));
     }
 
     #[test]
