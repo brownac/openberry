@@ -418,7 +418,10 @@ async fn render_reports_page(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let today = local_date(now, offset);
-    let selected_date = date_raw.and_then(parse_date).unwrap_or(today);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
@@ -490,13 +493,16 @@ async fn render_export_csv(
     date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
+    let today = local_date(auth::now_ts(), offset);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let selected_date = date_raw.and_then(parse_date);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .map(|date| date.min(today));
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
         let raw = db::events_in_range(
@@ -610,12 +616,15 @@ async fn render_export_json(
     date_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
+    let today = local_date(auth::now_ts(), offset);
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let selected_date = date_raw.and_then(parse_date);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .map(|date| date.min(today));
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
