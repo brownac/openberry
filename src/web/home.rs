@@ -261,7 +261,7 @@ pub(crate) async fn build_home_view(
         conn,
         user.family_id,
         child.id,
-        day_start - 2 * 86400,
+        day_start - 14 * 86400,
         day_end + 60,
     )
     .await?;
