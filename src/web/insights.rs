@@ -20,6 +20,28 @@ use crate::domain::{
     tz_offset, DayBar, EventView, GrowthSummary, Guidance, InsightCard, TrackingFlags,
 };
 
+fn build_insights_summary_text(
+    child_name: &str,
+    age_label: &str,
+    cards: &[InsightCard],
+    sleep_enabled: bool,
+    week_sleep_total: &str,
+    week_sleep_avg: &str,
+) -> String {
+    let mut lines = Vec::new();
+    lines.push(format!("👶 {child_name} — Last 7 days ({age_label})"));
+    for card in cards {
+        lines.push(format!("• {}: {} ({})", card.label, card.value, card.hint));
+    }
+    if sleep_enabled && !week_sleep_total.is_empty() {
+        lines.push(format!("😴 Sleep week: {week_sleep_total} total · {week_sleep_avg} avg/day"));
+    }
+    if lines.len() == 1 {
+        lines.push("No tracked insights yet.".to_string());
+    }
+    lines.join("\n")
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct InsightsView {
     pub(crate) age_label: String,
@@ -33,6 +55,7 @@ pub(crate) struct InsightsView {
     pub(crate) growth: GrowthSummary,
     pub(crate) growth_logs: Vec<EventView>,
     pub(crate) now_local: String,
+    pub(crate) summary_text: String,
 }
 
 pub(crate) async fn build_insights_view(
@@ -125,8 +148,18 @@ pub(crate) async fn build_insights_view(
         .map(|event| event_view(event, offset, now, metric))
         .collect();
 
+    let age_label = domain::age_label(&child.birth_date, today);
+    let summary_text = build_insights_summary_text(
+        &child.name,
+        &age_label,
+        &cards,
+        tracking.sleep,
+        &week_sleep_total,
+        &week_sleep_avg,
+    );
+
     Ok(InsightsView {
-        age_label: domain::age_label(&child.birth_date, today),
+        age_label,
         tracking,
         cards,
         week,
@@ -137,6 +170,7 @@ pub(crate) async fn build_insights_view(
         growth,
         growth_logs,
         now_local: format_local_input(now, offset),
+        summary_text,
     })
 }
 

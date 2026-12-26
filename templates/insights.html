@@ -8,7 +8,11 @@
     <h1>Last 7 days</h1>
     <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · last 7 days</p>
   </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-summary-text" data-copy-message="Insights summary copied.">Copy summary</button>
+  </div>
 </div>
+<pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
 
 {% if insights.cards %}
 <section class="stat-grid" aria-label="Weekly averages">
