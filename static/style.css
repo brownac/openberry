@@ -1104,7 +1104,7 @@ input[type="radio"]:focus-visible {
   font-weight: var(--weight-heavy);
   font-size: var(--text-sm);
   color: var(--color-text-strong);
-  background-color: var(--color-text-inverse);
+  background-color: var(--color-surface);
   box-shadow: var(--shadow-xs);
   text-overflow: ellipsis;
 }
@@ -1840,6 +1840,17 @@ button.tile .tile-plus {
 .card-head > * {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.card > p:not(.field-hint) {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-sm);
+  color: var(--color-text-soft);
+  line-height: var(--leading-body);
+}
+
+.card > p:not(.field-hint):last-child {
+  margin-bottom: 0;
 }
 
 .today-card-actions {
