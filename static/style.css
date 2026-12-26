@@ -1400,7 +1400,7 @@ input[type="radio"]:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
-  margin: 0 var(--space-3xs) var(--space-sm);
+  margin: 0 0 var(--space-sm);
 }
 
 .section-head h2 {
@@ -1853,6 +1853,10 @@ button.tile .tile-plus {
 }
 
 .today-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
   margin-bottom: var(--space-md);
 }
 
@@ -1991,7 +1995,7 @@ button.tile .tile-plus {
 
 .tip-card {
   border-radius: var(--radius-lg);
-  padding: var(--space-lg);
+  padding: var(--card-pad);
   background: var(--status-tip-bg);
   border: 1px solid var(--status-tip-border);
 }
@@ -2087,6 +2091,13 @@ button.tile .tile-plus {
 .page-head > div {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
 }
 
 .date-nav {
@@ -2329,14 +2340,14 @@ button.tile .tile-plus {
 .reports-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: var(--space-lg);
+  gap: var(--gap-section);
   align-items: start;
 }
 
 .insights-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: var(--space-lg);
+  gap: var(--gap-section);
   align-items: start;
   margin-bottom: var(--gap-section);
 }
@@ -2719,7 +2730,7 @@ button.tile .tile-plus {
 .notifications-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-lg);
+  gap: var(--gap-section);
   align-items: start;
 }
 
