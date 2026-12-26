@@ -229,6 +229,32 @@ const navigateTo = (target: string, push: boolean, force: boolean): boolean => {
   return true;
 }
 
+// Reload the current view without a full page load when it is an app tab.
+// Resolves to false when the refresh request fails (for example, offline).
+export const refreshCurrentPage = (): Promise<boolean> => {
+  const main = appContent();
+  const key = window.location.pathname + window.location.search;
+  if (!main || !TAB_PATHS[window.location.pathname]) {
+    window.location.reload();
+    return Promise.resolve(true);
+  }
+  const seq = ++navSeq;
+  clearNavCache();
+  setNavLoading(true);
+  return loadFragment(key)
+    .then((html) => {
+      if (seq !== navSeq) return true;
+      renderContent(html, false);
+      setNavLoading(false);
+      window.scrollTo(0, 0);
+      return true;
+    })
+    .catch(() => {
+      if (seq === navSeq) setNavLoading(false);
+      return false;
+    });
+}
+
 const tabUrlFromLink = (link: HTMLAnchorElement | null): URL | null => {
   if (!link || !link.href) return null;
   let url: URL | null = null;
