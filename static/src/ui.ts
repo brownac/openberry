@@ -288,6 +288,57 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// ---------------------------------------------------------------- Action deep links (?action=bottle opens the matching log dialog)
+const openDialogById = (id: string): void => {
+  const dialog = document.getElementById(id) as HTMLDialogElement | null;
+  if (!dialog) return;
+  const form = dialog.querySelector("form");
+  if (form) {
+    form.querySelectorAll(".form-error").forEach((slot) => {
+      slot.textContent = "";
+    });
+    fillNow(form);
+    applyRememberedDefaults(id, form);
+  }
+  if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+};
+
+const applyActionDeepLink = (): void => {
+  if (window.location.pathname !== "/app") return;
+  const params = new URLSearchParams(window.location.search);
+  const action = (params.get("action") || "").trim().toLowerCase();
+  if (!action) return;
+  const allowed = new Set([
+    "sleep",
+    "bottle",
+    "diaper",
+    "pumping",
+    "solids",
+    "growth",
+    "medicine",
+    "temperature",
+    "milestone",
+  ]);
+  if (!allowed.has(action)) return;
+  const id = "log-" + action;
+  params.delete("action");
+  const next =
+    window.location.pathname +
+    (params.toString() ? "?" + params.toString() : "") +
+    window.location.hash;
+  window.history.replaceState(window.history.state, "", next);
+  // Defer so the page is fully interactive before showing a modal.
+  window.setTimeout(() => {
+    openDialogById(id);
+  }, 0);
+};
+
+applyActionDeepLink();
+
 // ---------------------------------------------------------------- Install prompt
 let deferredInstall: BeforeInstallPromptEvent | null = null;
 window.addEventListener("beforeinstallprompt", (event) => {
