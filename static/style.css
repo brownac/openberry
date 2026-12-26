@@ -2037,6 +2037,7 @@ button.tile .tile-plus {
 
 /* ------------------------------------------------------------------ Page heads */
 .page-head {
+  position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -2097,11 +2098,48 @@ button.tile .tile-plus {
   min-width: 10.5rem;
 }
 
+.export-details summary {
+  list-style: none;
+}
+
+.export-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-details summary::after {
+  content: "▾";
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.export-details[open] summary::after {
+  transform: rotate(180deg);
+}
+
 .export-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  flex-direction: column;
   gap: var(--space-sm);
-  flex-wrap: wrap;
+}
+
+.export-details .export-actions {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  min-width: 12rem;
+  max-width: 100%;
+  padding: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.export-details .export-actions .btn {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .date-pill {
@@ -3546,6 +3584,13 @@ button.tile .tile-plus {
   .date-nav {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .export-details .export-actions {
+    left: 0;
+    right: auto;
+    width: 100%;
+    max-width: 16rem;
   }
 
 

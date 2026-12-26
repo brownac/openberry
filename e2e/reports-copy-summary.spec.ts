@@ -25,6 +25,7 @@ test('reports page offers a copyable day summary', async ({ page }) => {
 
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
+  await page.getByText('Export & share').click();
   const copyBtn = page.getByRole('button', { name: 'Copy summary' });
   await expect(copyBtn).toBeVisible();
 

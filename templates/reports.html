@@ -22,13 +22,16 @@
       <button type="submit" class="btn btn-secondary btn-small">Go</button>
     </form>
   </div>
-  <div class="export-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-    <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
-    <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
-  </div>
+  <details class="export-details">
+    <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
+    <div class="export-actions">
+      <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+      <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
+      <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+      <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
+      <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
+    </div>
+  </details>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 </div>
 {% if not reports.is_today %}
