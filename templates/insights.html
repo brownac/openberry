@@ -86,6 +86,30 @@
   {% else %}
   <p class="empty-note">No growth measurements yet. Log weight, height or head circumference from <a href="/app">Today</a>.</p>
   {% endif %}
+  {% if insights.growth.charts %}
+  <div class="growth-charts" aria-label="Growth trend charts">
+    {% for chart in insights.growth.charts %}
+    <figure class="growth-chart" data-metric="{{ chart.kind }}">
+      <figcaption>
+        <span class="growth-chart-title">{{ chart.label }}</span>
+        <span class="growth-chart-meta">{{ chart.count }} measurement{% if chart.count != 1 %}s{% endif %}</span>
+      </figcaption>
+      <svg viewBox="0 0 320 130" role="img" aria-label="{{ chart.label }} over time">
+        {% if chart.polyline %}<polyline class="growth-line" points="{{ chart.polyline }}"></polyline>{% endif %}
+        {% for point in chart.points %}
+        <circle class="growth-point" cx="{{ point.cx }}" cy="{{ point.cy }}" r="4" tabindex="0">
+          <title>{{ point.tooltip }}</title>
+        </circle>
+        {% endfor %}
+      </svg>
+      <div class="growth-chart-axis">
+        <span>{{ chart.first_date }}</span>
+        <span>{{ chart.last_date }}</span>
+      </div>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if insights.growth_logs %}
   <ul class="log-list growth-list">
     {% for event in insights.growth_logs %}
