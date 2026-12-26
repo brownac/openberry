@@ -37,6 +37,7 @@ pub(crate) struct ReportsView {
     pub(crate) age_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) summary: TodaySummary,
+    pub(crate) sleep_goal_line: String,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
@@ -150,6 +151,13 @@ pub(crate) async fn build_reports_view(
         &tracking,
     );
     let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
+    let sleep_goal_line = if tracking.sleep {
+        let (day_secs, night_secs) =
+            domain::day_night_sleep_secs(&day_events_asc, day_start, now);
+        domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
+    } else {
+        String::new()
+    };
     let lanes = build_timeline(
         &day_events_asc,
         day_start,
@@ -344,6 +352,7 @@ pub(crate) async fn build_reports_view(
         tracking,
         has_events: !day_events_asc.is_empty(),
         summary,
+        sleep_goal_line,
         lanes,
         logs,
         total_logs,

@@ -867,6 +867,9 @@ mod tests {
             family_id: 2,
             name: "Baby".to_string(),
             birth_date: "2025-01-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
         }
     }
 

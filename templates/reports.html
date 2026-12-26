@@ -41,10 +41,11 @@
 {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature %}
 <section class="summary-grid" aria-label="Day totals">
   {% if reports.tracking.sleep %}
-  <div class="summary-card">
+  <div class="summary-card" id="sleep-summary">
     <span class="today-label">Sleep</span>
     <strong>{{ reports.summary.sleep }}</strong>
     <small>{{ reports.summary.sleep_hint }}</small>
+    {% if reports.sleep_goal_line %}<small class="sleep-goal-line">{{ reports.sleep_goal_line }}</small>{% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.feeds %}

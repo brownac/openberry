@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS children (
     family_id INTEGER NOT NULL REFERENCES families(id),
     name TEXT NOT NULL,
     birth_date TEXT NOT NULL,
+    sleep_goal_day_minutes INTEGER,
+    sleep_goal_night_minutes INTEGER,
+    wake_window_override_minutes INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -424,6 +427,33 @@ impl Db {
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
         }
+        // Children created before sleep goals existed gain optional columns;
+        // NULL means the age-based default is used.
+        let mut child_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(children)", ())
+            .await
+            .map_err(|err| format!("could not inspect children table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect children table: {err}"))?
+        {
+            child_columns.push(row.get(1).unwrap_or_default());
+        }
+        for column in [
+            "sleep_goal_day_minutes",
+            "sleep_goal_night_minutes",
+            "wake_window_override_minutes",
+        ] {
+            if !child_columns.iter().any(|name| name == column) {
+                conn.execute_batch(&format!(
+                    "ALTER TABLE children ADD COLUMN {column} INTEGER"
+                ))
+                .await
+                .map_err(|err| format!("could not add {column} column: {err}"))?;
+            }
+        }
         // Devices saved under the old elapsed-time default now show clock time.
         // Run this once: users may later choose elapsed time on purpose, and a
         // repeated update on every boot would silently reset that choice.
@@ -508,6 +538,9 @@ pub struct Child {
     pub family_id: i64,
     pub name: String,
     pub birth_date: String,
+    pub sleep_goal_day_minutes: Option<i64>,
+    pub sleep_goal_night_minutes: Option<i64>,
+    pub wake_window_override_minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -606,25 +639,33 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
     Ok(events)
 }
 
+const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
+    sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes
+    FROM children";
+
+fn child_from_row(row: &Row) -> libsql::Result<Child> {
+    Ok(Child {
+        id: row.get(0)?,
+        family_id: row.get(1)?,
+        name: row.get(2)?,
+        birth_date: row.get(3)?,
+        sleep_goal_day_minutes: row.get(4)?,
+        sleep_goal_night_minutes: row.get(5)?,
+        wake_window_override_minutes: row.get(6)?,
+    })
+}
+
 pub async fn list_children(
     conn: &Connection,
     family_id: i64,
 ) -> libsql::Result<Vec<Child>> {
-    let mut rows = conn
-        .query(
-            "SELECT id, family_id, name, birth_date FROM children
-             WHERE family_id = ?1 ORDER BY created_at ASC, id ASC",
-            [family_id],
-        )
-        .await?;
+    let sql = format!(
+        "{CHILD_SELECT} WHERE family_id = ?1 ORDER BY created_at ASC, id ASC"
+    );
+    let mut rows = conn.query(&sql, [family_id]).await?;
     let mut children = Vec::new();
     while let Some(row) = rows.next().await? {
-        children.push(Child {
-            id: row.get(0)?,
-            family_id: row.get(1)?,
-            name: row.get(2)?,
-            birth_date: row.get(3)?,
-        });
+        children.push(child_from_row(&row)?);
     }
     Ok(children)
 }
@@ -634,20 +675,10 @@ pub async fn get_child(
     family_id: i64,
     child_id: i64,
 ) -> libsql::Result<Option<Child>> {
-    let mut rows = conn
-        .query(
-            "SELECT id, family_id, name, birth_date FROM children
-             WHERE id = ?1 AND family_id = ?2 LIMIT 1",
-            [child_id, family_id],
-        )
-        .await?;
+    let sql = format!("{CHILD_SELECT} WHERE id = ?1 AND family_id = ?2 LIMIT 1");
+    let mut rows = conn.query(&sql, [child_id, family_id]).await?;
     match rows.next().await? {
-        Some(row) => Ok(Some(Child {
-            id: row.get(0)?,
-            family_id: row.get(1)?,
-            name: row.get(2)?,
-            birth_date: row.get(3)?,
-        })),
+        Some(row) => Ok(Some(child_from_row(&row)?)),
         None => Ok(None),
     }
 }
@@ -680,6 +711,31 @@ pub async fn update_child(
             "UPDATE children SET name = ?1, birth_date = ?2
              WHERE id = ?3 AND family_id = ?4",
             params![name, birth_date, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_sleep_plan(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    day_goal_minutes: Option<i64>,
+    night_goal_minutes: Option<i64>,
+    wake_window_override_minutes: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET sleep_goal_day_minutes = ?1,
+                 sleep_goal_night_minutes = ?2, wake_window_override_minutes = ?3
+             WHERE id = ?4 AND family_id = ?5",
+            params![
+                day_goal_minutes,
+                night_goal_minutes,
+                wake_window_override_minutes,
+                child_id,
+                family_id
+            ],
         )
         .await?;
     Ok(changed > 0)

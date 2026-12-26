@@ -76,11 +76,18 @@
           <div>
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+            <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
             <details class="child-edit-details">
               <summary>Edit {{ child.name }}</summary>
               <form class="inline-form" method="post" action="/children/{{ child.id }}">
                 <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
                 <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
+                <div class="sleep-plan-fields">
+                  <label>Day sleep goal (hours) <input type="number" name="sleep_goal_day_hours" value="{{ child.sleep_plan.day_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>
+                  <label>Night sleep goal (hours) <input type="number" name="sleep_goal_night_hours" value="{{ child.sleep_plan.night_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>
+                  <label>Wake window override (minutes) <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="Default ({{ child.sleep_plan.default_wake_window }})"></label>
+                </div>
+                <p class="field-hint">{{ child.sleep_plan.summary }} Leave a field blank to use the age-based default.</p>
                 <button type="submit" class="btn btn-small btn-secondary">Save</button>
               </form>
               <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" onsubmit="return confirm('Delete {{ child.name }} and all of their logs? This cannot be undone.');">

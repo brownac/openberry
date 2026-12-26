@@ -2901,6 +2901,31 @@ button.tile .tile-plus {
   margin-top: var(--space-xs);
 }
 
+.sleep-plan-status {
+  display: block;
+  margin-top: var(--space-3xs);
+  color: var(--color-text-soft);
+}
+
+.sleep-plan-fields {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.sweetspot-goal {
+  color: var(--color-on-dark-soft);
+}
+
+.sleep-goal-line {
+  display: block;
+  margin-top: var(--space-2xs);
+  white-space: normal;
+  color: var(--color-text-soft);
+}
+
 .unit-form {
   display: flex;
   flex-direction: column;

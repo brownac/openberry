@@ -335,6 +335,26 @@ pub struct ChildView {
     pub birth_date: String,
     pub age_label: String,
     pub selected: bool,
+    pub sleep_plan: SleepPlanForm,
+}
+
+/// Form values and labels for a child's optional sleep goals.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct SleepPlanForm {
+    pub day_goal_hours: String,
+    pub night_goal_hours: String,
+    pub wake_window_minutes: String,
+    pub default_wake_window: String,
+    pub status_label: String,
+    pub summary: String,
+}
+
+/// Validated sleep goals, stored as canonical minutes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SleepPlan {
+    pub day_goal_minutes: Option<i64>,
+    pub night_goal_minutes: Option<i64>,
+    pub wake_window_override_minutes: Option<i64>,
 }
 
 pub fn age_days(birth_date: &str, today: NaiveDate) -> i64 {
@@ -403,8 +423,97 @@ pub fn child_views(
             birth_date: child.birth_date.clone(),
             age_label: age_label(&child.birth_date, today),
             selected: Some(child.id) == selected_id,
+            sleep_plan: sleep_plan_form(child, today),
         })
         .collect()
+}
+
+pub fn minutes_to_hours_input(minutes: i64) -> String {
+    trim_decimal(minutes as f64 / 60.0, 2)
+}
+
+/// Builds the settings form values and status label for a child.
+pub fn sleep_plan_form(child: &Child, today: NaiveDate) -> SleepPlanForm {
+    let default_window = wake_window_minutes(age_days(&child.birth_date, today));
+    let mut parts = Vec::new();
+    if let Some(minutes) = child.sleep_goal_day_minutes {
+        parts.push(format!("day goal {}", format_minutes_short(minutes)));
+    }
+    if let Some(minutes) = child.sleep_goal_night_minutes {
+        parts.push(format!("night goal {}", format_minutes_short(minutes)));
+    }
+    if let Some(minutes) = child.wake_window_override_minutes {
+        parts.push(format!("wake window {}", format_minutes_short(minutes)));
+    }
+    let is_custom = !parts.is_empty();
+    let default_label = format_minutes_short(default_window);
+    SleepPlanForm {
+        day_goal_hours: child
+            .sleep_goal_day_minutes
+            .map(minutes_to_hours_input)
+            .unwrap_or_default(),
+        night_goal_hours: child
+            .sleep_goal_night_minutes
+            .map(minutes_to_hours_input)
+            .unwrap_or_default(),
+        wake_window_minutes: child
+            .wake_window_override_minutes
+            .map(|minutes| minutes.to_string())
+            .unwrap_or_default(),
+        default_wake_window: default_label.clone(),
+        status_label: if is_custom {
+            "Custom sleep plan".to_string()
+        } else {
+            "Using age-based default".to_string()
+        },
+        summary: if is_custom {
+            format!("Custom: {}.", parts.join(" · "))
+        } else {
+            format!("Using the age-based default wake window ({default_label}).")
+        },
+    }
+}
+
+fn parse_goal_hours(raw: &str, label: &str) -> Result<Option<i64>, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let hours: f64 = raw
+        .parse()
+        .map_err(|_| format!("{label} must be a number of hours."))?;
+    if !hours.is_finite() || hours <= 0.0 || hours > 24.0 {
+        return Err(format!("{label} must be more than 0 and at most 24 hours."));
+    }
+    Ok(Some((hours * 60.0).round() as i64))
+}
+
+fn parse_wake_window(raw: &str) -> Result<Option<i64>, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let minutes: i64 = raw
+        .parse()
+        .map_err(|_| "Wake window must be a whole number of minutes.".to_string())?;
+    if !(15..=720).contains(&minutes) {
+        return Err("Wake window must be between 15 and 720 minutes.".to_string());
+    }
+    Ok(Some(minutes))
+}
+
+/// Validates optional sleep goals from form values. Empty fields clear the
+/// override and fall back to the age-based default.
+pub fn parse_sleep_plan(
+    day_hours: &str,
+    night_hours: &str,
+    wake_minutes: &str,
+) -> Result<SleepPlan, String> {
+    Ok(SleepPlan {
+        day_goal_minutes: parse_goal_hours(day_hours, "Day sleep goal")?,
+        night_goal_minutes: parse_goal_hours(night_hours, "Night sleep goal")?,
+        wake_window_override_minutes: parse_wake_window(wake_minutes)?,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -519,10 +628,12 @@ pub struct SweetSpotView {
     pub ring_label: String,
     pub progress: i64,
     pub typical_window: String,
+    pub window_label: String,
     pub nap_guidance: String,
     pub sleep_range: String,
 }
 
+#[allow(dead_code)]
 pub fn sweetspot(
     age_days: i64,
     recent_sleeps: &[Event],
@@ -530,33 +641,65 @@ pub fn sweetspot(
     now: i64,
     offset: i32,
 ) -> SweetSpotView {
-    let baseline = wake_window_minutes(age_days) * 60;
-    let typical_window = format_duration_short(baseline);
+    sweetspot_with_window(age_days, recent_sleeps, active, now, offset, None)
+}
+
+/// Same as [`sweetspot`], but a per-child wake-window override replaces the
+/// age-based baseline and recent-log blending when set.
+pub fn sweetspot_with_window(
+    age_days: i64,
+    recent_sleeps: &[Event],
+    active: Option<&Event>,
+    now: i64,
+    offset: i32,
+    wake_window_override_minutes: Option<i64>,
+) -> SweetSpotView {
     let observed = observed_wake_window_secs(recent_sleeps);
-    let adjusted = match observed {
-        Some((avg, count)) => {
-            let weight = if count >= 3 { 0.5 } else { 0.25 };
-            let blended = (baseline as f64 * (1.0 - weight) + avg as f64 * weight).round() as i64;
-            blended.clamp(baseline * 65 / 100, baseline * 135 / 100)
-        }
-        None => baseline,
-    };
-    let source = match observed {
-        Some((_, count)) => format!(
-            "age and {count} recent wake window{}",
-            if count == 1 { "" } else { "s" }
+    let custom_window = wake_window_override_minutes.filter(|minutes| *minutes > 0);
+    let (baseline, source, window_label, adjusted) = match custom_window {
+        Some(minutes) => (
+            minutes * 60,
+            "custom wake window".to_string(),
+            "Custom wake window".to_string(),
+            minutes * 60,
         ),
-        None => "age only".to_string(),
+        None => {
+            let baseline = wake_window_minutes(age_days) * 60;
+            let source = match observed {
+                Some((_, count)) => format!(
+                    "age and {count} recent wake window{}",
+                    if count == 1 { "" } else { "s" }
+                ),
+                None => "age only".to_string(),
+            };
+            let adjusted = match observed {
+                Some((avg, count)) => {
+                    let weight = if count >= 3 { 0.5 } else { 0.25 };
+                    let blended =
+                        (baseline as f64 * (1.0 - weight) + avg as f64 * weight).round() as i64;
+                    blended.clamp(baseline * 65 / 100, baseline * 135 / 100)
+                }
+                None => baseline,
+            };
+            (
+                baseline,
+                source,
+                "Typical wake window".to_string(),
+                adjusted,
+            )
+        }
     };
+    let typical_window = format_duration_short(baseline);
 
     let mut view = SweetSpotView {
         status: "none".to_string(),
         headline: "No prediction yet".to_string(),
         subline: "Log a sleep and SweetSpot will estimate the next nap from it.".to_string(),
-        detail: format!("Typical wake window at this age: {typical_window}."),
+        detail: format!("{window_label} at this age: {typical_window}."),
         ring_label: format_duration_short(baseline),
         progress: 0,
         typical_window: typical_window.clone(),
+        window_label,
         nap_guidance: nap_guidance(age_days).to_string(),
         sleep_range: typical_sleep_range(age_days).to_string(),
     };
@@ -1297,6 +1440,49 @@ pub fn sleep_secs_in_range(
         .sum()
 }
 
+/// Splits sleep in a local day into day (06:00–19:00) and night (the rest).
+pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64) -> (i64, i64) {
+    let day_begin = day_start + 6 * 3600;
+    let night_begin = day_start + 19 * 3600;
+    let day_end = day_start + 86400;
+    let day_secs = sleep_secs_in_range(events, day_begin, night_begin, now);
+    let night_secs = sleep_secs_in_range(events, day_start, day_begin, now)
+        + sleep_secs_in_range(events, night_begin, day_end, now);
+    (day_secs, night_secs)
+}
+
+/// Describes today's day/night sleep against the child's optional goals.
+/// Returns `None` when the child has no goals set.
+pub fn sleep_goal_line(child: &Child, day_secs: i64, night_secs: i64) -> Option<String> {
+    let duration = |secs: i64| {
+        if secs <= 0 {
+            "0m".to_string()
+        } else {
+            format_duration_short(secs)
+        }
+    };
+    let mut parts = Vec::new();
+    if let Some(goal) = child.sleep_goal_day_minutes {
+        parts.push(format!(
+            "Day sleep {} of {} goal",
+            duration(day_secs),
+            format_minutes_short(goal)
+        ));
+    }
+    if let Some(goal) = child.sleep_goal_night_minutes {
+        parts.push(format!(
+            "Night sleep {} of {} goal",
+            duration(night_secs),
+            format_minutes_short(goal)
+        ));
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" · "))
+    }
+}
+
 fn event_overlaps_day(event: &Event, day_start: i64, day_end: i64, now: i64) -> bool {
     if event.kind == "sleep" {
         let end = event.ended_at.unwrap_or(now);
@@ -2031,6 +2217,106 @@ mod tests {
         let view = sweetspot(150, &[], None, now, 0);
         assert_eq!(view.status, "none");
         assert!(view.subline.contains("Log a sleep"));
+    }
+
+    #[test]
+    fn sweetspot_uses_custom_wake_window_override() {
+        let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
+        let last = sleep(1, now - 2 * 3600, Some(now - 3600));
+        // At 150 days the age default is 150m; this child's override is 90m.
+        let view = sweetspot_with_window(150, &[last.clone()], None, now, 0, Some(90));
+        assert_eq!(view.status, "waiting");
+        assert_eq!(view.headline, "In 30 min");
+        assert_eq!(view.typical_window, "1h 30m");
+        assert_eq!(view.window_label, "Custom wake window");
+        assert!(view.detail.contains("custom wake window"));
+
+        // Without an override the age-based default stays unchanged.
+        let default = sweetspot_with_window(150, &[last], None, now, 0, None);
+        assert_eq!(default.headline, "In 1h 30m");
+        assert_eq!(default.window_label, "Typical wake window");
+        assert!(default.detail.contains("age only"));
+    }
+
+    #[test]
+    fn sleep_plan_validation_accepts_and_rejects_bounds() {
+        let plan = parse_sleep_plan("12", "10.5", "120").unwrap();
+        assert_eq!(plan.day_goal_minutes, Some(720));
+        assert_eq!(plan.night_goal_minutes, Some(630));
+        assert_eq!(plan.wake_window_override_minutes, Some(120));
+        assert_eq!(parse_sleep_plan("", "  ", "").unwrap(), SleepPlan::default());
+        assert!(parse_sleep_plan("0", "", "").is_err());
+        assert!(parse_sleep_plan("25", "", "").is_err());
+        assert!(parse_sleep_plan("abc", "", "").is_err());
+        assert!(parse_sleep_plan("", "24", "").is_ok());
+        assert!(parse_sleep_plan("", "", "10").is_err());
+        assert!(parse_sleep_plan("", "", "721").is_err());
+        assert!(parse_sleep_plan("", "", "150.5").is_err());
+    }
+
+    #[test]
+    fn sleep_plan_form_shows_default_and_custom_state() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let mut child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+        };
+        let default = sleep_plan_form(&child, today);
+        assert_eq!(default.status_label, "Using age-based default");
+        assert!(default.day_goal_hours.is_empty());
+        assert!(default.wake_window_minutes.is_empty());
+        assert_eq!(default.default_wake_window, "45m");
+
+        child.sleep_goal_day_minutes = Some(720);
+        child.sleep_goal_night_minutes = Some(600);
+        child.wake_window_override_minutes = Some(120);
+        let custom = sleep_plan_form(&child, today);
+        assert_eq!(custom.status_label, "Custom sleep plan");
+        assert_eq!(custom.day_goal_hours, "12");
+        assert_eq!(custom.night_goal_hours, "10");
+        assert_eq!(custom.wake_window_minutes, "120");
+        assert_eq!(
+            custom.summary,
+            "Custom: day goal 12h · night goal 10h · wake window 2h."
+        );
+    }
+
+    #[test]
+    fn day_night_split_and_goal_line() {
+        let day_start = parse_local_datetime("2026-12-17T00:00", 0).unwrap();
+        let at = |hour: u32| {
+            parse_local_datetime(&format!("2026-12-17T{hour:02}:00"), 0).unwrap()
+        };
+        let events = vec![
+            sleep(1, day_start + 3600, Some(at(6))),
+            sleep(2, at(9), Some(at(11))),
+            sleep(3, at(20), Some(at(22))),
+        ];
+        let (day, night) = day_night_sleep_secs(&events, day_start, at(23));
+        assert_eq!(day, 7200);
+        assert_eq!(night, 5 * 3600 + 7200);
+
+        let mut child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: Some(180),
+            sleep_goal_night_minutes: Some(600),
+            wake_window_override_minutes: None,
+        };
+        assert_eq!(
+            sleep_goal_line(&child, day, night).as_deref(),
+            Some("Day sleep 2h of 3h goal · Night sleep 7h of 10h goal")
+        );
+        child.sleep_goal_day_minutes = None;
+        child.sleep_goal_night_minutes = None;
+        assert_eq!(sleep_goal_line(&child, day, night), None);
     }
 
     #[test]
