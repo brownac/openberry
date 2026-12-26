@@ -244,6 +244,24 @@
   --tile-plus-size: 32px;
   --checkbox-size: 22px;
   --checkbox-mark-size: 10px;
+  --layout-aside: 330px;
+  --select-max-width: 320px;
+  --ring-size: 150px;
+  --ring-inset: 22px;
+  --bar-chart-height: 190px;
+  --bar-track-max: 34px;
+  --bar-fill-min: 3px;
+  --nav-progress-height: 3px;
+  --page-enter-offset: 4px;
+  --hero-glow-size: 320px;
+  --sk-title-height: 34px;
+  --sk-hero-height: 184px;
+  --sk-card-min-height: 132px;
+  --sk-tall-min-height: 220px;
+  --floating-save-min-width: 132px;
+  --date-input-min-width: 10.5rem;
+  --export-menu-min-width: 12rem;
+  --push-delay-input-width: 68px;
   --z-nav: 50;
   --z-banner: 100;
   --z-progress: 110;
@@ -1101,7 +1119,7 @@ input[type="radio"]:focus-visible {
 
 .child-switch select {
   width: auto;
-  max-width: 320px;
+  max-width: var(--select-max-width);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
@@ -1158,7 +1176,7 @@ input[type="radio"]:focus-visible {
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(var(--page-enter-offset));
   }
 
   to {
@@ -1173,7 +1191,7 @@ input[type="radio"]:focus-visible {
   left: 0;
   right: 0;
   z-index: var(--z-progress);
-  height: 3px;
+  height: var(--nav-progress-height);
   overflow: hidden;
   pointer-events: none;
 }
@@ -1210,12 +1228,12 @@ input[type="radio"]:focus-visible {
 
 .sk-title {
   width: min(200px, 55%);
-  height: 34px;
+  height: var(--sk-title-height);
   margin-bottom: var(--space-lg);
 }
 
 .sk-hero {
-  height: 184px;
+  height: var(--sk-hero-height);
   margin-bottom: var(--space-xl);
   border-radius: var(--radius-2xl);
 }
@@ -1228,11 +1246,11 @@ input[type="radio"]:focus-visible {
 }
 
 .sk-grid .sk-card {
-  min-height: 132px;
+  min-height: var(--sk-card-min-height);
 }
 
 .sk-tall {
-  min-height: 220px;
+  min-height: var(--sk-tall-min-height);
 }
 
 @keyframes sk-shimmer {
@@ -1276,8 +1294,8 @@ input[type="radio"]:focus-visible {
   position: absolute;
   right: 8%;
   top: -120px;
-  width: 320px;
-  height: 320px;
+  width: var(--hero-glow-size);
+  height: var(--hero-glow-size);
   border-radius: var(--radius-circle);
   background: var(--hero-glow);
   pointer-events: none;
@@ -1339,7 +1357,7 @@ input[type="radio"]:focus-visible {
 }
 
 .ring {
-  --size: 150px;
+  --size: var(--ring-size);
   width: var(--size);
   height: var(--size);
   flex: 0 0 var(--size);
@@ -1352,8 +1370,8 @@ input[type="radio"]:focus-visible {
 }
 
 .ring-inner {
-  width: calc(var(--size) - 22px);
-  height: calc(var(--size) - 22px);
+  width: calc(var(--size) - var(--ring-inset));
+  height: calc(var(--size) - var(--ring-inset));
   border-radius: var(--radius-circle);
   background: var(--hero-ring-bg);
   display: flex;
@@ -1384,7 +1402,7 @@ input[type="radio"]:focus-visible {
 /* ------------------------------------------------------------------ Home */
 .home-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) var(--layout-aside);
   gap: var(--gap-section);
   align-items: start;
 }
@@ -1755,7 +1773,7 @@ button.tile .tile-plus {
   align-items: center;
   gap: var(--space-xs);
   flex: 1;
-  min-width: 200px;
+  min-width: min(200px, 100%);
 }
 
 .nursing-save-form input {
@@ -1791,7 +1809,7 @@ button.tile .tile-plus {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--gap-inline);
-  margin: var(--space-md) var(--space-3xs) 0;
+  margin-top: var(--space-md);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -2127,7 +2145,7 @@ button.tile .tile-plus {
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-sm);
-  min-width: 10.5rem;
+  min-width: var(--date-input-min-width);
 }
 
 .export-details summary {
@@ -2160,7 +2178,7 @@ button.tile .tile-plus {
   right: 0;
   z-index: var(--z-dropdown);
   width: max-content;
-  min-width: 12rem;
+  min-width: var(--export-menu-min-width);
   max-width: 100%;
   padding: var(--space-sm);
   border: 1px solid var(--color-border);
@@ -2366,7 +2384,7 @@ button.tile .tile-plus {
   display: flex;
   align-items: flex-end;
   gap: var(--space-sm);
-  height: 190px;
+  height: var(--bar-chart-height);
   padding-top: var(--space-xl);
 }
 
@@ -2403,7 +2421,7 @@ button.tile .tile-plus {
 .bar-track {
   flex: 1;
   width: 100%;
-  max-width: 34px;
+  max-width: var(--bar-track-max);
   border-radius: var(--radius-pill);
   background: var(--color-tint);
   display: flex;
@@ -2413,7 +2431,7 @@ button.tile .tile-plus {
 
 .bar-fill {
   width: 100%;
-  min-height: 3px;
+  min-height: var(--bar-fill-min);
   border-radius: var(--radius-pill);
   background: var(--bar-fill);
   transition: height var(--duration-slow) var(--ease-standard);
@@ -3183,7 +3201,7 @@ button.tile .tile-plus {
 }
 
 .push-delay input {
-  width: 68px;
+  width: var(--push-delay-input-width);
   padding: var(--space-xs) var(--space-2xs);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
@@ -3319,7 +3337,7 @@ button.tile .tile-plus {
 }
 
 .empty-card {
-  max-width: 520px;
+  max-width: var(--layout-dialog-max);
   margin: var(--space-3xl) auto;
   padding: var(--card-pad);
   display: flex;
@@ -3484,7 +3502,7 @@ button.tile .tile-plus {
   right: calc(var(--space-xl) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-progress);
-  min-width: 132px;
+  min-width: var(--floating-save-min-width);
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-floating);
