@@ -1127,6 +1127,10 @@ pub async fn finish_nursing(
         delete_nursing_for_child(conn, family_id, child_id).await?;
         return Ok(NursingFinishOutcome::Empty);
     }
+    if now <= session.started_at {
+        delete_nursing_for_child(conn, family_id, child_id).await?;
+        return Ok(NursingFinishOutcome::Empty);
+    }
     let left_minutes = seconds_to_minutes(left_seconds);
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
