@@ -830,6 +830,7 @@ input[type="radio"]:focus-visible {
 
 .field-row.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
 }
 
 .field-hint {
