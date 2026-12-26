@@ -1604,10 +1604,34 @@ pub fn today_summary(
             end > start
         })
         .count();
-    let sleep_hint = match sleep_count {
-        0 => "no sleeps yet".to_string(),
-        1 => "1 sleep".to_string(),
-        n => format!("{n} sleeps"),
+    let sleep_hint = if sleep_count == 0 {
+        "no sleeps yet".to_string()
+    } else {
+        let mut parts = vec![match sleep_count {
+            1 => "1 sleep".to_string(),
+            n => format!("{n} sleeps"),
+        }];
+        let longest = longest_sleep_secs_in_range(events, day_start, day_end, now);
+        if longest > 0 {
+            parts.push(format!("longest {}", format_duration_short(longest)));
+        }
+        let last_wake = events
+            .iter()
+            .filter(|event| event.kind == "sleep")
+            .filter_map(|event| {
+                let end = event.ended_at.unwrap_or(now).min(day_end);
+                let start = event.started_at.max(day_start);
+                if end > start {
+                    Some(event.ended_at.unwrap_or(now))
+                } else {
+                    None
+                }
+            })
+            .max();
+        if let Some(last) = last_wake {
+            parts.push(format!("last {}", time_ago(last, now)));
+        }
+        parts.join(" · ")
     };
     let feed_events: Vec<&Event> = events
         .iter()
@@ -2616,10 +2640,14 @@ mod tests {
         ];
         let summary = today_summary(&events, day_start, day_end, now, true);
         assert_eq!(summary.sleep, "1h 30m");
-        assert_eq!(summary.sleep_hint, "2 sleeps");
+        assert!(summary.sleep_hint.starts_with("2 sleeps"));
+        assert!(summary.sleep_hint.contains("longest 1h"));
+        assert!(summary.sleep_hint.contains("last "));
 
         let one = today_summary(&events[..1], day_start, day_end, now, true);
-        assert_eq!(one.sleep_hint, "1 sleep");
+        assert!(one.sleep_hint.starts_with("1 sleep"));
+        assert!(one.sleep_hint.contains("longest 1h"));
+        assert!(one.sleep_hint.contains("last "));
 
         let none = today_summary(&[], day_start, day_end, now, true);
         assert_eq!(none.sleep, "0m");

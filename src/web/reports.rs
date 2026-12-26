@@ -72,19 +72,7 @@ fn build_summary_text(
 
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
-        let (day_start, day_end) = day_bounds(date, offset);
-        let longest = domain::longest_sleep_secs_in_range(day_events_asc, day_start, day_end, now);
-        let sleep_line = if longest > 0 {
-            format!(
-                "😴 Sleep: {} ({}, longest {})",
-                summary.sleep,
-                summary.sleep_hint,
-                domain::format_duration_short(longest)
-            )
-        } else {
-            format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint)
-        };
-        totals.push(sleep_line);
+        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -849,11 +837,6 @@ mod tests {
     fn build_summary_text_includes_longest_sleep() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
         let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
-        let summary = TodaySummary {
-            sleep: "2h 0m".to_string(),
-            sleep_hint: "2 sleeps".to_string(),
-            ..Default::default()
-        };
         let (day_start, day_end) = crate::domain::day_bounds(date, 0);
         let events = vec![
             Event {
@@ -871,15 +854,15 @@ mod tests {
                 ..Default::default()
             },
         ];
+        // summary comes from domain::today_summary(), which includes longest/last in the hint
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
         let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true);
-        assert!(text.contains("😴 Sleep: 2h 0m (2 sleeps, longest 1h)"));
+        assert!(text.contains("😴 Sleep: 2h ("));
+        assert!(text.contains("2 sleeps"));
+        assert!(text.contains("longest 1h"));
 
         let empty: Vec<Event> = vec![];
-        let none_summary = TodaySummary {
-            sleep: "0m".to_string(),
-            sleep_hint: "no sleeps yet".to_string(),
-            ..Default::default()
-        };
+        let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
         let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true);
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
