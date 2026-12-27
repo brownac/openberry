@@ -68,7 +68,7 @@ docker compose up -d --build
 docker compose logs -f    # then open http://localhost:3000
 ```
 
-The image listens on port 8080 (`PORT=8080`; override with `-e PORT=3000 -p 3000:3000` or `-e BIND_ADDR=0.0.0.0:3000`), runs as a non-root user, and stores its local database at `/data/openberry.db`.
+The image listens on port 8080 (`PORT=8080`; override with `-e PORT=3000 -p 3000:3000` or `-e BIND_ADDR=0.0.0.0:3000`), runs as a non-root user, and stores its local database at `/data/openberry.db`. The container exposes a health check at `/healthz` that verifies database connectivity (returns `503` when the database is unavailable).
 
 > **Production:** always serve it over HTTPS (the PWA install prompt and service worker require it, `localhost` excepted) — see [Hosting](#hosting). Set `COOKIE_SECURE=1` when you do.
 
@@ -209,7 +209,7 @@ vercel env add PORT production --value 8080   # must match the port the server b
 
 # 4. Deploy
 vercel deploy --prod
-curl https://<your-deployment-url>/healthz   # expect: {"status":"ok","version":"..."}
+curl https://<your-deployment-url>/healthz   # expect: {"status":"ok","db":"ok","version":"..."}
 ```
 
 Notes:

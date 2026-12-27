@@ -21,13 +21,24 @@ pub(super) async fn offline_page(State(state): State<AppState>) -> Response {
     }
 }
 
-pub(super) async fn health() -> Response {
+pub(super) async fn health(State(state): State<AppState>) -> Response {
+    let db_ok = match state.db.conn() {
+        Ok(conn) => conn.query("SELECT 1", ()).await.is_ok(),
+        Err(_) => false,
+    };
+    let status = if db_ok {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
     let body = serde_json::json!({
-        "status": "ok",
+        "status": if db_ok { "ok" } else { "error" },
         "version": env!("CARGO_PKG_VERSION"),
+        "db": if db_ok { "ok" } else { "error" },
     })
     .to_string();
     (
+        status,
         [
             (header::CONTENT_TYPE, "application/json; charset=utf-8"),
             (header::CACHE_CONTROL, "no-store"),
@@ -220,7 +231,14 @@ mod tests {
 
     #[tokio::test]
     async fn healthz_returns_json_status_ok() {
-        let response = health().await;
+        let path = format!(
+            "file:/tmp/openberry-health-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = crate::db::Db::connect(&path, "").await.expect("db");
+        let state = crate::web::AppState::new(db).expect("state");
+        let response = health(State(state)).await;
         assert_eq!(response.status(), StatusCode::OK);
         let content_type = response
             .headers()
@@ -232,6 +250,7 @@ mod tests {
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "ok");
+        assert_eq!(json["db"], "ok");
         assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
     }
 
