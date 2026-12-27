@@ -94,7 +94,7 @@ async fn cancel_nursing_started(
     started_at: i64,
     reason: &str,
 ) {
-    let needle = format!(":nursing:{child_id}:{started_at}:nursing:{}:", push::ACTION_STARTED);
+    let needle = format!(":nursing:{child_id}:{started_at}:{}:", push::ACTION_STARTED);
     if let Err(err) = push::cancel_pending_for_dedupe_contains(&state.db, &needle, reason).await {
         tracing::warn!(error = %err, "push cancellation failed");
     }

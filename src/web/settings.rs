@@ -555,7 +555,7 @@ pub(super) async fn update_tracking(
                                         db::active_nursing(&conn, user.family_id, child.id).await
                                     {
                                         let needle = format!(
-                                            ":nursing:{}:{}:nursing:{}:",
+                                            ":nursing:{}:{}:{}",
                                             child.id,
                                             session.started_at,
                                             push::ACTION_STARTED
