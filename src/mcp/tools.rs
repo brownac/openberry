@@ -92,6 +92,7 @@ const READ_TOOLS: &[&str] = &[
     "get_event",
     "get_latest_event",
     "get_timer_state",
+    "get_event_distribution",
 ];
 
 const WRITE_TOOLS: &[&str] = &[
@@ -305,6 +306,19 @@ pub fn tool_definitions() -> Vec<Value> {
                     "utc_offset_minutes": utc_offset_prop(),
                 }),
                 &["kind"],
+            ),
+            true,
+            false,
+        ),
+        tool(
+            "get_event_distribution",
+            "Get the count of events by kind for a child. Useful for analytics and insights.",
+            schema(
+                json!({
+                    "child_id": child_prop(),
+                    "utc_offset_minutes": utc_offset_prop(),
+                }),
+                &[],
             ),
             true,
             false,
@@ -1499,6 +1513,41 @@ pub async fn call_tool(
         }
 
         // --- events: read -------------------------------------------------
+        "get_event_distribution" => {
+            let child = resolve_child(&conn, user, &args).await?;
+            let now = auth::now_ts();
+            let utc_off = args.utc_offset_east()?;
+            let js_off = -(utc_off as i32);
+            let conn = db.conn().map_err(|_| "database unavailable".to_string())?;
+            let events = db::events_for_child(&conn, user.family_id, child.id)
+                .await
+                .map_err(|_| "database error".to_string())?;
+            let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+            for event in &events {
+                let count = counts.entry(event.kind.clone()).or_insert(0);
+                *count += 1;
+            }
+            let total: usize = counts.values().sum();
+            let text = if total == 0 {
+                "No events logged for this child yet.".to_string()
+            } else {
+                format!(
+                    "Total events: {}. Distribution: {}",
+                    total,
+                    counts
+                        .iter()
+                        .map(|(kind, count)| format!("{} {} ({}%)", kind, count, (count as f64 / total as f64 * 100.0).round()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            let structured = json!({
+                "child_id": child.id,
+                "total_events": total,
+                "distribution": counts,
+            });
+            Ok((text, structured))
+        }
         "list_events" => {
             let child = resolve_child(&conn, user, &args).await?;
             let kind = args.string("kind")?;
