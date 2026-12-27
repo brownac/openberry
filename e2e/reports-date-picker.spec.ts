@@ -29,7 +29,7 @@ test('reports date picker jumps to a selected day', async ({ page }) => {
   await page.locator('#reports-date').fill('2024-06-01');
   await page.locator('.date-jump').getByRole('button', { name: 'Go' }).click();
   await expect(page).toHaveURL(/\/reports\?date=2024-06-01$/);
-  await expect(page.locator('.date-pill')).toContainText('June 1');
+  await expect(page.locator('.date-pill')).toContainText('06/01');
   await expect(page.locator('.logs-card')).toContainText('No logs for this day.');
 
   // Jump back to today via the link.

@@ -2091,6 +2091,10 @@ button.tile .tile-plus {
 /* ------------------------------------------------------------------ Page heads */
 .page-head {
   position: relative;
+  /* The page-in animation creates a stacking context on every direct child of
+     .content, so the header needs its own z-index to keep the export menu
+     above the cards that follow it. */
+  z-index: 1;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;

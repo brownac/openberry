@@ -333,12 +333,13 @@ pub(crate) async fn build_reports_view(
         now,
         metric,
     );
+    let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
-        format!("Today · {}", format_date_long(selected_date))
+        format!("Today · {date_short}")
     } else if selected_date + Duration::days(1) == today_for_age {
-        format!("Yesterday · {}", format_date_long(selected_date))
+        format!("Yesterday · {date_short}")
     } else {
-        format_date_long(selected_date)
+        date_short
     };
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
