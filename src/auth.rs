@@ -724,8 +724,10 @@ pub async fn delete_account(
                     .map_err(internal_user_error)?;
             }
             let family_statements = [
+                "DELETE FROM backup_previews WHERE family_id = ?1",
                 "DELETE FROM import_previews WHERE family_id = ?1",
                 "DELETE FROM jobs WHERE family_id = ?1",
+                "DELETE FROM reminder_settings WHERE family_id = ?1",
                 "DELETE FROM nursing_sessions WHERE family_id = ?1",
                 "DELETE FROM events WHERE family_id = ?1",
                 "DELETE FROM children WHERE family_id = ?1",
@@ -755,6 +757,7 @@ async fn delete_user_account_rows(conn: &Connection, user_id: i64) -> Result<(),
         "DELETE FROM oauth_auth_codes WHERE user_id = ?1 OR grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
         "DELETE FROM oauth_grants WHERE user_id = ?1",
         "DELETE FROM sessions WHERE user_id = ?1",
+        "DELETE FROM backup_previews WHERE user_id = ?1",
         "DELETE FROM import_previews WHERE user_id = ?1",
         "DELETE FROM jobs WHERE user_id = ?1",
         "DELETE FROM users WHERE id = ?1",
@@ -1015,6 +1018,51 @@ mod tests {
         let child_ids: String = row.get(1).unwrap();
         assert_eq!(moved_family, family_b);
         assert_eq!(child_ids, "");
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[tokio::test]
+    async fn delete_account_removes_backup_previews_and_reminder_settings() {
+        use crate::db::Db;
+        let dir = std::env::temp_dir().join(format!("openberry-auth-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db = Db::connect(&format!("file:{}", db_path.display()), "")
+            .await
+            .unwrap();
+        let conn = db.conn().unwrap();
+        let now = now_ts();
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["Fam", "AAAA-AAAA", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_id = conn.last_insert_rowid();
+        let hash = hash_password("password123").unwrap();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
+            libsql::params![family_id, "Alice", "alice@example.com", hash, now],
+        ).await.unwrap();
+        let user_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, updated_at) VALUES (?1, 1, 180, 0, ?2)",
+            libsql::params![family_id, now],
+        ).await.unwrap();
+        conn.execute(
+            "INSERT INTO backup_previews (token, family_id, user_id, snapshot, created_at, expires_at) VALUES (?1, ?2, ?3, '{}', ?4, ?5)",
+            libsql::params!["tok", family_id, user_id, now, now + 3600],
+        ).await.unwrap();
+
+        let user = load_user_by_id_conn(&conn, user_id).await.unwrap().unwrap();
+        delete_account(&db, &user, "password123").await.unwrap();
+
+        let mut rows = conn.query("SELECT COUNT(*) FROM backup_previews WHERE family_id = ?1", [family_id]).await.unwrap();
+        let backup_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        let mut rows = conn.query("SELECT COUNT(*) FROM reminder_settings WHERE family_id = ?1", [family_id]).await.unwrap();
+        let reminder_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(backup_count, 0);
+        assert_eq!(reminder_count, 0);
 
         let _ = std::fs::remove_file(&db_path);
         let _ = std::fs::remove_dir(&dir);
