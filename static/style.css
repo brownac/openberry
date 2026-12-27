@@ -2993,6 +2993,42 @@ button.tile .tile-plus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.child-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.child-avatar-topbar {
+  width: var(--avatar-size-sm);
+  height: var(--avatar-size-sm);
+  flex: 0 0 var(--avatar-size-sm);
+}
+
+.child-switch-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.avatar-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  margin-top: var(--space-sm);
+}
+
+.avatar-preview {
+  width: var(--child-avatar-size);
+  height: var(--child-avatar-size);
+  object-fit: cover;
+  border-radius: var(--radius-sm);
 }
 
 .join-details {

@@ -336,6 +336,42 @@ pub struct ChildView {
     pub age_label: String,
     pub selected: bool,
     pub sleep_plan: SleepPlanForm,
+    pub avatar_url: Option<String>,
+}
+
+/// Largest decoded avatar image accepted from the browser (200 KiB).
+pub const MAX_AVATAR_BYTES: usize = 200 * 1024;
+
+/// Checks an image data URL for a child avatar. Returns `Ok(None)` for an
+/// empty value, which clears the saved photo.
+pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let Some((header, data)) = value.split_once(',') else {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    };
+    let header = header.to_ascii_lowercase();
+    if !matches!(
+        header.as_str(),
+        "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
+    ) {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    }
+    if data.is_empty()
+        || !data
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))
+    {
+        return Err("Photo data is not valid image data.".to_string());
+    }
+    let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
+    let decoded_bytes = data.len() / 4 * 3 - padding.min(2);
+    if decoded_bytes > MAX_AVATAR_BYTES {
+        return Err("Photo is too large. Choose an image under 200 KB.".to_string());
+    }
+    Ok(Some(value.to_string()))
 }
 
 /// Form values and labels for a child's optional sleep goals.
@@ -424,6 +460,7 @@ pub fn child_views(
             age_label: age_label(&child.birth_date, today),
             selected: Some(child.id) == selected_id,
             sleep_plan: sleep_plan_form(child, today),
+            avatar_url: child.avatar_data_url.clone(),
         })
         .collect()
 }
@@ -2403,6 +2440,17 @@ mod tests {
     }
 
     #[test]
+    fn avatar_data_url_validation_limits_format_and_size() {
+        assert_eq!(validate_avatar_data_url("  ").unwrap(), None);
+        let ok = format!("data:image/jpeg;base64,{}", "A".repeat(16));
+        assert_eq!(validate_avatar_data_url(&ok).unwrap(), Some(ok.clone()));
+        assert!(validate_avatar_data_url("data:image/svg+xml;base64,AAAA").is_err());
+        assert!(validate_avatar_data_url("data:image/png;base64,not valid!").is_err());
+        let huge = format!("data:image/png;base64,{}", "A".repeat(MAX_AVATAR_BYTES * 2));
+        assert!(validate_avatar_data_url(&huge).is_err());
+    }
+
+    #[test]
     fn sleep_plan_form_shows_default_and_custom_state() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let mut child = Child {
@@ -2413,6 +2461,7 @@ mod tests {
             sleep_goal_day_minutes: None,
             sleep_goal_night_minutes: None,
             wake_window_override_minutes: None,
+            avatar_data_url: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -2457,6 +2506,7 @@ mod tests {
             sleep_goal_day_minutes: Some(180),
             sleep_goal_night_minutes: Some(600),
             wake_window_override_minutes: None,
+            avatar_data_url: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS children (
     sleep_goal_day_minutes INTEGER,
     sleep_goal_night_minutes INTEGER,
     wake_window_override_minutes INTEGER,
+    avatar_data_url TEXT,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -487,6 +488,11 @@ impl Db {
                 .map_err(|err| format!("could not add {column} column: {err}"))?;
             }
         }
+        if !child_columns.iter().any(|name| name == "avatar_data_url") {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN avatar_data_url TEXT")
+                .await
+                .map_err(|err| format!("could not add avatar_data_url column: {err}"))?;
+        }
         // Offline queue idempotency: a client-supplied key per logged event.
         let mut event_columns: Vec<String> = Vec::new();
         let mut columns = conn
@@ -597,6 +603,7 @@ pub struct Child {
     pub sleep_goal_day_minutes: Option<i64>,
     pub sleep_goal_night_minutes: Option<i64>,
     pub wake_window_override_minutes: Option<i64>,
+    pub avatar_data_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -698,7 +705,8 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 }
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
-    sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes
+    sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
+    avatar_data_url
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -710,6 +718,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         sleep_goal_day_minutes: row.get(4)?,
         sleep_goal_night_minutes: row.get(5)?,
         wake_window_override_minutes: row.get(6)?,
+        avatar_data_url: row.get(7)?,
     })
 }
 
@@ -769,6 +778,22 @@ pub async fn update_child(
             "UPDATE children SET name = ?1, birth_date = ?2
              WHERE id = ?3 AND family_id = ?4",
             params![name, birth_date, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_avatar(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    avatar_data_url: Option<&str>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET avatar_data_url = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![avatar_data_url, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
