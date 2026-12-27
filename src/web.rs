@@ -49,7 +49,7 @@ use settings::{
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
-    notifications_page, subscribe as push_subscribe, test_notification,
+    notifications_page, subscribe as push_subscribe, test_notification, update_reminders,
     update_preferences as push_update_preferences,
 };
 use templates::TemplateCache;
@@ -124,6 +124,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/settings/import/confirm", post(import_confirm))
         .route("/settings/import/cancel", post(import_cancel))
+        .route("/notifications/reminders", post(update_reminders))
         .route_layer(middleware::from_fn(require_write));
 
     let protected = Router::new()
