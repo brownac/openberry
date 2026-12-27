@@ -461,6 +461,15 @@ async fn render_reports_page(
     Ok(Html(html).into_response())
 }
 
+
+fn resolve_export_date(date_raw: Option<&str>, today: NaiveDate) -> Option<NaiveDate> {
+    // No date param means "all logs". A present but invalid/future date falls
+    // back to today instead of silently exporting the full history.
+    match date_raw {
+        Some(raw) => Some(parse_date(raw).unwrap_or(today).min(today)),
+        None => None,
+    }
+}
 fn export_filename(child_name: &str, date: Option<NaiveDate>, ext: &str) -> String {
     let cleaned: String = child_name
         .chars()
@@ -508,9 +517,7 @@ async fn render_export_csv(
         return Ok(Redirect::to("/app").into_response());
     };
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let selected_date = date_raw
-        .and_then(parse_date)
-        .map(|date| date.min(today));
+    let selected_date = resolve_export_date(date_raw, today);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
         let raw = db::events_in_range(
@@ -630,9 +637,7 @@ async fn render_export_json(
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let selected_date = date_raw
-        .and_then(parse_date)
-        .map(|date| date.min(today));
+    let selected_date = resolve_export_date(date_raw, today);
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let events = if let Some(selected_date) = selected_date {
         let (day_start, day_end) = day_bounds(selected_date, offset);
@@ -699,6 +704,25 @@ mod tests {
         assert_eq!(
             export_filename("Berry", Some(date), "csv"),
             "openberry-berry-logs-2026-12-24.csv"
+        );
+    }
+
+    #[test]
+    fn resolve_export_date_preserves_all_logs_and_falls_back_for_bad_date() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        assert_eq!(super::resolve_export_date(None, today), None);
+        assert_eq!(
+            super::resolve_export_date(Some("2026-12-20"), today),
+            NaiveDate::from_ymd_opt(2026, 12, 20)
+        );
+        // Invalid or future dates fall back to today (never all-time export).
+        assert_eq!(
+            super::resolve_export_date(Some("not-a-date"), today),
+            Some(today)
+        );
+        assert_eq!(
+            super::resolve_export_date(Some("2099-01-01"), today),
+            Some(today)
         );
     }
 
