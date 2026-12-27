@@ -2587,7 +2587,7 @@ button.tile .tile-plus {
 /* ------------------------------------------------------------------ Insights */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--gap-stack);
   margin-bottom: var(--gap-section);
 }
@@ -3365,11 +3365,6 @@ button.tile .tile-plus {
   text-align: center;
 }
 
-
-.card > p:not(.field-hint):last-child {
-  margin-bottom: 0;
-}
-
 .import-card .field-hint {
   margin-top: var(--space-sm);
 }
@@ -3416,7 +3411,7 @@ button.tile .tile-plus {
 
 .auth-card h1 + .auth-form,
 .auth-card h1 + .alert {
-  margin-top: var(--space-md);
+  margin-top: var(--space-lg);
 }
 
 .auth-sub {
@@ -3456,14 +3451,13 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   text-align: center;
 }
 
 .empty-art {
   width: var(--art-size);
   height: var(--art-size);
-  margin-bottom: var(--space-xs);
 }
 
 .empty-art svg {
@@ -3472,18 +3466,18 @@ button.tile .tile-plus {
 }
 
 .empty-hero h1 {
-  margin: var(--space-2xs) 0 0;
+  margin: 0;
   font-size: var(--text-3xl);
   letter-spacing: var(--tracking-tighter);
 }
 
 .empty-hero .page-sub {
-  margin: 0 0 var(--gap-section);
+  margin: 0;
 }
 
 .child-form {
   width: 100%;
-  margin-top: 0;
+  margin-top: var(--space-xs);
   text-align: left;
 }
 
@@ -3504,7 +3498,7 @@ button.tile .tile-plus {
 }
 
 .empty-card p {
-  margin: 0 0 var(--space-xs);
+  margin: 0;
   font-size: var(--text-md);
   color: var(--color-text-muted);
 }
@@ -3523,14 +3517,13 @@ button.tile .tile-plus {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   text-align: center;
 }
 
 .offline-art {
   width: var(--art-size);
   height: var(--art-size);
-  margin-bottom: var(--space-xs);
 }
 
 .offline-art svg {
@@ -3540,7 +3533,7 @@ button.tile .tile-plus {
 
 .offline-shell h1,
 .error-shell h1 {
-  margin: var(--space-2xs) 0 0;
+  margin: 0;
   font-size: var(--text-3xl);
   letter-spacing: var(--tracking-tighter);
 }
@@ -3548,7 +3541,7 @@ button.tile .tile-plus {
 .offline-shell .page-sub,
 .error-shell .page-sub {
   max-width: var(--content-max-narrow);
-  margin: var(--space-2xs) 0 var(--space-md);
+  margin: 0;
 }
 
 .offline-actions {
@@ -3556,7 +3549,7 @@ button.tile .tile-plus {
   justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-bottom: var(--space-xs);
+  margin-top: var(--space-xs);
 }
 
 .error-card {
@@ -3569,12 +3562,12 @@ button.tile .tile-plus {
   flex-direction: column;
   align-items: center;
   gap: var(--space-sm);
+  text-align: center;
 }
 
 .error-card .brand-mark {
   width: var(--brand-mark-size-lg);
   height: var(--brand-mark-size-lg);
-  margin-bottom: var(--space-xs);
 }
 
 .error-page {
@@ -3586,13 +3579,13 @@ button.tile .tile-plus {
 }
 
 .error-page .error-card h1 {
-  margin: var(--space-xs) 0 0;
+  margin: 0;
   font-size: var(--text-3xl);
 }
 
 .error-page .error-card p {
   color: var(--color-text-muted);
-  margin-bottom: var(--space-md);
+  margin: 0;
 }
 
 /* ------------------------------------------------------------------ Toast & banners */
