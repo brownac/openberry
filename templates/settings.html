@@ -184,12 +184,15 @@
     <section class="card export-card">
       <div class="card-head">
         <h2>Export data</h2>
-        <span>CSV</span>
+        <span>CSV or JSON</span>
       </div>
       {% if selected_child %}
-      <p>Download {{ selected_child.name }}'s logs as a CSV file you can open in a spreadsheet.</p>
-      <p><a class="btn btn-secondary" href="/export.csv" download>Export all logs (CSV)</a></p>
-      <p class="field-hint">This exports all logs for the selected child. To export a single day, use <a href="/reports">Reports</a>.</p>
+      <p>Download {{ selected_child.name }}'s logs to keep a backup or open in a spreadsheet.</p>
+      <div class="export-actions">
+        <a class="btn btn-secondary btn-small" href="/export.csv" download>Export all logs (CSV)</a>
+        <a class="btn btn-secondary btn-small" href="/export.json" download>Export all logs (JSON)</a>
+      </div>
+      <p class="field-hint">This exports all logs for the selected child. To export a single day or copy a summary, use <a href="/reports">Reports</a>.</p>
       {% else %}
       <p class="field-hint">Add a child first to export logs.</p>
       {% endif %}
