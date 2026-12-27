@@ -961,6 +961,9 @@ input[type="radio"]:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);
+}
+
+.form-card:not(.compact):not(.card) {
   padding: var(--card-pad);
 }
 
@@ -3489,7 +3492,7 @@ button.tile .tile-plus {
 
 .child-form {
   width: 100%;
-  margin-top: var(--space-xs);
+  margin-top: 0;
   text-align: left;
 }
 
