@@ -2644,6 +2644,33 @@ button.tile .tile-plus {
   overflow: visible;
 }
 
+.growth-percentile {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+
+.growth-percentile-p50 {
+  stroke: var(--color-border);
+  stroke-dasharray: none;
+  opacity: 0.9;
+}
+
+.growth-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-3xs);
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+}
+
+.growth-percentile-note {
+  margin-top: var(--space-sm);
+}
+
 .growth-line {
   fill: none;
   stroke: var(--kind-growth);
