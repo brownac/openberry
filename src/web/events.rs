@@ -851,18 +851,17 @@ pub(super) async fn delete_event(
             return response;
         }
         let date = query.date.as_deref().and_then(parse_date);
-        let location = match date {
-            Some(date) => {
-                let mut path = format!("/reports?date={}", date.format("%Y-%m-%d"));
-                if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-                    path.push_str("&q=");
-                    path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
-                }
-                path
-            }
+        let mut path = match date {
+            Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
             None => "/reports".to_string(),
         };
-        return Redirect::to(&location).into_response();
+        if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            let sep = if path.contains('?') { '&' } else { '?' };
+            path.push(sep);
+            path.push_str("q=");
+            path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
+        }
+        return Redirect::to(&path).into_response();
     }
 
     if mode == "redirect" {
