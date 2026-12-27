@@ -258,6 +258,8 @@
   --sk-hero-height: 184px;
   --sk-card-min-height: 132px;
   --sk-tall-min-height: 220px;
+  --tile-min-height: 132px;
+  --tile-min-height-wide: 168px;
   --floating-save-min-width: 132px;
   --date-input-min-width: 10.5rem;
   --export-menu-min-width: 12rem;
@@ -1454,7 +1456,7 @@ input[type="radio"]:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--gap-tight);
-  min-height: 132px;
+  min-height: var(--tile-min-height);
   padding: var(--space-lg) var(--space-lg) var(--space-md);
   border: 0;
   border-radius: var(--radius-xl);
@@ -1488,7 +1490,7 @@ input[type="radio"]:focus-visible {
 
 .tile-wide {
   grid-column: 1 / -1;
-  min-height: 168px;
+  min-height: var(--tile-min-height-wide);
 }
 
 .tile-head {
@@ -1873,6 +1875,14 @@ button.tile .tile-plus {
 
 .card > p:not(.field-hint):last-child {
   margin-bottom: 0;
+}
+
+.card > .field-hint + .auth-form,
+.card > .field-hint + .inline-form,
+.card > .field-hint + .unit-form,
+.card > .field-hint + .tracking-form,
+.card > .field-hint + form {
+  margin-top: var(--space-sm);
 }
 
 .today-card-actions {
@@ -2994,7 +3004,7 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-xs);
+  gap: var(--gap-stack);
 }
 
 .tracking-form {
@@ -3218,12 +3228,6 @@ button.tile .tile-plus {
   text-align: center;
 }
 
-.card > p:not(.field-hint) {
-  margin: 0 0 var(--space-sm);
-  font-size: var(--text-sm);
-  color: var(--color-text-soft);
-  line-height: var(--leading-body);
-}
 
 .card > p:not(.field-hint):last-child {
   margin-bottom: 0;
@@ -3342,7 +3346,7 @@ button.tile .tile-plus {
 
 .child-form {
   width: 100%;
-  margin-top: var(--space-xs);
+  margin-top: 0;
   text-align: left;
 }
 
