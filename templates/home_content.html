@@ -200,8 +200,10 @@
 
       <section class="card recent-card">
         <div class="card-head">
-          <h2>Recent logs</h2>
-          <span>{% if home.recent %}{{ home.recent|length }} recent{% endif %}</span>
+          <div class="card-head-main">
+            <h2>Recent logs</h2>
+            {% if home.recent %}<span>{{ home.recent|length }} recent</span>{% endif %}
+          </div>
           <a href="/reports" class="text-link">Reports →</a>
         </div>
         {% if home.recent %}
