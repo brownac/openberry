@@ -253,6 +253,16 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_grant ON oauth_refresh_tokens(grant_id);
 
+CREATE TABLE IF NOT EXISTS backup_previews (
+    token TEXT PRIMARY KEY,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    snapshot TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_backup_previews_expires ON backup_previews(expires_at);
+
 CREATE TABLE IF NOT EXISTS reminder_settings (
     family_id INTEGER PRIMARY KEY REFERENCES families(id),
     feeding_enabled INTEGER NOT NULL DEFAULT 0,
