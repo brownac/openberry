@@ -113,6 +113,9 @@ fn build_summary_text(
         for event in day_events_asc {
             let view = event_view(event, offset, now, metric, birth_date);
             let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
+            if event.kind == "milestone" && !view.age_at.is_empty() {
+                line.push_str(&format!(" ({})", view.age_at));
+            }
             if !view.note.is_empty() {
                 line.push_str(&format!(" — Note: {}", view.note));
             }
@@ -909,5 +912,23 @@ mod tests {
         let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None);
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
+    }
+
+    #[test]
+    fn build_summary_text_includes_milestone_age() {
+        let date = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["milestone".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![Event {
+            id: 1,
+            kind: "milestone".to_string(),
+            started_at: day_start + 3600,
+            label: Some("First smile".to_string()),
+            ..Default::default()
+        }];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"));
+        assert!(text.contains("First smile"));
+        assert!(text.contains("(2 wk old)"));
     }
 }
