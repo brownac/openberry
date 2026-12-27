@@ -236,6 +236,12 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const printBtn = el.closest<HTMLElement>("[data-print]");
+  if (printBtn) {
+    window.print();
+    return;
+  }
+
   const copy = el.closest<HTMLElement>("[data-copy]");
   if (copy) {
     const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");

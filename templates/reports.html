@@ -13,6 +13,8 @@
       <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
       <div class="export-actions">
         <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+        <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
+        <button type="button" class="btn btn-secondary btn-small" data-print>Print day</button>
         <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary (.txt)</a>
         <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
         <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
@@ -22,6 +24,7 @@
     </details>
   </div>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
+  <span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 </div>
 <div class="date-nav">
   <div class="date-nav-controls">
@@ -145,7 +148,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
-      <span>{{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
+      <span>{{ reports.week_range }} · {{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}
@@ -175,7 +178,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>This week</h2>
-      <span>Last 7 days</span>
+      <span>{{ reports.week_range }}</span>
     </div>
     <p class="week-totals week-totals-standalone">
       {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}

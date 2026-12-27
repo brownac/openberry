@@ -33,6 +33,22 @@ fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static 
     Ok(())
 }
 
+/// Validates a client-submitted sleep span. Returns `Ok(true)` when the sleep
+/// should be saved, `Ok(false)` for a same-second double-tap that should be
+/// discarded, and `Err` for invalid spans.
+fn validate_sleep_commit_span(started_at: i64, ended_at: i64) -> Result<bool, &'static str> {
+    if ended_at < started_at {
+        return Err("Wake-up time must be after the sleep start time.");
+    }
+    if ended_at == started_at {
+        return Ok(false);
+    }
+    if ended_at - started_at > 24 * 3600 {
+        return Err("A sleep longer than 24 hours looks wrong. Check the times.");
+    }
+    Ok(true)
+}
+
 fn nursing_session_event(
     state_user: &CurrentUser,
     child: &Child,
@@ -148,11 +164,32 @@ pub(super) async fn sleep_commit(
     if ended_at > now + 300 {
         return timer_bad_request("Wake-up time cannot be in the future.");
     }
-    if ended_at <= started_at {
-        return timer_bad_request("Wake-up time must be after the sleep start time.");
-    }
-    if ended_at - started_at > 24 * 3600 {
-        return timer_bad_request("A sleep longer than 24 hours looks wrong. Check the times.");
+    match validate_sleep_commit_span(started_at, ended_at) {
+        Ok(true) => {}
+        Ok(false) => {
+            // Same-second double-tap: discard like the server-side wake timer does.
+            if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
+                push::cancel_for_event(
+                    &state.db,
+                    user.family_id,
+                    active.id,
+                    "sleep timer discarded (double-tap)",
+                )
+                .await;
+            }
+            if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
+                return AppError::from(err).into_response();
+            }
+            return home_after_nursing(
+                &state,
+                &user,
+                &headers,
+                &child,
+                Some("That was a double-tap, so the sleep was not saved."),
+            )
+            .await;
+        }
+        Err(message) => return timer_bad_request(message),
     }
 
     // Clear any timer row left by an older server-side timer before saving.
@@ -882,7 +919,7 @@ pub(super) async fn nursing_timer_discard(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_nursing_span;
+    use super::{validate_nursing_span, validate_sleep_commit_span};
 
     #[test]
     fn nursing_span_rejects_end_before_start() {
@@ -911,5 +948,35 @@ mod tests {
         assert!(validate_nursing_span(start, end).is_ok());
         // exactly 24h is allowed (not longer than 24h)
         assert!(validate_nursing_span(start, start + 24 * 3600).is_ok());
+    }
+
+    #[test]
+    fn sleep_commit_span_discards_same_second_double_tap() {
+        // Same-second tap is a double-tap: discard without error.
+        assert_eq!(validate_sleep_commit_span(100, 100).unwrap(), false);
+    }
+
+    #[test]
+    fn sleep_commit_span_rejects_end_before_start() {
+        let err = validate_sleep_commit_span(100, 99).unwrap_err();
+        assert!(err.contains("after the sleep start time"));
+    }
+
+    #[test]
+    fn sleep_commit_span_rejects_implausibly_long_session() {
+        let start = 1_700_000_000;
+        let end = start + 24 * 3600 + 1;
+        let err = validate_sleep_commit_span(start, end).unwrap_err();
+        assert!(err.contains("24 hours"));
+    }
+
+    #[test]
+    fn sleep_commit_span_accepts_valid_range() {
+        let start = 1_700_000_000;
+        assert_eq!(validate_sleep_commit_span(start, start + 1).unwrap(), true);
+        assert_eq!(
+            validate_sleep_commit_span(start, start + 24 * 3600).unwrap(),
+            true
+        );
     }
 }
