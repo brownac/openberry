@@ -465,22 +465,25 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     let family_id = family_id_by_code(&conn, &code)
         .await?
         .ok_or_else(|| "That invite code was not found.".to_string())?;
-    if user.is_owner() {
-        let mut rows = conn
-            .query(
-                "SELECT
-                    (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2),
-                    (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2 AND role = 'owner')",
-                params![user.family_id, user.id],
-            )
-            .await
-            .map_err(internal_user_error)?;
-        if let Some(row) = rows.next().await.map_err(internal_user_error)? {
-            let other_members: i64 = row.get(0).map_err(internal_user_error)?;
-            let other_owners: i64 = row.get(1).map_err(internal_user_error)?;
-            if other_members > 0 && other_owners == 0 {
-                return Err("You are the last owner of this family. Make another caregiver an owner before joining another family.".to_string());
-            }
+    let mut rows = conn
+        .query(
+            "SELECT
+                (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2),
+                (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2 AND role = 'owner')",
+            params![user.family_id, user.id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    if let Some(row) = rows.next().await.map_err(internal_user_error)? {
+        let other_members: i64 = row.get(0).map_err(internal_user_error)?;
+        let other_owners: i64 = row.get(1).map_err(internal_user_error)?;
+        if other_members == 0 {
+            return Err(
+                "You are the only caregiver in this family. Delete your account if you want to leave this family instead of joining another one.".to_string(),
+            );
+        }
+        if user.is_owner() && other_owners == 0 {
+            return Err("You are the last owner of this family. Make another caregiver an owner before joining another family.".to_string());
         }
     }
     // Joining another family starts as an editor; that family's owners can
@@ -981,10 +984,15 @@ mod tests {
 
         let hash = hash_password("password123").unwrap();
         conn.execute(
-            "INSERT INTO users (family_id, name, email, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
             libsql::params![family_a, "Alice", "alice@example.com", hash, now],
         ).await.unwrap();
         let user_id = conn.last_insert_rowid();
+        // Another caregiver stays behind so joining does not orphan family A.
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
+            libsql::params![family_a, "Bob", "bob@example.com", hash_password("password123").unwrap(), now],
+        ).await.unwrap();
         conn.execute(
             "INSERT INTO children (family_id, name, birth_date, created_at) VALUES (?1, ?2, ?3, ?4)",
             libsql::params![family_a, "Baby", "2026-01-01", now],
@@ -1063,6 +1071,53 @@ mod tests {
         let reminder_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
         assert_eq!(backup_count, 0);
         assert_eq!(reminder_count, 0);
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[tokio::test]
+    async fn join_family_rejects_sole_member_to_prevent_orphaned_family() {
+        use crate::db::Db;
+        let dir = std::env::temp_dir().join(format!("openberry-auth-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db = Db::connect(&format!("file:{}", db_path.display()), "")
+            .await
+            .unwrap();
+        let conn = db.conn().unwrap();
+        let now = now_ts();
+
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["A", "AAAA-AAAA", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_a = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["B", "BBBB-BBBB", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_b = conn.last_insert_rowid();
+
+        let hash = hash_password("password123").unwrap();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
+            libsql::params![family_a, "Alice", "alice@example.com", hash, now],
+        ).await.unwrap();
+        let user_id = conn.last_insert_rowid();
+
+        let user = load_user_by_id_conn(&conn, user_id).await.unwrap().unwrap();
+        let err = join_family(&db, &user, "BBBB-BBBB").await.unwrap_err();
+        assert!(err.contains("only caregiver"));
+
+        // User and original family remain unchanged.
+        let mut rows = conn.query("SELECT family_id FROM users WHERE id = ?1", [user_id]).await.unwrap();
+        let current_family: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(current_family, family_a);
+        let mut rows = conn.query("SELECT COUNT(*) FROM families WHERE id = ?1", [family_a]).await.unwrap();
+        let family_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(family_count, 1);
+        let _ = family_b;
 
         let _ = std::fs::remove_file(&db_path);
         let _ = std::fs::remove_dir(&dir);
