@@ -94,7 +94,7 @@
       <ul class="child-list">
         {% for child in settings.children %}
         <li>
-          <span class="child-avatar">{{ child.initial }}</span>
+          <span class="child-avatar">{% if child.avatar_url %}<img src="{{ child.avatar_url }}" alt="{{ child.name }} photo">{% else %}{{ child.initial }}{% endif %}</span>
           <div>
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
@@ -118,6 +118,17 @@
                   <label>Wake window override (minutes) <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="Default ({{ child.sleep_plan.default_wake_window }})"></label>
                 </div>
                 <p class="field-hint">{{ child.sleep_plan.summary }} Leave a field blank to use the age-based default.</p>
+                <div class="avatar-field">
+                  <label>Photo (optional)
+                    <input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-input>
+                  </label>
+                  <input type="hidden" name="avatar_data_url" value="" data-avatar-data>
+                  <img class="avatar-preview" src="{% if child.avatar_url %}{{ child.avatar_url }}{% endif %}" alt="Photo preview for {{ child.name }}" {% if not child.avatar_url %}hidden{% endif %} data-avatar-preview>
+                  {% if child.avatar_url %}
+                  <label class="push-check"><input type="checkbox" name="remove_avatar" value="1" data-avatar-remove> <span>Remove photo</span></label>
+                  {% endif %}
+                  <p class="field-hint">JPEG, PNG or WebP. Your browser shrinks the photo to 128 × 128 pixels; check the preview before saving.</p>
+                </div>
                 <button type="submit" class="btn btn-small btn-secondary">Save</button>
               </form>
               <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" onsubmit="return confirm('Delete {{ child.name }} and all of their logs? This cannot be undone.');">
@@ -294,7 +305,7 @@
         <h2>Install the app</h2>
         <span>PWA</span>
       </div>
-      <p>Add OpenBerry to your home screen. Timers can start offline; saving an entry needs a connection.</p>
+      <p>Add OpenBerry to your home screen. Timers can start offline, and new logs are saved on this device then synced when you reconnect.</p>
       <button type="button" class="btn btn-primary" id="install-btn" hidden>Install OpenBerry</button>
       <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
     </section>

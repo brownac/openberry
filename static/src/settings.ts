@@ -121,6 +121,76 @@ document.addEventListener("change", (event) => {
   markSettingsDirty(event.target);
 });
 
+// ------------------------------------------------------- Child avatar preview
+const AVATAR_PIXELS = 128;
+
+const setAvatarPreview = (form: HTMLFormElement, src: string | null): void => {
+  const preview = form.querySelector<HTMLImageElement>("[data-avatar-preview]");
+  if (!preview) return;
+  if (src) {
+    preview.src = src;
+    preview.hidden = false;
+  } else {
+    preview.removeAttribute("src");
+    preview.hidden = true;
+  }
+};
+
+document.addEventListener("change", (event) => {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  if (!input) return;
+  const form = input.closest<HTMLFormElement>("form");
+  if (!form) return;
+  if (input.matches("[data-avatar-input]")) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      input.value = "";
+      window.alert("Choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = AVATAR_PIXELS;
+        canvas.height = AVATAR_PIXELS;
+        const context = canvas.getContext("2d");
+        if (!context) return;
+        const scale = Math.max(AVATAR_PIXELS / image.width, AVATAR_PIXELS / image.height);
+        const width = image.width * scale;
+        const height = image.height * scale;
+        context.drawImage(image, (AVATAR_PIXELS - width) / 2, (AVATAR_PIXELS - height) / 2, width, height);
+        const data = canvas.toDataURL("image/jpeg", 0.82);
+        const hidden = form.querySelector<HTMLInputElement>("[data-avatar-data]");
+        if (hidden) hidden.value = data;
+        const remove = form.querySelector<HTMLInputElement>("[data-avatar-remove]");
+        if (remove) remove.checked = false;
+        setAvatarPreview(form, data);
+      };
+      image.onerror = () => {
+        input.value = "";
+        window.alert("That image could not be read. Choose another photo.");
+      };
+      image.src = String(reader.result || "");
+    };
+    reader.onerror = () => {
+      input.value = "";
+      window.alert("That image could not be read. Choose another photo.");
+    };
+    reader.readAsDataURL(file);
+    return;
+  }
+  if (input.matches("[data-avatar-remove]")) {
+    const hidden = form.querySelector<HTMLInputElement>("[data-avatar-data]");
+    if (hidden && input.checked) hidden.value = "";
+    const fileInput = form.querySelector<HTMLInputElement>("[data-avatar-input]");
+    if (fileInput && input.checked) fileInput.value = "";
+    if (input.checked) setAvatarPreview(form, null);
+  }
+});
+
 document.addEventListener("click", (event) => {
   const el = event.target instanceof Element ? event.target : null;
   const button = el ? el.closest<HTMLButtonElement>("#settings-floating-save") : null;

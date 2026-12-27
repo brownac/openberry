@@ -338,6 +338,7 @@ pub struct ChildView {
     pub selected: bool,
     pub sleep_plan: SleepPlanForm,
     pub sex: Option<String>,
+    pub avatar_url: Option<String>,
 }
 
 /// Validates the optional sex field stored on a child profile.
@@ -348,6 +349,42 @@ pub fn parse_child_sex(raw: &str) -> Result<Option<&'static str>, String> {
         "male" => Ok(Some("male")),
         _ => Err("Sex must be female, male, or left blank.".to_string()),
     }
+}
+
+
+/// Largest decoded avatar image accepted from the browser (200 KiB).
+pub const MAX_AVATAR_BYTES: usize = 200 * 1024;
+
+/// Checks an image data URL for a child avatar. Returns `Ok(None)` for an
+/// empty value, which clears the saved photo.
+pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let Some((header, data)) = value.split_once(',') else {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    };
+    let header = header.to_ascii_lowercase();
+    if !matches!(
+        header.as_str(),
+        "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
+    ) {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    }
+    if data.is_empty()
+        || !data
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))
+    {
+        return Err("Photo data is not valid image data.".to_string());
+    }
+    let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
+    let decoded_bytes = data.len() / 4 * 3 - padding.min(2);
+    if decoded_bytes > MAX_AVATAR_BYTES {
+        return Err("Photo is too large. Choose an image under 200 KB.".to_string());
+    }
+    Ok(Some(value.to_string()))
 }
 
 /// Form values and labels for a child's optional sleep goals.
@@ -437,6 +474,7 @@ pub fn child_views(
             selected: Some(child.id) == selected_id,
             sleep_plan: sleep_plan_form(child, today),
             sex: child.sex.clone(),
+            avatar_url: child.avatar_data_url.clone(),
         })
         .collect()
 }
@@ -1851,15 +1889,25 @@ pub fn today_summary(
         .filter(|event| event.kind == "bottle")
         .filter_map(|event| event.amount_ml)
         .sum();
+    let nursing_minutes: i64 = feed_events
+        .iter()
+        .filter(|event| event.kind == "nursing")
+        .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+        .sum();
     let feeds_hint = if feed_events.is_empty() {
         "no feeds yet".to_string()
     } else {
         let mut parts = Vec::new();
         if nursing_count > 0 {
-            parts.push(format!(
+            let label = format!(
                 "{nursing_count} nursing{}",
                 if nursing_count == 1 { "" } else { "s" }
-            ));
+            );
+            if nursing_minutes > 0 {
+                parts.push(format!("{label} ({nursing_minutes} min)"));
+            } else {
+                parts.push(label);
+            }
         }
         if bottle_count > 0 {
             parts.push(format!(
@@ -2565,6 +2613,17 @@ mod tests {
     }
 
     #[test]
+    fn avatar_data_url_validation_limits_format_and_size() {
+        assert_eq!(validate_avatar_data_url("  ").unwrap(), None);
+        let ok = format!("data:image/jpeg;base64,{}", "A".repeat(16));
+        assert_eq!(validate_avatar_data_url(&ok).unwrap(), Some(ok.clone()));
+        assert!(validate_avatar_data_url("data:image/svg+xml;base64,AAAA").is_err());
+        assert!(validate_avatar_data_url("data:image/png;base64,not valid!").is_err());
+        let huge = format!("data:image/png;base64,{}", "A".repeat(MAX_AVATAR_BYTES * 2));
+        assert!(validate_avatar_data_url(&huge).is_err());
+    }
+
+    #[test]
     fn sleep_plan_form_shows_default_and_custom_state() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let mut child = Child {
@@ -2576,6 +2635,7 @@ mod tests {
             sleep_goal_night_minutes: None,
             wake_window_override_minutes: None,
             sex: None,
+            avatar_data_url: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -2621,6 +2681,7 @@ mod tests {
             sleep_goal_night_minutes: Some(600),
             wake_window_override_minutes: None,
             sex: None,
+            avatar_data_url: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),
@@ -3077,6 +3138,8 @@ mod tests {
                 id: 1,
                 kind: "nursing".to_string(),
                 started_at: day_start + 600,
+                left_minutes: Some(7),
+                right_minutes: Some(5),
                 ..Default::default()
             },
             Event {
@@ -3113,10 +3176,20 @@ mod tests {
         assert_eq!(summary.feeds, "3");
         assert_eq!(
             summary.feeds_hint,
-            "1 nursing · 2 bottles · 180 ml · last 30m ago"
+            "1 nursing (12 min) · 2 bottles · 180 ml · last 30m ago"
         );
         assert_eq!(summary.diapers, "2");
         assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
+
+        // When nursing minutes are not recorded, omit the duration.
+        let no_minutes = vec![Event {
+            id: 10,
+            kind: "nursing".to_string(),
+            started_at: day_start + 600,
+            ..Default::default()
+        }];
+        let summary = today_summary(&no_minutes, day_start, day_end, now, true);
+        assert_eq!(summary.feeds_hint, "1 nursing · last 50m ago");
     }
 
     #[test]
