@@ -17,6 +17,11 @@ pub const SOURCE_WEB: &str = "web";
 pub const SOURCE_MCP: &str = "mcp";
 pub const SOURCE_IMPORT: &str = "import";
 pub const SOURCE_TEST: &str = "test";
+pub const SOURCE_REMINDER: &str = "reminder";
+
+pub const KIND_REMINDER: &str = "reminder";
+pub const ACTION_REMINDER_FEED: &str = "feed";
+pub const ACTION_REMINDER_SLEEP: &str = "sleep";
 
 pub const ACTION_STARTED: &str = "started";
 pub const ACTION_FINISHED: &str = "finished";
@@ -1154,6 +1159,11 @@ fn recipient_allowed(
     if context.source == SOURCE_IMPORT && !subscription.notify_import_summary {
         return false;
     }
+    if context.source == SOURCE_REMINDER {
+        // Reminders follow the device's enabled state and quiet hours, not
+        // the per-actor notification switches.
+        return subscription.enabled;
+    }
     if context.source != SOURCE_WEB {
         return if subscription.user_id == context.actor_user_id {
             subscription.notify_external_self
@@ -1250,7 +1260,7 @@ async fn enqueue_context_conn(conn: &Connection, context: &NotificationContext) 
             continue;
         }
 
-        let delay_minutes = if context.source == SOURCE_IMPORT || context.source == SOURCE_TEST {
+        let delay_minutes = if matches!(context.source.as_str(), SOURCE_IMPORT | SOURCE_TEST | SOURCE_REMINDER) {
             0
         } else {
             let Some(rule) = subscription.rule(&context.kind, &context.action) else {
@@ -1301,6 +1311,41 @@ pub async fn cancel_for_event(db: &Db, family_id: i64, event_id: i64, reason: &s
             tracing::warn!(error = %err, "push cancellation failed");
         }
     }
+}
+
+pub async fn enqueue_reminder(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    child_name: &str,
+    action: &str,
+    message: &str,
+    dedupe_seed: &str,
+    occurred_at: i64,
+) -> Result<usize, String> {
+    let context = NotificationContext {
+        family_id,
+        child_id,
+        actor_user_id: 0,
+        kind: KIND_REMINDER.to_string(),
+        action: action.to_string(),
+        source: SOURCE_REMINDER.to_string(),
+        origin_device_id: None,
+        snapshot: EventSnapshot {
+            event_id: None,
+            child_id,
+            child_name: child_name.to_string(),
+            actor_user_id: 0,
+            actor_name: String::new(),
+            kind: KIND_REMINDER.to_string(),
+            started_at: occurred_at,
+            label: Some(message.to_string()),
+            ..Default::default()
+        },
+        occurred_at,
+        dedupe_seed: Some(dedupe_seed.to_string()),
+    };
+    enqueue_context_conn(conn, &context).await
 }
 
 pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<i64, String> {
@@ -1546,6 +1591,14 @@ pub fn render_notification(
     if action == ACTION_TEST {
         return ("OpenBerry".into(), "Test notification from OpenBerry.".into());
     }
+    if snapshot.kind == KIND_REMINDER {
+        let body = snapshot.label.clone().unwrap_or_else(|| match action {
+            ACTION_REMINDER_FEED => "Time for a feed.".into(),
+            ACTION_REMINDER_SLEEP => "Wake window is open.".into(),
+            _ => "Reminder from OpenBerry.".into(),
+        });
+        return (title, body);
+    }
     if snapshot.kind == "import" {
         let count = snapshot.import_count.unwrap_or(0);
         return (
@@ -1711,7 +1764,7 @@ async fn process_delivery(
         tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "child muted", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "child muted").await;
     }
-    if delivery.action != ACTION_TEST && delivery.source != SOURCE_IMPORT {
+    if delivery.action != ACTION_TEST && delivery.source != SOURCE_IMPORT && delivery.source != SOURCE_REMINDER {
         let Some(rule) = subscription.rule(&delivery.kind, &delivery.action) else {
             tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "rule missing", "push delivery dropped");
             return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "rule missing").await;
@@ -2080,6 +2133,23 @@ mod tests {
         sub.detail_level = "minimal".into();
         let (_, body) = render_notification(&snapshot, ACTION_CREATED, &sub, 10, false, 1_700_000_060);
         assert_eq!(body, "New OpenBerry update");
+    }
+
+    #[test]
+    fn reminder_renderer_uses_message_and_ignores_detail_privacy() {
+        let mut sub = subscription();
+        sub.detail_level = "minimal".into();
+        sub.show_child_name = true;
+        let snapshot = EventSnapshot {
+            child_name: "Ava".into(),
+            kind: KIND_REMINDER.into(),
+            label: Some("It's been 3h since the last feed.".into()),
+            ..Default::default()
+        };
+        let (title, body) =
+            render_notification(&snapshot, ACTION_REMINDER_FEED, &sub, 10, false, 1_700_000_000);
+        assert_eq!(title, "Ava");
+        assert_eq!(body, "It's been 3h since the last feed.");
     }
 
     #[test]
