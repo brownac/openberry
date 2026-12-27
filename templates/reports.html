@@ -8,16 +8,18 @@
     <h1>Day timeline</h1>
     <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
   </div>
-  <details class="export-details">
-    <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
-    <div class="export-actions">
-      <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-      <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
-      <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
-      <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
-      <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
-    </div>
-  </details>
+  <div class="page-actions">
+    <details class="export-details">
+      <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
+      <div class="export-actions">
+        <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+        <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
+        <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+        <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
+        <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
+      </div>
+    </details>
+  </div>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 </div>
 <div class="date-nav">
