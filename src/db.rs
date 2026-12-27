@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_child_started ON events(child_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_family ON events(family_id, child_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_client_key ON events(family_id, client_key);
 
 CREATE TABLE IF NOT EXISTS nursing_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
