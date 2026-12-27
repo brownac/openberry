@@ -73,11 +73,23 @@ pub fn validate_name(name: &str) -> Result<String, String> {
 
 pub fn validate_email(email: &str) -> Result<String, String> {
     let email = email.trim().to_lowercase();
-    if email.len() > 254 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
+    if email.is_empty() || email.len() > 254 || email.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
         return Err("Enter a valid email address.".to_string());
     }
-    let (local, domain) = email.split_once('@').unwrap();
-    if local.is_empty() || domain.is_empty() || !domain.contains('.') || domain.starts_with('.') || domain.ends_with('.') {
+    let Some((local, domain)) = email.split_once('@') else {
+        return Err("Enter a valid email address.".to_string());
+    };
+    if local.is_empty()
+        || domain.is_empty()
+        || domain.contains('@')
+        || !domain.contains('.')
+        || domain.starts_with('.')
+        || domain.ends_with('.')
+        || local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+        || domain.contains("..")
+    {
         return Err("Enter a valid email address.".to_string());
     }
     Ok(email)
@@ -720,6 +732,21 @@ mod tests {
         let hash = hash_password("correct horse").unwrap();
         assert!(verify_password(&hash, "correct horse"));
         assert!(!verify_password(&hash, "wrong horse"));
+    }
+
+    #[test]
+    fn email_validation_rejects_invalid_addresses() {
+        assert_eq!(validate_email("person@example.com").unwrap(), "person@example.com");
+        assert_eq!(validate_email("  Person@Example.COM  ").unwrap(), "person@example.com");
+        assert!(validate_email("a@b@c.com").is_err());
+        assert!(validate_email("a@@b.com").is_err());
+        assert!(validate_email("a b@c.com").is_err());
+        assert!(validate_email("ab@c").is_err());
+        assert!(validate_email("ab@.com").is_err());
+        assert!(validate_email("ab@com.").is_err());
+        assert!(validate_email("@example.com").is_err());
+        assert!(validate_email("example.com").is_err());
+        assert!(validate_email("").is_err());
     }
 
     #[test]
