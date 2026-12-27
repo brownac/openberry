@@ -2130,6 +2130,16 @@ button.tile .tile-plus {
   flex-wrap: wrap;
 }
 
+/* Keep the back arrow, date label and forward arrow on one line. */
+.date-nav-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
 .date-jump {
   display: flex;
   align-items: center;
