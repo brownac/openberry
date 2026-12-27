@@ -339,7 +339,7 @@ pub(crate) async fn build_reports_view(
     } else if selected_date + Duration::days(1) == today_for_age {
         format!("Yesterday · {date_short}")
     } else {
-        date_short
+        format!("{} · {date_short}", selected_date.format("%a"))
     };
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),

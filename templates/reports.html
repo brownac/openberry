@@ -8,22 +8,6 @@
     <h1>Day timeline</h1>
     <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
   </div>
-  <div class="date-nav">
-    <div class="date-nav-controls">
-      <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="Previous day">‹</a>
-      <span class="date-pill">{{ reports.date_label }}</span>
-      {% if reports.next_disabled %}
-      <span class="icon-btn is-disabled" aria-hidden="true">›</span>
-      {% else %}
-      <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
-      {% endif %}
-    </div>
-    <form class="date-jump" method="get" action="/reports" aria-label="Jump to date">
-      <label class="sr-only" for="reports-date">Jump to date</label>
-      <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
-      <button type="submit" class="btn btn-secondary btn-small">Go</button>
-    </form>
-  </div>
   <details class="export-details">
     <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
     <div class="export-actions">
@@ -35,6 +19,22 @@
     </div>
   </details>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
+</div>
+<div class="date-nav">
+  <div class="date-nav-controls">
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="Previous day">‹</a>
+    <span class="date-pill">{{ reports.date_label }}</span>
+    {% if reports.next_disabled %}
+    <span class="icon-btn is-disabled" aria-hidden="true">›</span>
+    {% else %}
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
+    {% endif %}
+  </div>
+  <form class="date-jump" method="get" action="/reports" aria-label="Jump to date">
+    <label class="sr-only" for="reports-date">Jump to date</label>
+    <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
+    <button type="submit" class="btn btn-secondary btn-small">Go</button>
+  </form>
 </div>
 {% if not reports.is_today %}
 <div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>

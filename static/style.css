@@ -2139,26 +2139,35 @@ button.tile .tile-plus {
 
 .date-nav {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0 0 var(--gap-section);
 }
 
-/* Keep the back arrow, date label and forward arrow on one line. */
+/* Back arrow, date label and forward arrow span the content width:
+   the label stays centered and the arrows sit at both ends. */
 .date-nav-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--space-xs);
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
+  width: 100%;
   white-space: nowrap;
+}
+
+.date-nav-controls > :first-child {
+  justify-self: start;
+}
+
+.date-nav-controls > :last-child {
+  justify-self: end;
 }
 
 .date-jump {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  margin-left: var(--space-xs);
 }
 
 .date-input {
@@ -2225,6 +2234,7 @@ button.tile .tile-plus {
   font-size: var(--text-md);
   box-shadow: var(--shadow-xs);
   white-space: nowrap;
+  justify-self: center;
 }
 
 .day-links {
@@ -3743,11 +3753,6 @@ button.tile .tile-plus {
 
   .page-head {
     align-items: flex-start;
-  }
-
-  .date-nav {
-    width: 100%;
-    justify-content: space-between;
   }
 
   .export-details .export-actions {
