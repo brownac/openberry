@@ -98,7 +98,8 @@
         <span class="growth-chart-title">{{ chart.label }}</span>
         <span class="growth-chart-meta">{{ chart.count }} measurement{% if chart.count != 1 %}s{% endif %}</span>
       </figcaption>
-      <svg viewBox="0 0 320 130" role="img" aria-label="{{ chart.label }} over time">
+      <svg viewBox="0 0 320 130" role="img" aria-label="{{ chart.label }}{% if chart.percentile_lines %} with WHO percentile curves{% endif %}">
+        {% for line in chart.percentile_lines %}<polyline class="growth-percentile growth-percentile-{{ line.class }}" points="{{ line.polyline }}"></polyline>{% endfor %}
         {% if chart.polyline %}<polyline class="growth-line" points="{{ chart.polyline }}"></polyline>{% endif %}
         {% for point in chart.points %}
         <circle class="growth-point" cx="{{ point.cx }}" cy="{{ point.cy }}" r="4" tabindex="0">
@@ -110,9 +111,17 @@
         <span>{{ chart.first_date }}</span>
         <span>{{ chart.last_date }}</span>
       </div>
+      {% if chart.percentile_lines %}
+      <div class="growth-chart-legend" aria-label="Percentile curves">
+        {% for line in chart.percentile_lines %}<span>{{ line.label }}</span>{% endfor %}<span>WHO percentile</span>
+      </div>
+      {% endif %}
     </figure>
     {% endfor %}
   </div>
+  {% endif %}
+  {% if insights.growth.percentile_note %}
+  <p class="disclaimer growth-percentile-note">{{ insights.growth.percentile_note }}</p>
   {% endif %}
   {% if insights.growth_logs %}
   <ul class="log-list growth-list">

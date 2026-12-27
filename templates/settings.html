@@ -105,6 +105,13 @@
               <form class="inline-form" method="post" action="/children/{{ child.id }}">
                 <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
                 <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
+                <label>Sex (optional, for growth percentiles)
+                  <select name="sex">
+                    <option value="" {% if not child.sex %}selected{% endif %}>Not set</option>
+                    <option value="female" {% if child.sex == 'female' %}selected{% endif %}>Female</option>
+                    <option value="male" {% if child.sex == 'male' %}selected{% endif %}>Male</option>
+                  </select>
+                </label>
                 <div class="sleep-plan-fields">
                   <label>Day sleep goal (hours) <input type="number" name="sleep_goal_day_hours" value="{{ child.sleep_plan.day_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>
                   <label>Night sleep goal (hours) <input type="number" name="sleep_goal_night_hours" value="{{ child.sleep_plan.night_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>

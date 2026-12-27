@@ -2,6 +2,7 @@ mod auth;
 mod db;
 mod dev;
 mod domain;
+mod growth_percentiles;
 mod importer;
 mod jobs;
 mod mcp;
