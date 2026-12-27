@@ -706,6 +706,53 @@ async fn render_export_json(
     Ok(response)
 }
 
+pub(super) async fn export_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
+
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+
+    let reports = build_reports_view(&conn, user, &child, selected_date, offset, now).await?;
+    let mut response = (StatusCode::OK, reports.summary_text).into_response();
+    set_header(&mut response, "content-type", "text/plain; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, Some(selected_date), "txt")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{build_summary_text, export_events_json, export_filename, query_matches};
