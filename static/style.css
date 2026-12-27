@@ -2060,7 +2060,7 @@ button.tile .tile-plus {
 .badge-bell { background: var(--kind-bell); }
 
 .tip-card {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   padding: var(--card-pad);
   background: var(--status-tip-bg);
   border: 1px solid var(--status-tip-border);
@@ -2929,6 +2929,11 @@ button.tile .tile-plus {
   margin-top: var(--space-xs);
 }
 
+.invite-box + .field-hint,
+.invite-box + .empty-note {
+  margin-top: var(--space-sm);
+}
+
 .invite-code {
   display: flex;
   align-items: center;
@@ -3069,33 +3074,14 @@ button.tile .tile-plus {
   border-radius: var(--radius-sm);
 }
 
-.backup-restore-details {
-  margin-top: var(--space-md);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
-}
-
-.backup-restore-details summary {
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-  color: var(--color-accent);
-}
-
-.backup-restore-details .inline-form {
-  margin-top: var(--space-sm);
-}
-
-.backup-restore-details .field-hint {
-  margin-top: var(--space-sm);
-}
-
+.backup-restore-details,
 .join-details {
   margin-top: var(--space-md);
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border);
 }
 
+.backup-restore-details summary,
 .join-details summary {
   cursor: pointer;
   font-size: var(--text-sm);
@@ -3103,12 +3089,21 @@ button.tile .tile-plus {
   color: var(--color-accent);
 }
 
+.backup-restore-details .inline-form,
 .join-details .inline-form {
   margin-top: var(--space-sm);
 }
 
+.backup-restore-details .field-hint,
 .join-details .field-hint {
   margin-top: var(--space-sm);
+}
+
+.backup-restore-details summary:hover,
+.join-details summary:hover,
+.child-edit-details summary:hover,
+.push-details summary:hover {
+  color: var(--color-accent-hover);
 }
 
 .child-edit-details {
@@ -3419,18 +3414,20 @@ button.tile .tile-plus {
 }
 
 .auth-card h1 {
-  margin: var(--space-xs) 0 var(--space-2xs);
+  margin: var(--space-xs) 0 0;
   font-size: var(--text-3xl);
   letter-spacing: var(--tracking-tighter);
 }
 
 .auth-card h1 + .auth-form,
-.auth-card h1 + .alert {
+.auth-card h1 + .alert,
+.auth-card .auth-sub + .auth-form,
+.auth-card .auth-sub + .alert {
   margin-top: var(--space-lg);
 }
 
 .auth-sub {
-  margin: 0 0 var(--space-lg);
+  margin: var(--space-xs) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
