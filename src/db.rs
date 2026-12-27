@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS children (
     sleep_goal_day_minutes INTEGER,
     sleep_goal_night_minutes INTEGER,
     wake_window_override_minutes INTEGER,
+    sex TEXT,
+    avatar_data_url TEXT,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -70,11 +72,13 @@ CREATE TABLE IF NOT EXISTS events (
     height_mm INTEGER,
     head_mm INTEGER,
     temperature_c REAL,
+    client_key TEXT,
     created_by INTEGER NOT NULL REFERENCES users(id),
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_events_child_started ON events(child_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_family ON events(family_id, child_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_client_key ON events(family_id, client_key);
 
 CREATE TABLE IF NOT EXISTS nursing_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -248,6 +252,24 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
     revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_grant ON oauth_refresh_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS backup_previews (
+    token TEXT PRIMARY KEY,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    snapshot TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_backup_previews_expires ON backup_previews(expires_at);
+
+CREATE TABLE IF NOT EXISTS reminder_settings (
+    family_id INTEGER PRIMARY KEY REFERENCES families(id),
+    feeding_enabled INTEGER NOT NULL DEFAULT 0,
+    feeding_interval_minutes INTEGER NOT NULL DEFAULT 180,
+    sleep_enabled INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
@@ -477,6 +499,39 @@ impl Db {
                 .map_err(|err| format!("could not add {column} column: {err}"))?;
             }
         }
+        if !child_columns.iter().any(|name| name == "sex") {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN sex TEXT")
+                .await
+                .map_err(|err| format!("could not add sex column: {err}"))?;
+        }
+        if !child_columns.iter().any(|name| name == "avatar_data_url") {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN avatar_data_url TEXT")
+                .await
+                .map_err(|err| format!("could not add avatar_data_url column: {err}"))?;
+        }
+        // Offline queue idempotency: a client-supplied key per logged event.
+        let mut event_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(events)", ())
+            .await
+            .map_err(|err| format!("could not inspect events table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect events table: {err}"))?
+        {
+            event_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !event_columns.iter().any(|name| name == "client_key") {
+            conn.execute_batch("ALTER TABLE events ADD COLUMN client_key TEXT")
+                .await
+                .map_err(|err| format!("could not add client_key column: {err}"))?;
+        }
+        conn.execute_batch(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_events_client_key ON events(family_id, client_key)",
+        )
+        .await
+        .map_err(|err| format!("could not create client_key index: {err}"))?;
         // Devices saved under the old elapsed-time default now show clock time.
         // Run this once: users may later choose elapsed time on purpose, and a
         // repeated update on every boot would silently reset that choice.
@@ -564,6 +619,8 @@ pub struct Child {
     pub sleep_goal_day_minutes: Option<i64>,
     pub sleep_goal_night_minutes: Option<i64>,
     pub wake_window_override_minutes: Option<i64>,
+    pub sex: Option<String>,
+    pub avatar_data_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -619,6 +676,7 @@ pub struct NewEvent {
     pub height_mm: Option<i64>,
     pub head_mm: Option<i64>,
     pub temperature_c: Option<f64>,
+    pub client_key: Option<String>,
     pub created_by: i64,
     pub created_at: i64,
 }
@@ -664,7 +722,8 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 }
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
-    sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes
+    sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
+    sex, avatar_data_url
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -676,6 +735,8 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         sleep_goal_day_minutes: row.get(4)?,
         sleep_goal_night_minutes: row.get(5)?,
         wake_window_override_minutes: row.get(6)?,
+        sex: row.get(7)?,
+        avatar_data_url: row.get(8)?,
     })
 }
 
@@ -735,6 +796,37 @@ pub async fn update_child(
             "UPDATE children SET name = ?1, birth_date = ?2
              WHERE id = ?3 AND family_id = ?4",
             params![name, birth_date, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_sex(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    sex: Option<&str>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET sex = ?1 WHERE id = ?2 AND family_id = ?3",
+            params![sex, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_avatar(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    avatar_data_url: Option<&str>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET avatar_data_url = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![avatar_data_url, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
@@ -1008,9 +1100,9 @@ pub enum SleepWakeOutcome {
     Woke,
     /// Woken within a second of starting — treated as a double-tap.
     Discarded,
-    /// Running for over 24 hours; the timer is left running.
+    /// Running for over 24 hours; the timer is discarded so it cannot get stuck.
     TooLong,
-    /// End time would be before the start time (clock skew / bad data).
+    /// End time would be before the start time (clock skew / bad data); discarded.
     EndedBeforeStart,
     /// No timer was running (another device already woke the child).
     None,
@@ -1028,6 +1120,7 @@ pub async fn wake_sleep(
     };
     let duration = now - active.started_at;
     if duration < 0 {
+        delete_event(conn, family_id, active.id).await?;
         return Ok(SleepWakeOutcome::EndedBeforeStart);
     }
     if duration < 1 {
@@ -1035,6 +1128,7 @@ pub async fn wake_sleep(
         return Ok(SleepWakeOutcome::Discarded);
     }
     if duration > 24 * 3600 {
+        delete_event(conn, family_id, active.id).await?;
         return Ok(SleepWakeOutcome::TooLong);
     }
     let changed = conn
@@ -1134,9 +1228,11 @@ pub async fn toggle_nursing_side(
 pub enum NursingFinishOutcome {
     Saved(i64),
     Empty,
+    /// Per-side time exceeded 600 minutes; the stuck session is discarded.
     TooLong,
+    /// Session spanned over 24 hours; the stuck session is discarded.
     SpanTooLong,
-    /// End time would be before the start time (clock skew / bad data).
+    /// End time would be before the start time (clock skew / bad data); discarded.
     EndedBeforeStart,
     None,
 }
@@ -1155,6 +1251,7 @@ pub async fn finish_nursing(
         return Ok(NursingFinishOutcome::None);
     };
     if now < session.started_at {
+        delete_nursing_for_child(conn, family_id, child_id).await?;
         return Ok(NursingFinishOutcome::EndedBeforeStart);
     }
     let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
@@ -1169,9 +1266,11 @@ pub async fn finish_nursing(
     let left_minutes = seconds_to_minutes(left_seconds);
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
+        delete_nursing_for_child(conn, family_id, child_id).await?;
         return Ok(NursingFinishOutcome::TooLong);
     }
     if now - session.started_at > 24 * 3600 {
+        delete_nursing_for_child(conn, family_id, child_id).await?;
         return Ok(NursingFinishOutcome::SpanTooLong);
     }
     let event_id = insert_event(
@@ -1654,8 +1753,8 @@ pub async fn insert_event(conn: &Connection, event: &NewEvent) -> libsql::Result
         "INSERT INTO events (
             family_id, child_id, kind, started_at, ended_at, amount_ml, duration_minutes,
             left_minutes, right_minutes, label, dose, subtype, note, weight_g, height_mm,
-            head_mm, temperature_c, created_by, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+            head_mm, temperature_c, client_key, created_by, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
         params![
             event.family_id,
             event.child_id,
@@ -1674,12 +1773,31 @@ pub async fn insert_event(conn: &Connection, event: &NewEvent) -> libsql::Result
             event.height_mm,
             event.head_mm,
             event.temperature_c,
+            event.client_key.as_deref(),
             event.created_by,
             event.created_at,
         ],
     )
     .await?;
     Ok(conn.last_insert_rowid())
+}
+
+/// Looks up an event previously created with an offline queue idempotency key.
+pub async fn find_event_by_client_key(
+    conn: &Connection,
+    family_id: i64,
+    client_key: &str,
+) -> libsql::Result<Option<i64>> {
+    let mut rows = conn
+        .query(
+            "SELECT id FROM events WHERE family_id = ?1 AND client_key = ?2 LIMIT 1",
+            params![family_id, client_key],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(row.get(0)?)),
+        None => Ok(None),
+    }
 }
 
 pub async fn delete_open_sleeps(
@@ -1923,7 +2041,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn finish_nursing_rejects_sessions_longer_than_24_hours() {
+    async fn finish_nursing_discards_sessions_longer_than_24_hours() {
         let path = format!(
             "file:/tmp/openberry-test-{}-{}-nursing-span.db",
             std::process::id(),
@@ -1962,17 +2080,17 @@ mod tests {
         let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
         assert!(matches!(outcome, NursingFinishOutcome::SpanTooLong));
 
-        // Timer remains so the caregiver can correct and save.
+        // Invalid timer is discarded so it cannot get stuck.
         let mut rows = conn
             .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
             .await
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[tokio::test]
-    async fn finish_nursing_rejects_end_before_start_without_deleting_timer() {
+    async fn finish_nursing_discards_end_before_start_timer() {
         let path = format!(
             "file:/tmp/openberry-test-{}-{}-nursing-end-before-start.db",
             std::process::id(),
@@ -2011,13 +2129,13 @@ mod tests {
         let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
         assert!(matches!(outcome, NursingFinishOutcome::EndedBeforeStart));
 
-        // Timer remains so the caregiver can retry after clock/data is fixed.
+        // Invalid timer is discarded so it cannot get stuck.
         let mut rows = conn
             .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
             .await
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[tokio::test]
@@ -2060,17 +2178,17 @@ mod tests {
         let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
         assert!(matches!(outcome, NursingFinishOutcome::EndedBeforeStart));
 
-        // Timer remains so the caregiver can retry after clock/data is fixed.
+        // Invalid timer is discarded so it cannot get stuck.
         let mut rows = conn
             .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
             .await
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[tokio::test]
-    async fn wake_sleep_rejects_end_before_start_without_deleting_timer() {
+    async fn wake_sleep_discards_end_before_start_timer() {
         let path = format!(
             "file:/tmp/openberry-test-{}-{}-sleep-end-before-start.db",
             std::process::id(),
@@ -2109,14 +2227,109 @@ mod tests {
         let outcome = wake_sleep(&conn, 1, 10, now).await.unwrap();
         assert!(matches!(outcome, SleepWakeOutcome::EndedBeforeStart));
 
-        // Timer remains (not deleted).
+        // Invalid timer is discarded so it cannot get stuck.
         let mut rows = conn
             .query("SELECT COUNT(*) FROM events WHERE child_id = 10 AND kind = 'sleep' AND ended_at IS NULL", ())
             .await
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
+    #[tokio::test]
+    async fn wake_sleep_discards_over_24h_timer() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-sleep-too-long.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_800_000_000i64;
+        let started_at = now - (24 * 3600 + 60);
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, ended_at, created_by, created_at) VALUES (1, 10, 'sleep', ?1, NULL, 1, ?2)",
+            params![started_at, now],
+        )
+        .await
+        .unwrap();
+
+        let outcome = wake_sleep(&conn, 1, 10, now).await.unwrap();
+        assert!(matches!(outcome, SleepWakeOutcome::TooLong));
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM events WHERE child_id = 10 AND kind = 'sleep' AND ended_at IS NULL", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn finish_nursing_discards_over_24h_session() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-nursing-too-long.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_800_000_000i64;
+        let started_at = now - (24 * 3600 + 60);
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, active_side, side_since, created_by, created_at) VALUES (1, 10, ?1, 600, 0, NULL, NULL, 1, ?1)",
+            [started_at],
+        )
+        .await
+        .unwrap();
+
+        let outcome = finish_nursing(&conn, 1, 10, 1, now, None).await.unwrap();
+        assert!(matches!(outcome, NursingFinishOutcome::SpanTooLong));
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM nursing_sessions WHERE child_id = 10", ())
+            .await
+            .unwrap();
+        let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(count, 0);
+    }
 }
 

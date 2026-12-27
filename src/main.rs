@@ -1,12 +1,15 @@
 mod auth;
+mod backup;
 mod db;
 mod dev;
 mod domain;
+mod growth_percentiles;
 mod importer;
 mod jobs;
 mod mcp;
 mod oauth;
 mod push;
+mod reminders;
 mod web;
 
 use std::error::Error;
@@ -60,6 +63,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     jobs::spawn_worker(state.db.clone());
     if let Some(push_config) = state.push.clone() {
         push::spawn_worker(state.db.clone(), push_config);
+        reminders::spawn_worker(state.db.clone());
     }
     let app = web::router(state);
 

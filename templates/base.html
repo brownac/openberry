@@ -48,7 +48,7 @@
     </script>
   </head>
   <body class="{% block body_class %}{% endblock %}">
-    <div id="offline-banner" class="offline-banner" hidden>You are offline. Reconnect to save new logs.</div>
+    <div id="offline-banner" class="offline-banner" hidden>You are offline. New logs are saved on this device and sync when you reconnect.</div>
     {% block body %}{% endblock %}
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="/static/htmx.min.js" defer></script>

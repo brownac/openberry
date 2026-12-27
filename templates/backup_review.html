@@ -1,0 +1,73 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Restore backup</span>
+    <h1>Review this backup</h1>
+    <p class="page-sub">{{ review.family_name }} · {{ review.units_label }}</p>
+  </div>
+</div>
+
+{% if review.error %}<div class="alert alert-error" role="alert">{{ review.error }}</div>{% endif %}
+<p class="page-sub">{{ review.ttl_note }}</p>
+
+<section class="summary-grid" aria-label="Backup summary">
+  <div class="summary-card">
+    <span class="today-label">Children</span>
+    <strong>{{ review.child_count }}</strong>
+    <small>from the backup</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Log entries</span>
+    <strong>{{ review.event_count }}</strong>
+    <small>from the backup</small>
+  </div>
+  <div class="summary-card">
+    <span class="today-label">Current children</span>
+    <strong>{{ review.current_children }}</strong>
+    <small>will be replaced</small>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>What is in the backup</h2>
+    <span>{{ review.child_count }} {% if review.child_count == 1 %}child{% else %}children{% endif %}</span>
+  </div>
+  {% if review.children %}
+  <ul class="member-list">
+    {% for child in review.children %}
+    <li>
+      <span>
+        <strong>{{ child.name }}</strong>
+        <small>Born {{ child.birth_date }} · {{ child.event_count }} log {% if child.event_count == 1 %}entry{% else %}entries{% endif %}</small>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-note">This backup has no children. Restoring it will remove all children and logs from this family.</p>
+  {% endif %}
+  <p class="field-hint">Family name, units and tracked activities are restored too. Caregiver accounts, sessions, push devices, AI connections and invite codes are not changed.</p>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Confirm restore</h2>
+    <span>Replaces current data</span>
+  </div>
+  <p class="field-hint danger-hint">Restoring replaces all children, log entries and family settings in this family. This cannot be undone unless you have another backup.</p>
+  <form method="post" action="/settings/backup/restore" class="inline-form">
+    <input type="hidden" name="token" value="{{ review.token }}">
+    <label>Your current password
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <label class="push-check"><input type="checkbox" name="confirm" value="1" required> <span>I understand this replaces all children, logs and family settings.</span></label>
+    <div class="review-actions">
+      <a class="btn btn-ghost" href="/settings#tracking">Cancel</a>
+      <button type="submit" class="btn btn-danger">Replace with this backup</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
