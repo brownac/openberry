@@ -1716,15 +1716,25 @@ pub fn today_summary(
         .filter(|event| event.kind == "bottle")
         .filter_map(|event| event.amount_ml)
         .sum();
+    let nursing_minutes: i64 = feed_events
+        .iter()
+        .filter(|event| event.kind == "nursing")
+        .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+        .sum();
     let feeds_hint = if feed_events.is_empty() {
         "no feeds yet".to_string()
     } else {
         let mut parts = Vec::new();
         if nursing_count > 0 {
-            parts.push(format!(
+            let label = format!(
                 "{nursing_count} nursing{}",
                 if nursing_count == 1 { "" } else { "s" }
-            ));
+            );
+            if nursing_minutes > 0 {
+                parts.push(format!("{label} ({nursing_minutes} min)"));
+            } else {
+                parts.push(label);
+            }
         }
         if bottle_count > 0 {
             parts.push(format!(
@@ -2883,6 +2893,8 @@ mod tests {
                 id: 1,
                 kind: "nursing".to_string(),
                 started_at: day_start + 600,
+                left_minutes: Some(7),
+                right_minutes: Some(5),
                 ..Default::default()
             },
             Event {
@@ -2919,10 +2931,20 @@ mod tests {
         assert_eq!(summary.feeds, "3");
         assert_eq!(
             summary.feeds_hint,
-            "1 nursing · 2 bottles · 180 ml · last 30m ago"
+            "1 nursing (12 min) · 2 bottles · 180 ml · last 30m ago"
         );
         assert_eq!(summary.diapers, "2");
         assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
+
+        // When nursing minutes are not recorded, omit the duration.
+        let no_minutes = vec![Event {
+            id: 10,
+            kind: "nursing".to_string(),
+            started_at: day_start + 600,
+            ..Default::default()
+        }];
+        let summary = today_summary(&no_minutes, day_start, day_end, now, true);
+        assert_eq!(summary.feeds_hint, "1 nursing · last 50m ago");
     }
 
     #[test]

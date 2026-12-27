@@ -1429,12 +1429,17 @@ input[type="radio"]:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
+  flex-wrap: wrap;
   margin: 0 0 var(--space-sm);
 }
 
 .section-head h2 {
   font-size: var(--text-xl);
   margin: 0;
+}
+
+.section-head > * {
+  min-width: 0;
 }
 
 .section-head span {
@@ -1795,6 +1800,7 @@ button.tile .tile-plus {
 .nursing-save-form input {
   flex: 1;
   min-width: 0;
+  min-height: var(--touch-target);
   border: 0;
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-md);
@@ -1862,6 +1868,7 @@ button.tile .tile-plus {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  flex-wrap: wrap;
   margin-bottom: var(--space-md);
 }
 
@@ -1909,13 +1916,7 @@ button.tile .tile-plus {
   margin-top: var(--space-sm);
 }
 
-.today-card-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-md);
-}
+
 
 .today-grid {
   display: grid;
@@ -2265,9 +2266,6 @@ button.tile .tile-plus {
   justify-self: center;
 }
 
-.day-links {
-  margin: 0 0 var(--gap-section);
-}
 
 .summary-grid {
   display: grid;
@@ -4184,4 +4182,57 @@ button.tile .tile-plus {
   to {
     transform: rotate(360deg);
   }
+}
+
+.offline-queue {
+  margin: 0 var(--space-md) var(--space-sm);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-tint);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.offline-queue[hidden] {
+  display: none;
+}
+
+.offline-queue-head {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.offline-queue-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+
+.offline-queue-label {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.offline-queue-status {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.offline-queue-status.status-synced {
+  color: var(--color-accent);
+}
+
+.offline-queue-status.status-failed {
+  color: var(--color-danger);
+}
+
+.offline-queue-actions {
+  display: inline-flex;
+  gap: var(--space-2xs);
+  margin-left: auto;
 }

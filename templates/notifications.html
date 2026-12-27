@@ -175,6 +175,38 @@
   </section>
   {% endif %}
 
+  <section class="card card-wide" id="reminders">
+    <div class="card-head">
+      <h2>Feeding and sleep reminders</h2>
+      <span>Family-wide</span>
+    </div>
+    {% if can_write %}
+    <form method="post" action="/notifications/reminders" class="push-form">
+      <p class="field-hint">Reminders go to devices that have notifications enabled. Device quiet hours still apply. A reminder is sent once per missed feeding gap or open wake window.</p>
+      <div class="push-fieldset">
+        <label class="push-check"><input type="checkbox" name="feeding_enabled" value="1" {% if reminders.feeding_enabled %}checked{% endif %}> <span>Feeding reminder</span></label>
+        <label>Remind after a missed feed
+          <select name="feeding_interval_minutes">
+            {% for option in reminder_intervals %}
+            <option value="{{ option.minutes }}" {% if reminders.feeding_interval_minutes == option.minutes %}selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <p class="field-hint">Uses logged bottles and nursing sessions. Paused while a nursing timer runs.</p>
+      </div>
+      <div class="push-fieldset">
+        <label class="push-check"><input type="checkbox" name="sleep_enabled" value="1" {% if reminders.sleep_enabled %}checked{% endif %}> <span>Sleep reminder</span></label>
+        <p class="field-hint">Sends one nudge when the SweetSpot wake window opens. Uses your sleep logs and wake-window override.</p>
+      </div>
+      <div class="push-actions">
+        <button type="submit" class="btn btn-primary">Save reminders</button>
+      </div>
+    </form>
+    {% else %}
+    <p class="field-hint">Feeding reminder: {% if reminders.feeding_enabled %}on, every {{ reminders.feeding_interval_minutes }} minutes{% else %}off{% endif %}. Sleep reminder: {% if reminders.sleep_enabled %}on{% else %}off{% endif %}. Only owners and editors can change reminders.</p>
+    {% endif %}
+  </section>
+
   <section class="card card-wide">
     <div class="card-head">
       <h2>Recent notifications</h2>
