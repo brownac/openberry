@@ -143,7 +143,7 @@ pub(crate) async fn build_insights_view(
     };
     let milestones = milestone_events
         .iter()
-        .map(|event| event_view(event, offset, now, metric))
+        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
         .collect();
     let growth_events = if tracking.growth {
         db::recent_by_kind(conn, user.family_id, child.id, "growth", 50).await?
@@ -154,7 +154,7 @@ pub(crate) async fn build_insights_view(
     let growth_logs = growth_events
         .iter()
         .take(5)
-        .map(|event| event_view(event, offset, now, metric))
+        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
         .collect();
 
     let age_label = domain::age_label(&child.birth_date, today);

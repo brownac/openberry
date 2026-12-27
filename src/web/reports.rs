@@ -66,6 +66,7 @@ fn build_summary_text(
     offset: i32,
     now: i64,
     metric: bool,
+    birth_date: Option<&str>,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
@@ -110,7 +111,7 @@ fn build_summary_text(
         lines.push(String::new());
         lines.push("📋 Logs:".to_string());
         for event in day_events_asc {
-            let view = event_view(event, offset, now, metric);
+            let view = event_view(event, offset, now, metric, birth_date);
             let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
             if !view.note.is_empty() {
                 line.push_str(&format!(" — Note: {}", view.note));
@@ -206,7 +207,7 @@ pub(crate) async fn build_reports_view(
     });
     let logs: Vec<EventView> = day_events_desc
         .iter()
-        .map(|event| event_view(event, offset, now, metric))
+        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
         .collect();
     let total_logs = logs.len();
 
@@ -332,6 +333,7 @@ pub(crate) async fn build_reports_view(
         offset,
         now,
         metric,
+        Some(&child.birth_date),
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
@@ -897,14 +899,14 @@ mod tests {
         ];
         // summary comes from domain::today_summary(), which includes longest/last in the hint
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None);
         assert!(text.contains("😴 Sleep: 2h ("));
         assert!(text.contains("2 sleeps"));
         assert!(text.contains("longest 1h"));
 
         let empty: Vec<Event> = vec![];
         let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true);
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None);
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
     }

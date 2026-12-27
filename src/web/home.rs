@@ -414,7 +414,7 @@ pub(crate) async fn build_home_view(
     .await?;
     let recent = recent_events
         .iter()
-        .map(|event| event_view(event, offset, now, metric))
+        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
         .collect();
 
     let today_summary_text = today_summary_text(

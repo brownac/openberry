@@ -122,7 +122,7 @@
       <div class="log-copy">
         <strong>{{ event.title }}</strong>
         <span>{{ event.summary }}</span>
-        <small>{{ event.when_label }} · {{ event.caregiver }}</small>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
       <div class="log-actions">
@@ -160,7 +160,7 @@
       <div class="log-copy">
         <strong>{{ event.title }}</strong>
         <span>{{ event.summary }}</span>
-        <small>{{ event.when_label }} · {{ event.caregiver }}</small>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
       <div class="log-actions">

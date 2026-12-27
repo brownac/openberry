@@ -815,7 +815,7 @@ fn child_json(child: &Child, js_offset: i32, now: i64) -> Value {
 
 fn event_json(event: &Event, user: &CurrentUser, js_offset: i32, now: i64) -> Value {
     let metric = user.is_metric();
-    let view = domain::event_view(event, js_offset, now, metric);
+    let view = domain::event_view(event, js_offset, now, metric, None);
     let opt_text = |value: Option<i64>, f: &dyn Fn(i64) -> String| value.map(f);
     json!({
         "id": event.id,
@@ -864,7 +864,7 @@ fn profile_json(user: &CurrentUser) -> Value {
 }
 
 fn event_text(event: &Event, user: &CurrentUser, js_offset: i32, now: i64) -> String {
-    let view = domain::event_view(event, js_offset, now, user.is_metric());
+    let view = domain::event_view(event, js_offset, now, user.is_metric(), None);
     format!("{}: {} ({})", view.title, view.summary, view.when_label)
 }
 
