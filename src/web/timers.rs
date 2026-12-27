@@ -643,10 +643,18 @@ pub(super) async fn sleep_wake(
             "That was a double-tap, so the sleep was not saved.".to_string()
         }
         Ok(db::SleepWakeOutcome::TooLong) => {
-            return timer_json_error("A sleep longer than 24 hours looks wrong. Check the times.")
+            if let Some(event) = &before {
+                push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer too long").await;
+            }
+            let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
+            "That sleep was running for over 24 hours, so it was discarded. Log it manually with the right times.".to_string()
         }
         Ok(db::SleepWakeOutcome::EndedBeforeStart) => {
-            return timer_json_error("Wake-up time must be after the sleep start time.")
+            if let Some(event) = &before {
+                push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer invalid").await;
+            }
+            let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
+            "That sleep timer had an invalid time and was discarded. Log it manually with the right times.".to_string()
         }
         Ok(db::SleepWakeOutcome::None) => "Wake-up already logged.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
@@ -820,15 +828,25 @@ pub(super) async fn nursing_timer_save(
             "That nursing session was empty, so it was not saved.".to_string()
         }
         Ok(db::NursingFinishOutcome::TooLong) => {
-            return timer_json_error("Nursing time must be 600 minutes or less per side.")
+            if let Some(session) = &before {
+                cancel_nursing_started(&state, child.id, session.started_at, "nursing timer too long").await;
+            }
+            let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
+            "That nursing session was too long per side and was discarded. Log it manually with the right times.".to_string()
         }
         Ok(db::NursingFinishOutcome::SpanTooLong) => {
-            return timer_json_error(
-                "A nursing session longer than 24 hours looks wrong. Check the times.",
-            )
+            if let Some(session) = &before {
+                cancel_nursing_started(&state, child.id, session.started_at, "nursing timer too long").await;
+            }
+            let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
+            "That nursing session ran over 24 hours and was discarded. Log it manually with the right times.".to_string()
         }
         Ok(db::NursingFinishOutcome::EndedBeforeStart) => {
-            return timer_json_error("End time must be after the start time.")
+            if let Some(session) = &before {
+                cancel_nursing_started(&state, child.id, session.started_at, "nursing timer invalid").await;
+            }
+            let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
+            "That nursing timer had an invalid time and was discarded. Log it manually with the right times.".to_string()
         }
         Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
         Err(err) => return AppError::from(err).into_response(),
