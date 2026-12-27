@@ -35,4 +35,5 @@ test('reports page offers a copyable day summary', async ({ page }) => {
   expect(text).toContain('Berry —');
   expect(text).toContain('Bottle');
   expect(text).toContain('4 oz');
+  expect(text).toContain('📋 Logs (1):');
 });
