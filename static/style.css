@@ -260,6 +260,11 @@
   --sk-tall-min-height: 220px;
   --tile-min-height: 132px;
   --tile-min-height-wide: 168px;
+  --tile-blob-size: 120px;
+  --tile-blob-offset: var(--space-2xl);
+  --field-min-compact: 200px;
+  --content-max-copy: 760px;
+  --content-max-narrow: 480px;
   --floating-save-min-width: 132px;
   --date-input-min-width: 10.5rem;
   --export-menu-min-width: 12rem;
@@ -438,6 +443,11 @@ button, input, select, textarea {
   color: var(--color-text-strong);
 }
 
+.btn-secondary:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-field);
+}
+
 .btn-danger {
   background: var(--color-danger);
   color: var(--color-on-danger);
@@ -462,11 +472,6 @@ button, input, select, textarea {
 
 .danger-hint {
   color: var(--status-error-text);
-}
-
-.btn-secondary:hover {
-  border-color: var(--color-border-strong);
-  background: var(--color-field);
 }
 
 .btn-ghost {
@@ -1233,7 +1238,7 @@ input[type="radio"]:focus-visible {
 }
 
 .sk-title {
-  width: min(200px, 55%);
+  width: min(var(--field-min-compact), 55%);
   height: var(--sk-title-height);
   margin-bottom: var(--space-lg);
 }
@@ -1318,7 +1323,7 @@ input[type="radio"]:focus-visible {
 .sweetspot-copy {
   position: relative;
   z-index: 1;
-  max-width: 760px;
+  max-width: var(--content-max-copy);
   min-width: 0;
 }
 
@@ -1499,9 +1504,9 @@ input[type="radio"]:focus-visible {
   content: "";
   position: absolute;
   right: calc(-1 * var(--space-xl));
-  bottom: -30px;
-  width: 120px;
-  height: 120px;
+  bottom: calc(-1 * var(--tile-blob-offset));
+  width: var(--tile-blob-size);
+  height: var(--tile-blob-size);
   border-radius: var(--radius-circle);
   background: var(--surface-on-dark-faint);
   pointer-events: none;
@@ -1794,7 +1799,7 @@ button.tile .tile-plus {
   align-items: center;
   gap: var(--space-xs);
   flex: 1;
-  min-width: min(200px, 100%);
+  min-width: min(var(--field-min-compact), 100%);
 }
 
 .nursing-save-form input {
@@ -3002,7 +3007,7 @@ button.tile .tile-plus {
 
 .member-list .member-actions .inline-form {
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
 }
 
 .member-list .member-actions select {
@@ -3542,7 +3547,7 @@ button.tile .tile-plus {
 
 .offline-shell .page-sub,
 .error-shell .page-sub {
-  max-width: 480px;
+  max-width: var(--content-max-narrow);
   margin: var(--space-2xs) 0 var(--space-md);
 }
 
