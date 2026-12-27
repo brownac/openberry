@@ -107,6 +107,7 @@ const WRITE_TOOLS: &[&str] = &[
     "log_medicine",
     "log_temperature",
     "log_milestone",
+    "log_activity",
     "update_event",
     "delete_event",
     "start_sleep_timer",
@@ -503,6 +504,22 @@ pub fn tool_definitions() -> Vec<Value> {
                     "child_id": child_prop(),
                     "started_at": started_prop(),
                     "label": { "type": "string", "description": "Milestone title (max 100 characters)." },
+                    "note": note_prop(),
+                    "utc_offset_minutes": utc_offset_prop(),
+                }),
+                &["started_at", "label"],
+            ),
+            false,
+            false,
+        ),
+        tool(
+            "log_activity",
+            "Log an activity or milestone event for a child.",
+            schema(
+                json!({
+                    "child_id": child_prop(),
+                    "started_at": started_prop(),
+                    "label": { "type": "string", "description": "Activity description (max 120 characters)." },
                     "note": note_prop(),
                     "utc_offset_minutes": utc_offset_prop(),
                 }),
@@ -1616,7 +1633,7 @@ pub async fn call_tool(
         // --- events: write ------------------------------------------------
         "log_sleep" | "log_nursing" | "log_bottle" | "log_diaper" | "log_pumping"
         | "log_solids" | "log_growth" | "log_medicine" | "log_temperature"
-        | "log_milestone" => {
+        | "log_milestone" | "log_activity" => {
             let kind = name.strip_prefix("log_").unwrap();
             if !user.tracks(kind) {
                 return Err(tracker_off(kind));
