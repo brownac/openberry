@@ -440,8 +440,10 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     )
     .await
     .map_err(internal_user_error)?;
+    // Child filters reference children from the old family; clear them so
+    // the moved subscription doesn't silently drop every notification.
     conn.execute(
-        "UPDATE push_subscriptions SET family_id = ?1 WHERE user_id = ?2",
+        "UPDATE push_subscriptions SET family_id = ?1, child_ids = '' WHERE user_id = ?2",
         [family_id, user.id],
     )
     .await
@@ -763,5 +765,71 @@ mod tests {
         assert!(validate_password_change("oldpassword", "short").is_err());
         assert!(validate_password_change("samepassword", "samepassword").is_err());
         assert!(validate_password_change("oldpassword", "newpassword").is_ok());
+    }
+
+    #[tokio::test]
+    async fn join_family_clears_moved_subscription_child_filter() {
+        let dir = std::env::temp_dir().join(format!("openberry-join-family-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db = crate::db::Db::connect(&format!("file:{}", db_path.display()), "")
+            .await
+            .unwrap();
+        let conn = db.conn().unwrap();
+        let now = now_ts();
+
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["A", "AAAA-AAAA", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_a = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["B", "BBBB-BBBB", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_b = conn.last_insert_rowid();
+
+        let hash = hash_password("password123").unwrap();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            libsql::params![family_a, "Alice", "alice@example.com", hash, now],
+        ).await.unwrap();
+        let user_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO children (family_id, name, birth_date, created_at) VALUES (?1, ?2, ?3, ?4)",
+            libsql::params![family_a, "Baby", "2026-01-01", now],
+        ).await.unwrap();
+        let child_a = conn.last_insert_rowid();
+
+        conn.execute(
+            "INSERT INTO push_subscriptions (
+                user_id, family_id, device_id, endpoint, p256dh, auth_secret, label,
+                enabled, notify_others, notify_self_other_devices, notify_origin_device,
+                notify_external_self, notify_import_summary, child_ids, detail_level,
+                show_child_name, show_actor_name, show_details, show_free_text,
+                time_style, badge_mode, badge_count, quiet_start_minutes, quiet_end_minutes,
+                quiet_mode, tz_offset_minutes, created_at, last_seen_at
+            ) VALUES (
+                ?1, ?2, 'dev1', 'https://push.example/sub', 'p', 'a', 'Phone',
+                1, 1, 0, 0, 1, 0, ?3, 'standard',
+                1, 1, 1, 0,
+                'clock', 'count', 0, NULL, NULL,
+                'defer', 0, ?4, ?4
+            )",
+            libsql::params![user_id, family_a, child_a.to_string(), now],
+        ).await.unwrap();
+
+        let user = load_user_by_id_conn(&conn, user_id).await.unwrap().unwrap();
+        join_family(&db, &user, "BBBB-BBBB").await.unwrap();
+
+        let mut rows = conn.query("SELECT family_id, child_ids FROM push_subscriptions WHERE user_id = ?1", [user_id]).await.unwrap();
+        let row = rows.next().await.unwrap().unwrap();
+        let moved_family: i64 = row.get(0).unwrap();
+        let child_ids: String = row.get(1).unwrap();
+        assert_eq!(moved_family, family_b);
+        assert_eq!(child_ids, "");
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_dir(&dir);
     }
 }
