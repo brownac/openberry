@@ -478,6 +478,7 @@ async fn render_reports_page(
         children => Serde(views),
         selected_child => Serde(selected_view),
         reports => Serde(reports),
+        can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };
     let html = maybe_fragment(headers, render(state, "reports.html", ctx)?);

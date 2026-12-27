@@ -12,12 +12,36 @@ use crate::db::{self, Db};
 pub const SESSION_COOKIE: &str = "session";
 pub const SESSION_TTL_SECS: i64 = 30 * 24 * 60 * 60;
 
+pub const ROLE_OWNER: &str = "owner";
+pub const ROLE_EDITOR: &str = "editor";
+pub const ROLE_VIEWER: &str = "viewer";
+
+/// Parses a stored or submitted role. Unknown values are rejected so a typo
+/// can never turn into a role check bypass.
+pub fn normalize_role(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        ROLE_OWNER => Some(ROLE_OWNER),
+        ROLE_EDITOR => Some(ROLE_EDITOR),
+        ROLE_VIEWER => Some(ROLE_VIEWER),
+        _ => None,
+    }
+}
+
+pub fn role_label(role: &str) -> &'static str {
+    match normalize_role(role) {
+        Some(ROLE_OWNER) => "Owner",
+        Some(ROLE_EDITOR) => "Editor",
+        _ => "View only",
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct CurrentUser {
     pub id: i64,
     pub family_id: i64,
     pub name: String,
     pub email: String,
+    pub role: String,
     pub family_name: String,
     pub invite_code: String,
     pub units: String,
@@ -32,6 +56,20 @@ impl CurrentUser {
 
     pub fn tracks(&self, kind: &str) -> bool {
         self.tracked_kinds.iter().any(|tracked| tracked == kind)
+    }
+
+    pub fn is_owner(&self) -> bool {
+        self.role == ROLE_OWNER
+    }
+
+    /// Owners and editors can create, edit, delete logs and run timers.
+    /// View-only caregivers cannot.
+    pub fn can_write(&self) -> bool {
+        matches!(self.role.as_str(), ROLE_OWNER | ROLE_EDITOR)
+    }
+
+    pub fn role_label(&self) -> &'static str {
+        role_label(&self.role)
     }
 }
 
@@ -218,7 +256,7 @@ pub(crate) async fn load_user_by_id_conn(
 ) -> Result<Option<CurrentUser>, String> {
     let mut rows = conn
         .query(
-            "SELECT u.id, u.family_id, u.name, u.email, f.name, f.invite_code, f.units, f.tracked_kinds
+            "SELECT u.id, u.family_id, u.name, u.email, u.role, f.name, f.invite_code, f.units, f.tracked_kinds
              FROM users u JOIN families f ON f.id = u.family_id
              WHERE u.id = ?1 LIMIT 1",
             [user_id],
@@ -235,16 +273,18 @@ pub(crate) async fn load_user_by_id_conn(
         return Ok(None);
     };
     let name: String = row.get(2).map_err(internal_user_error)?;
-    let tracked_raw: Option<String> = row.get(7).map_err(internal_user_error)?;
+    let role_raw: String = row.get(4).map_err(internal_user_error)?;
+    let tracked_raw: Option<String> = row.get(8).map_err(internal_user_error)?;
     Ok(Some(CurrentUser {
         id: row.get(0).map_err(internal_user_error)?,
         family_id: row.get(1).map_err(internal_user_error)?,
         initial: social_initial(&name),
         name,
         email: row.get(3).map_err(internal_user_error)?,
-        family_name: row.get(4).map_err(internal_user_error)?,
-        invite_code: row.get(5).map_err(internal_user_error)?,
-        units: row.get(6).map_err(internal_user_error)?,
+        role: normalize_role(&role_raw).unwrap_or(ROLE_VIEWER).to_string(),
+        family_name: row.get(5).map_err(internal_user_error)?,
+        invite_code: row.get(6).map_err(internal_user_error)?,
+        units: row.get(7).map_err(internal_user_error)?,
         tracked_kinds: tracked_raw
             .as_deref()
             .map(db::parse_tracked_kinds)
@@ -283,23 +323,24 @@ pub async fn signup(
 
     let now = now_ts();
     let invite_trimmed = invite_input.trim();
-    let family_id = if invite_trimmed.is_empty() {
+    let (family_id, role) = if invite_trimmed.is_empty() {
         let family_name = format!("{name}'s family");
-        create_family(&conn, &family_name, now).await?.0
+        (create_family(&conn, &family_name, now).await?.0, ROLE_OWNER)
     } else {
         let code = normalize_invite(invite_trimmed)
             .ok_or_else(|| "Enter a valid invite code, like ABCD-EFGH.".to_string())?;
-        family_id_by_code(&conn, &code)
+        let family_id = family_id_by_code(&conn, &code)
             .await?
-            .ok_or_else(|| "That invite code was not found.".to_string())?
+            .ok_or_else(|| "That invite code was not found.".to_string())?;
+        (family_id, ROLE_EDITOR)
     };
 
     let password_hash = hash_password(password)?;
     let inserted = conn
         .execute(
-            "INSERT INTO users (family_id, name, email, password_hash, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![family_id, name.as_str(), email.as_str(), password_hash.as_str(), now],
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![family_id, name.as_str(), email.as_str(), password_hash.as_str(), role, now],
         )
         .await;
     if let Err(err) = inserted {
@@ -424,9 +465,29 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     let family_id = family_id_by_code(&conn, &code)
         .await?
         .ok_or_else(|| "That invite code was not found.".to_string())?;
+    if user.is_owner() {
+        let mut rows = conn
+            .query(
+                "SELECT
+                    (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2),
+                    (SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2 AND role = 'owner')",
+                params![user.family_id, user.id],
+            )
+            .await
+            .map_err(internal_user_error)?;
+        if let Some(row) = rows.next().await.map_err(internal_user_error)? {
+            let other_members: i64 = row.get(0).map_err(internal_user_error)?;
+            let other_owners: i64 = row.get(1).map_err(internal_user_error)?;
+            if other_members > 0 && other_owners == 0 {
+                return Err("You are the last owner of this family. Make another caregiver an owner before joining another family.".to_string());
+            }
+        }
+    }
+    // Joining another family starts as an editor; that family's owners can
+    // change the role afterwards.
     conn.execute(
-        "UPDATE users SET family_id = ?1 WHERE id = ?2",
-        [family_id, user.id],
+        "UPDATE users SET family_id = ?1, role = ?2 WHERE id = ?3",
+        params![family_id, ROLE_EDITOR, user.id],
     )
     .await
     .map_err(internal_user_error)?;
@@ -635,25 +696,7 @@ pub async fn delete_account(
 
     match deletion_scope(remaining) {
         DeletionScope::AccountOnly => {
-            let statements = [
-                "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
-                "DELETE FROM push_rules WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
-                "DELETE FROM push_subscriptions WHERE user_id = ?1",
-                "DELETE FROM push_clears WHERE user_id = ?1",
-                "DELETE FROM oauth_access_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
-                "DELETE FROM oauth_refresh_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
-                "DELETE FROM oauth_auth_codes WHERE user_id = ?1 OR grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
-                "DELETE FROM oauth_grants WHERE user_id = ?1",
-                "DELETE FROM sessions WHERE user_id = ?1",
-                "DELETE FROM import_previews WHERE user_id = ?1",
-                "DELETE FROM jobs WHERE user_id = ?1",
-                "DELETE FROM users WHERE id = ?1",
-            ];
-            for sql in statements {
-                conn.execute(sql, [user.id])
-                    .await
-                    .map_err(internal_user_error)?;
-            }
+            delete_user_account_rows(&conn, user.id).await?;
         }
         DeletionScope::Family => {
             let family_members = "SELECT id FROM users WHERE family_id = ?1";
@@ -699,6 +742,121 @@ pub async fn delete_account(
     Ok(())
 }
 
+/// Removes a user's own rows while keeping the family and its logs. Shared
+/// by self-service account deletion and by an owner removing a caregiver.
+async fn delete_user_account_rows(conn: &Connection, user_id: i64) -> Result<(), String> {
+    let statements = [
+        "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
+        "DELETE FROM push_rules WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
+        "DELETE FROM push_subscriptions WHERE user_id = ?1",
+        "DELETE FROM push_clears WHERE user_id = ?1",
+        "DELETE FROM oauth_access_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+        "DELETE FROM oauth_refresh_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+        "DELETE FROM oauth_auth_codes WHERE user_id = ?1 OR grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?1)",
+        "DELETE FROM oauth_grants WHERE user_id = ?1",
+        "DELETE FROM sessions WHERE user_id = ?1",
+        "DELETE FROM import_previews WHERE user_id = ?1",
+        "DELETE FROM jobs WHERE user_id = ?1",
+        "DELETE FROM users WHERE id = ?1",
+    ];
+    for sql in statements {
+        conn.execute(sql, [user_id])
+            .await
+            .map_err(internal_user_error)?;
+    }
+    Ok(())
+}
+
+async fn member_role(conn: &Connection, family_id: i64, member_id: i64) -> Result<Option<String>, String> {
+    let mut rows = conn
+        .query(
+            "SELECT role FROM users WHERE id = ?1 AND family_id = ?2 LIMIT 1",
+            params![member_id, family_id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    match rows.next().await.map_err(internal_user_error)? {
+        Some(row) => row.get::<String>(0).map(Some).map_err(internal_user_error),
+        None => Ok(None),
+    }
+}
+
+async fn other_owner_count(conn: &Connection, family_id: i64, member_id: i64) -> Result<i64, String> {
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2 AND role = 'owner'",
+            params![family_id, member_id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    match rows.next().await.map_err(internal_user_error)? {
+        Some(row) => row.get::<i64>(0).map_err(internal_user_error),
+        None => Ok(0),
+    }
+}
+
+/// Changes a caregiver's role. Only owners can do this, and the family must
+/// always keep at least one owner.
+pub async fn update_member_role(
+    db: &Db,
+    actor: &CurrentUser,
+    member_id: i64,
+    role_raw: &str,
+) -> Result<(), String> {
+    if !actor.is_owner() {
+        return Err("Only a family owner can change roles.".to_string());
+    }
+    let role = normalize_role(role_raw).ok_or_else(|| "Choose a valid role.".to_string())?;
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let Some(current) = member_role(&conn, actor.family_id, member_id).await? else {
+        return Err("That caregiver was not found in this family.".to_string());
+    };
+    let current = normalize_role(&current).unwrap_or(ROLE_VIEWER);
+    if current == role {
+        return Ok(());
+    }
+    if current == ROLE_OWNER && role != ROLE_OWNER {
+        if other_owner_count(&conn, actor.family_id, member_id).await? == 0 {
+            return Err("A family needs at least one owner. Make another caregiver an owner first.".to_string());
+        }
+    }
+    conn.execute(
+        "UPDATE users SET role = ?1 WHERE id = ?2 AND family_id = ?3",
+        params![role, member_id, actor.family_id],
+    )
+    .await
+    .map_err(internal_user_error)?;
+    Ok(())
+}
+
+/// Removes another caregiver from the family. Their account, sessions,
+/// connected apps and push devices are deleted; the family and its logs stay.
+pub async fn remove_member(db: &Db, actor: &CurrentUser, member_id: i64) -> Result<(), String> {
+    if !actor.is_owner() {
+        return Err("Only a family owner can remove caregivers.".to_string());
+    }
+    if member_id == actor.id {
+        return Err("Use Delete account to remove your own account.".to_string());
+    }
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    let Some(current) = member_role(&conn, actor.family_id, member_id).await? else {
+        return Err("That caregiver was not found in this family.".to_string());
+    };
+    if normalize_role(&current) == Some(ROLE_OWNER) {
+        if other_owner_count(&conn, actor.family_id, member_id).await? == 0 {
+            return Err("A family needs at least one owner. Make another caregiver an owner first.".to_string());
+        }
+    }
+    delete_user_account_rows(&conn, member_id).await?;
+    Ok(())
+}
+
 pub async fn update_tracked_kinds(
     db: &Db,
     user: &CurrentUser,
@@ -721,6 +879,35 @@ pub async fn update_tracked_kinds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roles_normalize_and_map_to_permissions() {
+        assert_eq!(normalize_role("owner"), Some(ROLE_OWNER));
+        assert_eq!(normalize_role(" EDITOR "), Some(ROLE_EDITOR));
+        assert_eq!(normalize_role("viewer"), Some(ROLE_VIEWER));
+        assert_eq!(normalize_role("admin"), None);
+        assert_eq!(role_label("viewer"), "View only");
+        let mut user = CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            role: ROLE_VIEWER.to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: Vec::new(),
+            initial: "A".to_string(),
+        };
+        assert!(!user.can_write());
+        assert!(!user.is_owner());
+        user.role = ROLE_EDITOR.to_string();
+        assert!(user.can_write());
+        assert!(!user.is_owner());
+        user.role = ROLE_OWNER.to_string();
+        assert!(user.can_write());
+        assert!(user.is_owner());
+    }
 
     #[test]
     fn invite_codes_are_normalized() {

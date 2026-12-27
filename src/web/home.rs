@@ -482,6 +482,7 @@ async fn render_home_page(
         children => Serde(views),
         selected_child => Serde(selected_view),
         home => Serde(home),
+        can_write => user.can_write(),
         child_error => child_error,
         home_error => home_error,
         today_date => today_date,
@@ -512,7 +513,11 @@ pub(super) async fn home_content_partial(
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
     let home = build_home_view(&conn, user, child, offset, now).await?;
-    let html = render(state, "home_content.html", context! { home => Serde(home) })?;
+    let html = render(
+        state,
+        "home_content.html",
+        context! { home => Serde(home), can_write => user.can_write() },
+    )?;
     let mut response = Html(html).into_response();
     if let Some(message) = toast {
         set_header(&mut response, "hx-trigger", &trigger(message, true));

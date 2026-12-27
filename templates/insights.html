@@ -125,12 +125,14 @@
         <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
+      {% if can_write %}
       <div class="log-actions">
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit growth entry"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
         <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete growth entry"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -145,6 +147,7 @@
     <span>Milestones you've saved</span>
   </div>
   {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+  {% if can_write %}
   <form class="milestone-form" method="post" action="/events">
     <input type="hidden" name="kind" value="milestone">
     <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
@@ -152,6 +155,7 @@
     <label>Note <input type="text" name="note" maxlength="500" placeholder="What happened?"></label>
     <button type="submit" class="btn btn-primary">Save milestone</button>
   </form>
+  {% endif %}
   {% if insights.milestones %}
   <ul class="log-list milestone-list">
     {% for event in insights.milestones %}
@@ -163,12 +167,14 @@
         <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
+      {% if can_write %}
       <div class="log-actions">
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit milestone"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
         <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -187,7 +193,7 @@
   <span class="eyebrow">No child profile yet</span>
   <h2>Add a child to see insights</h2>
   <p>Weekly averages, guidance for your child's age, and milestones appear here once you add a child.</p>
-  <a class="btn btn-primary" href="/app">Add a child</a>
+  {% if can_write %}<a class="btn btn-primary" href="/app">Add a child</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

@@ -204,7 +204,7 @@ async fn preview_huckleberry_import(
     render_import_review_page(state, user, &child, offset, view)
         .await
         .map_err(|err| match err {
-            AppError::BadRequest(message) => message,
+            AppError::BadRequest(message) | AppError::Forbidden(message) => message,
             AppError::Internal(detail) => detail,
             AppError::NotFound => "Import review not found.".to_string(),
         })
@@ -533,6 +533,7 @@ mod tests {
             family_id,
             name: "A".to_string(),
             email: "a@example.com".to_string(),
+            role: crate::auth::ROLE_OWNER.to_string(),
             family_name: "F".to_string(),
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),

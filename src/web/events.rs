@@ -854,6 +854,7 @@ mod tests {
             family_id: 2,
             name: "Test".to_string(),
             email: "t@example.com".to_string(),
+            role: crate::auth::ROLE_OWNER.to_string(),
             family_name: "Family".to_string(),
             invite_code: "abc".to_string(),
             units: "imperial".to_string(),

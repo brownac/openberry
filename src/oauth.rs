@@ -365,7 +365,9 @@ impl TokenAuth {
     }
 
     pub fn has_write(&self) -> bool {
-        self.scopes.iter().any(|s| s == WRITE_SCOPE)
+        // A view-only caregiver never gets write access, even from a token
+        // that was issued before their role changed.
+        self.user.can_write() && self.scopes.iter().any(|s| s == WRITE_SCOPE)
     }
 }
 
@@ -926,6 +928,12 @@ fn consent_page(
     } else {
         ""
     };
+    let write_disabled = if user.can_write() { "" } else { " disabled" };
+    let role_hint = if user.can_write() {
+        ""
+    } else {
+        "<p class=\"field-hint\">View-only caregivers can only grant read access.</p>"
+    };
     let hidden = |name: &str, value: &str| {
         format!(
             "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
@@ -944,8 +952,9 @@ fn consent_page(
          {h_client}{h_redirect}{h_state}{h_challenge}{h_method}{h_resource}\
          <label class=\"tracking-option\"><input type=\"checkbox\" name=\"scope\" value=\"read\"{read_checked}> \
          <span class=\"tracking-option-copy\"><strong>Read</strong><small>Children, logs (sleep, feeds, diapers and more), reports, insights and timers.</small></span></label>\
-         <label class=\"tracking-option\"><input type=\"checkbox\" name=\"scope\" value=\"write\"{write_checked}> \
+         <label class=\"tracking-option\"><input type=\"checkbox\" name=\"scope\" value=\"write\"{write_checked}{write_disabled}> \
          <span class=\"tracking-option-copy\"><strong>Write</strong><small>Create and delete logs, run timers, and change family settings.</small></span></label>\
+         {role_hint}\
          <p class=\"field-hint\">Access lasts about a year of activity and can be revoked any time in Settings → Connected AI apps. The AI client receives your baby-tracking data in its responses.</p>\
          <button type=\"submit\" name=\"decision\" value=\"allow\" class=\"btn btn-primary btn-block\">Allow</button>\
          <button type=\"submit\" name=\"decision\" value=\"deny\" class=\"btn btn-ghost btn-block\">Deny</button>\
@@ -961,6 +970,8 @@ fn consent_page(
         h_resource = hidden("resource", &request.resource),
         read_checked = read_checked,
         write_checked = write_checked,
+        write_disabled = write_disabled,
+        role_hint = role_hint,
     )
 }
 
@@ -988,7 +999,7 @@ pub async fn authorize_get(
         Ok(conn) => conn,
         Err(_) => return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "try again"),
     };
-    let request = match validate_authorize(&conn, &base, &query).await {
+    let mut request = match validate_authorize(&conn, &base, &query).await {
         Ok(request) => request,
         Err(response) => return response,
     };
@@ -1004,6 +1015,17 @@ pub async fn authorize_get(
         }
         Err(_) => return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "try again"),
     };
+    if !user.can_write() {
+        request.scopes.retain(|scope| scope != WRITE_SCOPE);
+        if request.scopes.is_empty() {
+            return redirect_error(
+                &request.redirect_uri,
+                "invalid_scope",
+                "View-only caregivers can only grant read access.",
+                &request.state,
+            );
+        }
+    }
     // Skip the consent screen when an active grant already covers the ask.
     if let Ok(Some(grant)) = find_active_grant(&conn, user.id, &request.client.client_id, &request.resource, now).await {
         if scopes_superset(&grant.scope, &request.scopes) {
@@ -1096,7 +1118,10 @@ pub async fn authorize_post(
         .filter(|(k, _)| k == "scope")
         .map(|(_, v)| v.clone())
         .collect();
-    let scopes = normalize_scopes(&submitted_raw.join(" "));
+    let mut scopes = normalize_scopes(&submitted_raw.join(" "));
+    if !user.can_write() {
+        scopes.retain(|scope| scope != WRITE_SCOPE);
+    }
     if scopes.is_empty() || !scopes_subset(&scopes, &request.scopes) {
         return redirect_error(
             &request.redirect_uri,
@@ -1641,6 +1666,37 @@ mod tests {
         let mut expired = grant.clone();
         expired.refresh_expires_at = now;
         assert!(!expired.is_active(now));
+    }
+
+    fn token_auth(role: &str, scopes: Vec<String>) -> TokenAuth {
+        TokenAuth {
+            user: CurrentUser {
+                id: 1,
+                family_id: 2,
+                name: "A".to_string(),
+                email: "a@example.com".to_string(),
+                role: role.to_string(),
+                family_name: "F".to_string(),
+                invite_code: "ABCD-EFGH".to_string(),
+                units: "metric".to_string(),
+                tracked_kinds: Vec::new(),
+                initial: "A".to_string(),
+            },
+            grant_id: 3,
+            client_id: "client".to_string(),
+            scopes,
+            resource: "https://example.com/mcp".to_string(),
+        }
+    }
+
+    #[test]
+    fn viewer_tokens_are_read_only_even_with_write_scope() {
+        let scopes = vec![READ_SCOPE.to_string(), WRITE_SCOPE.to_string()];
+        let viewer = token_auth(auth::ROLE_VIEWER, scopes.clone());
+        assert!(viewer.has_read());
+        assert!(!viewer.has_write());
+        let editor = token_auth(auth::ROLE_EDITOR, scopes);
+        assert!(editor.has_write());
     }
 
     #[test]

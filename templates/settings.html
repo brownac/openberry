@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Settings</h1>
-    <p class="page-sub">{{ user.name }} · {{ user.email }}</p>
+    <p class="page-sub">{{ user.name }} · {{ user.email }} · {{ settings.my_role_label }}</p>
   </div>
 </div>
 
@@ -25,6 +25,7 @@
         <h2>Family</h2>
         <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
       </div>
+      {% if settings.can_manage_family %}
       <form class="inline-form" method="post" action="/settings/family" data-settings-form>
         <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
         <button type="submit" class="btn btn-secondary">Save</button>
@@ -38,16 +39,37 @@
           <button type="button" class="btn btn-small btn-secondary" data-copy="#invite-link" data-copy-message="Invite link copied.">Copy link</button>
         </div>
         <span id="invite-link" data-origin-path="/signup?invite_code={{ user.invite_code }}" hidden></span>
-        <p class="field-hint">Share the code or link with another caregiver. They can enter it when they sign up, or join from this page.</p>
+        <p class="field-hint">Share the code or link with another caregiver. New caregivers start as editors; change their role below to let someone view logs only.</p>
       </div>
+      {% else %}
+      <p class="field-hint">Family name: <strong>{{ user.family_name }}</strong></p>
+      {% endif %}
 
       <ul class="member-list">
         {% for member in settings.members %}
         <li>
           <span class="avatar avatar-small">{{ member.initial }}</span>
-          <div>
+          <div class="member-info">
             <strong>{{ member.name }}{% if member.is_you %} <em>you</em>{% endif %}</strong>
-            <small>{{ member.email }}</small>
+            <small>{{ member.role_label }} · {{ member.email }}</small>
+            {% if settings.can_manage_family %}
+            <div class="member-actions">
+              <form class="inline-form" method="post" action="/settings/caregivers/{{ member.id }}/role">
+                <label class="sr-only" for="role-{{ member.id }}">Role for {{ member.name }}</label>
+                <select id="role-{{ member.id }}" name="role">
+                  <option value="owner"{% if member.role == 'owner' %} selected{% endif %}>Owner</option>
+                  <option value="editor"{% if member.role == 'editor' %} selected{% endif %}>Editor</option>
+                  <option value="viewer"{% if member.role == 'viewer' %} selected{% endif %}>View only</option>
+                </select>
+                <button type="submit" class="btn btn-small btn-secondary">Save role</button>
+              </form>
+              {% if not member.is_you %}
+              <form method="post" action="/settings/caregivers/{{ member.id }}/remove" onsubmit="return confirm('Remove {{ member.name }} from this family? Their account is deleted and logs stay.');">
+                <button type="submit" class="btn btn-small btn-danger">Remove</button>
+              </form>
+              {% endif %}
+            </div>
+            {% endif %}
           </div>
         </li>
         {% endfor %}
@@ -77,6 +99,7 @@
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
+            {% if settings.can_manage_family %}
             <details class="child-edit-details">
               <summary>Edit {{ child.name }}</summary>
               <form class="inline-form" method="post" action="/children/{{ child.id }}">
@@ -95,12 +118,14 @@
                 <button type="submit" class="btn btn-small btn-danger">Delete child</button>
               </form>
             </details>
+            {% endif %}
           </div>
         </li>
         {% endfor %}
       </ul>
       {% endif %}
 
+      {% if settings.can_manage_family %}
       <form class="form-card compact" method="post" action="/children">
         <input type="hidden" name="next" value="/settings">
         <span class="eyebrow">Add a child</span>
@@ -110,6 +135,7 @@
         </div>
         <button type="submit" class="btn btn-secondary">Add child</button>
       </form>
+      {% endif %}
     </section>
   </div>
 </div>
@@ -121,6 +147,7 @@
         <h2>Units</h2>
         <span>Used for all logs</span>
       </div>
+      {% if settings.can_manage_family %}
       <form method="post" action="/settings/units" class="unit-form" data-settings-form>
         <label class="segment">
           <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
@@ -132,6 +159,9 @@
         </label>
         <button type="submit" class="btn btn-secondary">Save units</button>
       </form>
+      {% else %}
+      <p class="field-hint">{% if settings.is_metric %}Metric (ml, kg, cm, °C){% else %}Imperial (oz, lb, in, °F){% endif %}</p>
+      {% endif %}
     </section>
 
     <section class="card tracking-card">
@@ -139,6 +169,7 @@
         <h2>What to track</h2>
         <span>Applies to all children</span>
       </div>
+      {% if settings.can_manage_family %}
       <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
       <form method="post" action="/settings/tracking" class="tracking-form" data-settings-form>
         <div class="tracking-list">
@@ -151,6 +182,18 @@
         </div>
         <button type="submit" class="btn btn-secondary">Save trackers</button>
       </form>
+      {% else %}
+      <p class="field-hint">Only a family owner can change what is tracked.</p>
+      <div class="tracking-list">
+        {% for option in settings.tracking_options %}
+        {% if option.enabled %}
+        <div class="tracking-option">
+          <span class="tracking-option-copy"><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
     </section>
 
     <section class="card import-card card-wide">
@@ -158,6 +201,7 @@
         <h2>Import from Huckleberry</h2>
         <span>CSV export</span>
       </div>
+      {% if settings.can_write %}
       <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
       <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
       <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
@@ -178,6 +222,9 @@
       {% include "import_jobs.html" %}
       {% else %}
       <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      {% endif %}
+      {% else %}
+      <p class="field-hint">View-only caregivers cannot import logs.</p>
       {% endif %}
     </section>
 

@@ -32,7 +32,7 @@
   <div class="home-grid">
     <div class="home-main">
       <div class="section-head">
-        <h2>Log an activity</h2>
+        <h2>{% if can_write %}Log an activity{% else %}Activity{% endif %}</h2>
         <span>{{ home.age_label }}</span>
       </div>
 
@@ -44,27 +44,31 @@
               <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-moon"></use></svg></span>
               <span class="tile-title">Sleep</span>
             </div>
-            <button type="button" class="tile-plus" data-open-dialog="log-sleep" aria-label="Log a past sleep">+</button>
+            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-sleep" aria-label="Log a past sleep">+</button>{% endif %}
           </div>
-          <div class="sleep-body" data-sleep-idle>
+          <div class="sleep-body" data-sleep-idle {% if not can_write and home.sleep.timer_started_at %}hidden{% endif %}>
             <div class="sleep-copy">
               <strong class="sleep-headline">{{ home.sleep.headline }}</strong>
               <span class="tile-sub">{{ home.sleep.summary }}</span>
             </div>
+            {% if can_write %}
             <button type="button" class="sleep-action" data-sleep-start>
               <svg aria-hidden="true"><use href="/static/icons.svg#i-moon"></use></svg>Start sleep
             </button>
+            {% endif %}
           </div>
-          <div class="sleep-body" data-sleep-active hidden>
+          <div class="sleep-body" data-sleep-active {% if not can_write and not home.sleep.timer_started_at %}hidden{% endif %}>
             <div class="sleep-copy">
               <strong class="sleep-headline">Asleep now</strong>
               <span class="tile-sub" data-sleep-started></span>
             </div>
+            {% if can_write %}
             <form data-sleep-commit-form>
               <button type="submit" class="sleep-action is-awake">
                 <svg aria-hidden="true"><use href="/static/icons.svg#i-sun"></use></svg><span data-sleep-action-label>Wake up</span>
               </button>
             </form>
+            {% endif %}
           </div>
           <div class="sleep-timer" data-sleep-elapsed hidden>00:00:00</div>
         </article>
@@ -79,6 +83,15 @@
             </div>
             <span class="tile-sub" data-nursing-summary hidden></span>
           </div>
+          {% if not can_write %}
+          <div class="nursing-body">
+            <div class="sleep-copy">
+              <strong class="sleep-headline">Nursing timer</strong>
+              <span class="tile-sub">{% if home.nursing.timer %}Timer running{% else %}{{ home.nursing.summary }}{% endif %}</span>
+            </div>
+          </div>
+          {% endif %}
+          {% if can_write %}
           <div data-nursing-idle>
             <div class="nursing-body">
               <div class="sleep-copy">
@@ -115,21 +128,30 @@
             </div>
             <div class="form-error" id="nursing-error" aria-live="polite"></div>
           </div>
+          {% endif %}
         </article>
         {% endif %}
 
         {% for tile in home.tiles %}
+        {% if can_write %}
         <button type="button" class="tile tile-{{ tile.kind }}" data-open-dialog="log-{{ tile.kind }}">
           <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ tile.kind }}"></use></svg></span>
           <span class="tile-title">{{ tile.title }}</span>
           <span class="tile-sub">{{ tile.summary }}</span>
           <span class="tile-plus" aria-hidden="true">+</span>
         </button>
+        {% else %}
+        <div class="tile tile-{{ tile.kind }} is-readonly">
+          <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ tile.kind }}"></use></svg></span>
+          <span class="tile-title">{{ tile.title }}</span>
+          <span class="tile-sub">{{ tile.summary }}</span>
+        </div>
+        {% endif %}
         {% endfor %}
       </div>
 
       {% if not home.tracking.any %}
-      <p class="empty-note">All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.</p>
+      <p class="empty-note">{% if can_write %}All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.{% else %}All trackers are turned off.{% endif %}</p>
       {% endif %}
     </div>
 
@@ -216,17 +238,19 @@
               <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at and event.kind == 'milestone' %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</span>
               {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
             </div>
+            {% if can_write %}
             <div class="log-actions">
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
               <form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Delete this log?">
                 <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
               </form>
             </div>
+            {% endif %}
           </li>
           {% endfor %}
         </ul>
         {% else %}
-        <p class="empty-note">Nothing logged yet. Tap a tile to start.</p>
+        <p class="empty-note">{% if can_write %}Nothing logged yet. Tap a tile to start.{% else %}Nothing logged yet.{% endif %}</p>
         {% endif %}
       </section>
 
@@ -239,6 +263,7 @@
     </aside>
   </div>
 
+  {% if can_write %}
   {% if home.tracking.sleep %}
   {# ---------------- Sleep dialog ---------------- #}
   <dialog id="log-sleep" class="log-dialog" aria-labelledby="log-sleep-title">
@@ -487,5 +512,6 @@
       <button type="submit" class="btn btn-primary btn-block">Save milestone</button>
     </form>
   </dialog>
+  {% endif %}
   {% endif %}
 </div>

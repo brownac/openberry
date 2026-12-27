@@ -19,7 +19,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
-    Router,
+    Extension, Router,
 };
 use tower_http::trace::TraceLayer;
 
@@ -43,9 +43,9 @@ use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
 use reports::{export_csv, export_json, reports_page};
 use settings::{
-    change_password, delete_account, delete_child, join_family, settings_page, update_child,
-    update_family_name,
-    update_tracking, update_units, update_user_name,
+    change_password, delete_account, delete_child, join_family, remove_member, settings_page,
+    update_child, update_family_name, update_member_role, update_tracking, update_units,
+    update_user_name,
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
@@ -91,17 +91,24 @@ impl AppState {
 }
 
 pub fn router(state: AppState) -> Router {
-    let protected = Router::new()
-        .route("/app", get(app_home))
+    // Owner-only: family-wide settings, children and caregiver management.
+    let owner_only = Router::new()
         .route("/children", post(create_child))
-        .route("/children/select", post(select_child))
         .route("/children/{id}", post(update_child))
         .route("/children/{id}/delete", post(delete_child))
+        .route("/settings/family", post(update_family_name))
+        .route("/settings/units", post(update_units))
+        .route("/settings/tracking", post(update_tracking))
+        .route("/settings/caregivers/{id}/role", post(update_member_role))
+        .route("/settings/caregivers/{id}/remove", post(remove_member))
+        .route_layer(middleware::from_fn(require_owner));
+
+    // Owner and editor: logs, timers and imports.
+    let writer_only = Router::new()
         .route("/events", post(create_event))
         .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))
         .route("/nursing/discard", post(nursing_discard))
-        .route("/timers/state", get(timer_state))
         .route("/timers/sleep/start", post(sleep_start))
         .route("/timers/sleep/wake", post(sleep_wake))
         .route("/timers/nursing/start", post(nursing_timer_start))
@@ -111,6 +118,18 @@ pub fn router(state: AppState) -> Router {
         .route("/events/{id}/edit", get(edit_event_page))
         .route("/events/{id}", post(update_event))
         .route("/events/{id}/delete", post(delete_event))
+        .route(
+            "/settings/import",
+            post(import_csv).layer(DefaultBodyLimit::max(importer::MAX_IMPORT_BYTES + 1024 * 1024)),
+        )
+        .route("/settings/import/confirm", post(import_confirm))
+        .route("/settings/import/cancel", post(import_cancel))
+        .route_layer(middleware::from_fn(require_write));
+
+    let protected = Router::new()
+        .route("/app", get(app_home))
+        .route("/children/select", post(select_child))
+        .route("/timers/state", get(timer_state))
         .route("/reports", get(reports_page))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
@@ -120,16 +139,7 @@ pub fn router(state: AppState) -> Router {
         .route("/settings/name", post(update_user_name))
         .route("/settings/password", post(change_password))
         .route("/settings/account/delete", post(delete_account))
-        .route("/settings/family", post(update_family_name))
-        .route("/settings/units", post(update_units))
-        .route("/settings/tracking", post(update_tracking))
         .route("/settings/join", post(join_family))
-        .route(
-            "/settings/import",
-            post(import_csv).layer(DefaultBodyLimit::max(importer::MAX_IMPORT_BYTES + 1024 * 1024)),
-        )
-        .route("/settings/import/confirm", post(import_confirm))
-        .route("/settings/import/cancel", post(import_cancel))
         .route("/settings/import/jobs", get(import_jobs_partial))
         .route("/settings/connections/{id}/revoke", post(oauth::revoke_connection))
         .route("/push/subscriptions", post(push_subscribe))
@@ -143,6 +153,8 @@ pub fn router(state: AppState) -> Router {
         .route("/push/subscriptions/by-id/{id}/delete", post(delete_by_id))
         .route("/push/test", post(test_notification))
         .route("/logout", post(logout))
+        .merge(owner_only)
+        .merge(writer_only)
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     let mut router = Router::new()
@@ -176,8 +188,33 @@ pub fn router(state: AppState) -> Router {
 }
 
 // ---------------------------------------------------------------------------
-// Authentication middleware
+// Authentication and role middleware
 // ---------------------------------------------------------------------------
+
+async fn require_owner(
+    Extension(user): Extension<auth::CurrentUser>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if user.is_owner() {
+        next.run(request).await
+    } else {
+        AppError::Forbidden("Only a family owner can change this.".to_string()).into_response()
+    }
+}
+
+async fn require_write(
+    Extension(user): Extension<auth::CurrentUser>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if user.can_write() {
+        next.run(request).await
+    } else {
+        AppError::Forbidden("View-only caregivers cannot make changes.".to_string())
+            .into_response()
+    }
+}
 
 async fn require_auth(
     State(state): State<AppState>,

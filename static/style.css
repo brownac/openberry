@@ -1476,6 +1476,16 @@ input[type="radio"]:focus-visible {
   box-shadow: var(--shadow-hover);
 }
 
+.tile.is-readonly {
+  cursor: default;
+}
+
+.tile.is-readonly:hover,
+.tile.is-readonly:active {
+  transform: none;
+  box-shadow: var(--shadow-sm);
+}
+
 .tile:active {
   transform: translateY(0) scale(0.99);
 }
@@ -2955,6 +2965,23 @@ button.tile .tile-plus {
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--color-accent);
+}
+
+.member-list .member-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.member-list .member-actions .inline-form {
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.member-list .member-actions select {
+  width: auto;
 }
 
 .child-avatar {

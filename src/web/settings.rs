@@ -21,10 +21,13 @@ use crate::push;
 
 #[derive(Clone, Debug, Serialize)]
 struct MemberView {
+    id: i64,
     name: String,
     email: String,
     initial: String,
     is_you: bool,
+    role: String,
+    role_label: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,6 +51,9 @@ struct SettingsView {
     members: Vec<MemberView>,
     children: Vec<domain::ChildView>,
     is_metric: bool,
+    can_manage_family: bool,
+    can_write: bool,
+    my_role_label: String,
     tracking_options: Vec<TrackingOptionView>,
     connections: Vec<ConnectionView>,
     error: String,
@@ -123,8 +129,11 @@ pub(super) async fn render_settings_page(
         .await?
         .into_iter()
         .map(|member| MemberView {
+            id: member.id,
             initial: auth::social_initial(&member.name),
             is_you: member.id == user.id,
+            role_label: auth::role_label(&member.role).to_string(),
+            role: member.role,
             name: member.name,
             email: member.email,
         })
@@ -157,6 +166,9 @@ pub(super) async fn render_settings_page(
             members,
             children,
             is_metric: user.is_metric(),
+            can_manage_family: user.is_owner(),
+            can_write: user.can_write(),
+            my_role_label: user.role_label().to_string(),
             tracking_options: tracking_option_views(user),
             connections,
             error: error.to_string(),
@@ -620,6 +632,61 @@ pub(super) async fn delete_account(
             append_header(&mut response, "set-cookie", &clear_child_cookie());
             response
         }
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct RoleForm {
+    role: Option<String>,
+}
+
+pub(super) async fn update_member_role(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(member_id): Path<i64>,
+    Form(form): Form<RoleForm>,
+) -> Response {
+    let role = form.role.unwrap_or_default();
+    match auth::update_member_role(&state.db, &user, member_id, &role).await {
+        Ok(()) => Redirect::to("/settings#family").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
+}
+
+pub(super) async fn remove_member(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(member_id): Path<i64>,
+) -> Response {
+    match auth::remove_member(&state.db, &user, member_id).await {
+        Ok(()) => Redirect::to("/settings#family").into_response(),
         Err(message) => match render_settings_page(
             &state,
             &user,

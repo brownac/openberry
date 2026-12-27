@@ -10,6 +10,7 @@ use crate::dev;
 #[derive(Debug)]
 pub(crate) enum AppError {
     BadRequest(String),
+    Forbidden(String),
     NotFound,
     Internal(String),
 }
@@ -38,6 +39,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             AppError::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            AppError::Forbidden(message) => (StatusCode::FORBIDDEN, message),
             AppError::NotFound => (StatusCode::NOT_FOUND, "That page does not exist.".to_string()),
             AppError::Internal(detail) => {
                 tracing::error!(detail = %detail, "request failed");

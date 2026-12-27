@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
     name TEXT NOT NULL,
     email TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'owner',
     created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE);
@@ -427,6 +428,28 @@ impl Db {
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
         }
+        // Caregivers created before roles existed become family owners, so
+        // nobody loses access when roles are introduced.
+        let mut has_role = false;
+        let mut columns = conn
+            .query("PRAGMA table_info(users)", ())
+            .await
+            .map_err(|err| format!("could not inspect users table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect users table: {err}"))?
+        {
+            let name: String = row.get(1).unwrap_or_default();
+            if name == "role" {
+                has_role = true;
+            }
+        }
+        if !has_role {
+            conn.execute_batch("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'")
+                .await
+                .map_err(|err| format!("could not add role column: {err}"))?;
+        }
         // Children created before sleep goals existed gain optional columns;
         // NULL means the age-based default is used.
         let mut child_columns: Vec<String> = Vec::new();
@@ -548,6 +571,7 @@ pub struct Member {
     pub id: i64,
     pub name: String,
     pub email: String,
+    pub role: String,
 }
 
 #[allow(dead_code)]
@@ -839,7 +863,7 @@ pub async fn list_members(
 ) -> libsql::Result<Vec<Member>> {
     let mut rows = conn
         .query(
-            "SELECT id, name, email FROM users WHERE family_id = ?1 ORDER BY created_at ASC, id ASC",
+            "SELECT id, name, email, role FROM users WHERE family_id = ?1 ORDER BY created_at ASC, id ASC",
             [family_id],
         )
         .await?;
@@ -849,6 +873,7 @@ pub async fn list_members(
             id: row.get(0)?,
             name: row.get(1)?,
             email: row.get(2)?,
+            role: row.get(3)?,
         });
     }
     Ok(members)

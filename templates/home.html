@@ -9,7 +9,8 @@
     <div class="empty-art" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </div>
-    <h1>Add your child</h1>
+    <h1>{% if can_write %}Add your child{% else %}No child yet{% endif %}</h1>
+    {% if can_write %}
     <p class="page-sub">We need a name and a birth date. Once you've logged a few sleeps, SweetSpot estimates nap times from them.</p>
     {% if child_error %}<div class="alert alert-error" role="alert">{{ child_error }}</div>{% endif %}
     <form class="card form-card child-form" method="post" action="/children">
@@ -23,6 +24,9 @@
       <button type="submit" class="btn btn-primary btn-block">Add child</button>
     </form>
     <p class="fine">You can add more children and invite caregivers later in <a href="/settings">Settings</a>.</p>
+    {% else %}
+    <p class="page-sub">Ask a family owner to add a child profile.</p>
+    {% endif %}
   </section>
 {% endif %}
 {% endblock %}

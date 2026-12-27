@@ -221,6 +221,7 @@ pub(super) async fn render_insights_page(
         children => Serde(views),
         selected_child => Serde(selected_view),
         insights => Serde(insights),
+        can_write => user.can_write(),
         error => error,
         today_date => local_date(now, offset).format("%Y-%m-%d").to_string(),
     };
