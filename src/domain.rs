@@ -2398,6 +2398,30 @@ pub fn build_insight_cards(
         if week_bottles.len() == 1 { "" } else { "s" }
     );
 
+    let week_pumping: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "pumping"
+                && event.started_at >= week_start
+                && event.started_at < week_end
+                && event.amount_ml.is_some()
+        })
+        .collect();
+    let avg_pumping = if week_pumping.is_empty() {
+        "—".to_string()
+    } else {
+        let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
+        volume_ml_text(
+            (total_ml as f64 / week_pumping.len() as f64).round() as i64,
+            metric,
+        )
+    };
+    let pumping_hint = format!(
+        "{} pumping session{}",
+        week_pumping.len(),
+        if week_pumping.len() == 1 { "" } else { "s" }
+    );
+
     let diapers_week = events
         .iter()
         .filter(|event| {
@@ -2434,6 +2458,13 @@ pub fn build_insight_cards(
             label: "Avg bottle".to_string(),
             value: avg_bottle,
             hint: bottle_hint,
+        });
+    }
+    if tracking.pumping {
+        cards.push(InsightCard {
+            label: "Avg pumping".to_string(),
+            value: avg_pumping,
+            hint: pumping_hint,
         });
     }
     if tracking.diaper {
@@ -2789,6 +2820,45 @@ mod tests {
         let sleep_card = cards.iter().find(|card| card.label == "Avg sleep / day").unwrap();
         // 2 hours overlapped into the 7-day window => 2/7 = 0.2857h/day
         assert_eq!(sleep_card.value, "0.3h");
+    }
+
+    #[test]
+    fn insight_cards_include_average_pumping_amount() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32| parse_local_datetime(&format!("2026-12-{d:02}T09:00"), 0).unwrap();
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "pumping".to_string(),
+                started_at: day(15),
+                amount_ml: Some(120),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "pumping".to_string(),
+                started_at: day(16),
+                amount_ml: Some(90),
+                ..Default::default()
+            },
+            // No amount logged: should not affect the average.
+            Event {
+                id: 3,
+                kind: "pumping".to_string(),
+                started_at: day(17),
+                amount_ml: None,
+                ..Default::default()
+            },
+        ];
+        let flags = TrackingFlags::from_kinds(&["pumping".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, true, &flags);
+        let pumping = cards
+            .iter()
+            .find(|card| card.label == "Avg pumping")
+            .expect("pumping card");
+        assert_eq!(pumping.value, "105 ml");
+        assert_eq!(pumping.hint, "2 pumping sessions");
     }
 
     #[test]
