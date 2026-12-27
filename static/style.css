@@ -869,6 +869,10 @@ input[type="radio"]:focus-visible {
   line-height: var(--leading-body);
 }
 
+.field-hint + .field-hint {
+  margin-top: var(--space-xs);
+}
+
 .bars + .field-hint {
   margin-top: var(--space-sm);
 }
@@ -1797,6 +1801,7 @@ button.tile .tile-plus {
 .nursing-discard {
   border: 0;
   border-radius: var(--radius-pill);
+  min-height: var(--touch-target);
   padding: var(--space-sm) var(--space-md);
   background: var(--surface-on-dark-strong);
   color: var(--color-text-inverse);
@@ -1855,10 +1860,19 @@ button.tile .tile-plus {
   margin: 0;
 }
 
-.card-head > span {
+.card-head > span,
+.card-head-main > span {
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   font-weight: var(--weight-semibold);
+}
+
+.card-head-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .card-head > * {
@@ -1890,7 +1904,7 @@ button.tile .tile-plus {
   align-items: center;
   gap: var(--space-xs);
   flex-wrap: wrap;
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-md);
 }
 
 .today-grid {
@@ -2179,6 +2193,10 @@ button.tile .tile-plus {
   font: inherit;
   font-size: var(--text-sm);
   min-width: var(--date-input-min-width);
+}
+
+.export-details {
+  position: relative;
 }
 
 .export-details summary {
