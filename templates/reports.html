@@ -148,7 +148,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>Sleep this week</h2>
-      <span>{{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
+      <span>{{ reports.week_range }} · {{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}
@@ -178,7 +178,7 @@
   <section class="card week-card">
     <div class="card-head">
       <h2>This week</h2>
-      <span>Last 7 days</span>
+      <span>{{ reports.week_range }}</span>
     </div>
     <p class="week-totals week-totals-standalone">
       {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}

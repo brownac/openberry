@@ -46,6 +46,7 @@ pub(crate) struct ReportsView {
     pub(crate) return_path: String,
     pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_range: String,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
     pub(crate) week_feeds_total: i64,
@@ -219,6 +220,11 @@ pub(crate) async fn build_reports_view(
     let total_logs = logs.len();
 
     let week_start_date = selected_date - Duration::days(6);
+    let week_range = format!(
+        "{} – {}",
+        week_start_date.format("%b %-d"),
+        selected_date.format("%b %-d")
+    );
     let (week_start, _) = day_bounds(week_start_date, offset);
     let sleep_raw = db::events_in_range(
         conn,
@@ -385,6 +391,7 @@ pub(crate) async fn build_reports_view(
         )
         .collect(),
         week,
+        week_range,
         week_sleep_total,
         week_sleep_avg,
         week_feeds_total,
