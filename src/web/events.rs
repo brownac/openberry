@@ -872,6 +872,7 @@ mod tests {
             sleep_goal_day_minutes: None,
             sleep_goal_night_minutes: None,
             wake_window_override_minutes: None,
+            avatar_data_url: None,
         }
     }
 

@@ -49,15 +49,20 @@
         <span>OpenBerry</span>
       </a>
       {% if children %}
-      <form class="child-switch" action="/children/select" method="post" hx-post="/children/select" hx-trigger="change" hx-swap="none">
-        <label class="sr-only" for="child-select">Switch child</label>
-        <select id="child-select" name="child_id" aria-label="Switch child">
-          {% for child in children %}
-          <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }} · {{ child.age_label }}</option>
-          {% endfor %}
-        </select>
-        <noscript><button type="submit" class="btn btn-small btn-secondary">Switch</button></noscript>
-      </form>
+      <div class="child-switch-wrap">
+        {% if selected_child %}
+        <span class="child-avatar child-avatar-topbar" aria-hidden="true">{% if selected_child.avatar_url %}<img src="{{ selected_child.avatar_url }}" alt="">{% else %}{{ selected_child.initial }}{% endif %}</span>
+        {% endif %}
+        <form class="child-switch" action="/children/select" method="post" hx-post="/children/select" hx-trigger="change" hx-swap="none">
+          <label class="sr-only" for="child-select">Switch child</label>
+          <select id="child-select" name="child_id" aria-label="Switch child">
+            {% for child in children %}
+            <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }} · {{ child.age_label }}</option>
+            {% endfor %}
+          </select>
+          <noscript><button type="submit" class="btn btn-small btn-secondary">Switch</button></noscript>
+        </form>
+      </div>
       {% endif %}
       <div class="topbar-right">
         <span class="offline-pill" id="offline-pill" hidden>Offline</span>
