@@ -53,7 +53,7 @@ impl IntoResponse for AppError {
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
              <title>{status} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
-             <body class=\"error-page\"><main class=\"error-card\"><span class=\"brand-mark\">h</span>\
+             <body class=\"error-page\"><main class=\"error-card\"><span class=\"brand-mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 32\"><use href=\"/static/icons.svg#i-logo\"></use></svg></span>\
              <h1>{status}</h1><p>{message}</p><a class=\"btn btn-primary\" href=\"/app\">Back to the app</a></main></body></html>",
             status = status.as_u16(),
             message = escape_html(&message)
@@ -70,5 +70,21 @@ pub(super) fn render(state: &AppState, name: &str, ctx: Value) -> Result<String,
         Ok(dev::inject_reload_script(html))
     } else {
         Ok(html)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppError;
+    use axum::body::to_bytes;
+    use axum::response::IntoResponse;
+
+    #[tokio::test]
+    async fn error_fallback_page_uses_svg_brand_mark() {
+        let response = AppError::NotFound.into_response();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("icons.svg#i-logo"));
+        assert!(!html.contains("<span class=\"brand-mark\">h</span>"));
     }
 }
