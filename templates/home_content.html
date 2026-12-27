@@ -159,10 +159,10 @@
       {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping or home.tracking.solids or home.tracking.medicine or home.tracking.temperature %}
       <section class="card today-card">
         <div class="card-head">
-          <h2>Today so far</h2>
-          <span>{{ home.age_label }}</span>
-        </div>
-        <div class="today-card-actions">
+          <div class="card-head-main">
+            <h2>Today so far</h2>
+            <span>{{ home.age_label }}</span>
+          </div>
           <button type="button" class="btn btn-small btn-secondary" data-copy="#today-summary-text" data-copy-message="Today's summary copied.">Copy summary</button>
         </div>
         <pre id="today-summary-text" hidden>{{ home.today_summary_text }}</pre>
@@ -483,10 +483,21 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Temperature
           <span class="input-unit">
-            <input type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}" value="{{ home.temperature_last_value }}">
+            <input id="temperature-value" type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}" value="{{ home.temperature_last_value }}">
             <span>{% if home.is_metric %}°C{% else %}°F{% endif %}</span>
           </span>
         </label>
+      </div>
+      <div class="quick-picks" aria-label="Common temperatures">
+        {% if home.is_metric %}
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="37.0">37.0 °C</button>
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="37.5">37.5 °C</button>
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="38.0">38.0 °C</button>
+        {% else %}
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="98.6">98.6 °F</button>
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="99.5">99.5 °F</button>
+        <button type="button" data-fill-target="#temperature-value" data-fill-value="100.4">100.4 °F</button>
+        {% endif %}
       </div>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Where was it taken? Any symptoms?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save temperature</button>

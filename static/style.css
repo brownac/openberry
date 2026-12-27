@@ -1429,12 +1429,17 @@ input[type="radio"]:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
+  flex-wrap: wrap;
   margin: 0 0 var(--space-sm);
 }
 
 .section-head h2 {
   font-size: var(--text-xl);
   margin: 0;
+}
+
+.section-head > * {
+  min-width: 0;
 }
 
 .section-head span {
@@ -1795,6 +1800,7 @@ button.tile .tile-plus {
 .nursing-save-form input {
   flex: 1;
   min-width: 0;
+  min-height: var(--touch-target);
   border: 0;
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-md);
@@ -1862,6 +1868,7 @@ button.tile .tile-plus {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  flex-wrap: wrap;
   margin-bottom: var(--space-md);
 }
 
@@ -1909,13 +1916,7 @@ button.tile .tile-plus {
   margin-top: var(--space-sm);
 }
 
-.today-card-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-md);
-}
+
 
 .today-grid {
   display: grid;
@@ -2265,9 +2266,6 @@ button.tile .tile-plus {
   justify-self: center;
 }
 
-.day-links {
-  margin: 0 0 var(--gap-section);
-}
 
 .summary-grid {
   display: grid;
