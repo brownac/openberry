@@ -35,10 +35,10 @@
     <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
     <button type="submit" class="btn btn-secondary btn-small">Go</button>
   </form>
+  {% if not reports.is_today %}
+  <a href="/reports" class="text-link">Jump to today</a>
+  {% endif %}
 </div>
-{% if not reports.is_today %}
-<div class="day-links"><a href="/reports" class="text-link">Jump to today</a></div>
-{% endif %}
 
 {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature %}
 <section class="summary-grid" aria-label="Day totals">
