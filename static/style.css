@@ -4290,3 +4290,52 @@ button.tile .tile-plus {
   gap: var(--space-2xs);
   margin-left: auto;
 }
+
+/* Print-friendly day report */
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .app-nav,
+  .app-footer,
+  .skip-link,
+  .flash-stack,
+  .install-banner,
+  .page-actions,
+  .date-jump,
+  .date-nav-controls .icon-btn,
+  .date-nav > .text-link,
+  .log-search,
+  .log-actions,
+  .export-details,
+  dialog,
+  .htmx-indicator,
+  .toast {
+    display: none !important;
+  }
+
+  .app-main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  .card,
+  .summary-card,
+  .timeline-card,
+  .week-card,
+  .logs-card,
+  .tip-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .date-nav {
+    margin-bottom: 0.5rem;
+  }
+
+  a[href]::after {
+    content: none !important;
+  }
+}
