@@ -312,10 +312,10 @@
       <ul class="member-list">
         {% for connection in settings.connections %}
         <li>
-          <span>
-            <strong>{{ connection.name }}</strong> <em>{{ connection.scope_label }}</em>
+          <div class="member-info">
+            <strong>{{ connection.name }} <em>{{ connection.scope_label }}</em></strong>
             <small>{{ connection.detail }}</small>
-          </span>
+          </div>
           <form method="post" action="/settings/connections/{{ connection.id }}/revoke">
             <button type="submit" class="btn btn-ghost">Revoke</button>
           </form>
