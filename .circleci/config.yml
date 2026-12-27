@@ -48,21 +48,6 @@ jobs:
           name: Run frontend smoke tests
           command: npx playwright test e2e/smoke.spec.ts
 
-  deploy_preview:
-    docker:
-      - image: node:24
-    steps:
-      - checkout
-      - run:
-          name: Install Vercel CLI
-          command: npm install --global vercel@69
-      - run:
-          name: Pull Vercel preview environment
-          command: vercel pull --yes --environment=preview --git-branch="$CIRCLE_BRANCH"
-      - run:
-          name: Deploy preview to Vercel
-          command: vercel deploy --meta circleDeployment=1 --meta commitRef="$CIRCLE_BRANCH"
-
   deploy_production:
     docker:
       - image: node:24
@@ -83,14 +68,6 @@ workflows:
     jobs:
       - test
       - frontend_test
-      - deploy_preview:
-          requires:
-            - test
-            - frontend_test
-          filters:
-            branches:
-              ignore:
-                - main
       - deploy_production:
           requires:
             - test
