@@ -53,6 +53,7 @@ pub(crate) struct ReportsView {
     pub(crate) week_bottle_total: String,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_pumping_total: i64,
+    pub(crate) week_pumping_volume: String,
     pub(crate) week_solids_total: i64,
     pub(crate) week_medicines_total: i64,
     pub(crate) now_pct: Option<String>,
@@ -242,17 +243,25 @@ pub(crate) async fn build_reports_view(
     } else {
         0
     };
-    let week_pumping_total = if tracking.pumping {
-        sleep_raw
+    let (week_pumping_total, week_pumping_volume) = if tracking.pumping {
+        let events: Vec<&Event> = sleep_raw
             .iter()
             .filter(|event| {
                 event.kind == "pumping"
                     && event.started_at >= week_start
                     && event.started_at < day_end
             })
-            .count() as i64
+            .collect();
+        let total = events.len() as i64;
+        let ml: i64 = events.iter().filter_map(|event| event.amount_ml).sum();
+        let volume = if ml > 0 {
+            domain::volume_ml_text(ml, metric)
+        } else {
+            String::new()
+        };
+        (total, volume)
     } else {
-        0
+        (0, String::new())
     };
     let week_solids_total = if tracking.solids {
         sleep_raw
@@ -383,6 +392,7 @@ pub(crate) async fn build_reports_view(
         week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
         week_diapers_total,
         week_pumping_total,
+        week_pumping_volume,
         week_solids_total,
         week_medicines_total,
         now_pct,
