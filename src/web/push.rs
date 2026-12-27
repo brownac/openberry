@@ -1,7 +1,7 @@
 use axum::{
-    extract::{Extension, Path, Query, State},
+    extract::{Extension, Form, Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -150,11 +150,48 @@ pub(super) async fn settings_view(
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub(super) struct ReminderIntervalView {
+    pub minutes: i64,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct NotificationItemView {
     title: String,
     body: String,
     time_label: String,
     icon_kind: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub(super) struct ReminderForm {
+    feeding_enabled: Option<String>,
+    feeding_interval_minutes: Option<String>,
+    sleep_enabled: Option<String>,
+}
+
+pub(super) async fn update_reminders(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Form(form): Form<ReminderForm>,
+) -> Result<Response, AppError> {
+    if !user.can_write() {
+        return Err(AppError::Forbidden(
+            "Only owners and editors can change reminders.".into(),
+        ));
+    }
+    let minutes = crate::reminders::parse_interval(form.feeding_interval_minutes.as_deref())
+        .map_err(AppError::BadRequest)?;
+    let settings = crate::reminders::ReminderSettings {
+        feeding_enabled: form.feeding_enabled.is_some(),
+        feeding_interval_minutes: minutes,
+        sleep_enabled: form.sleep_enabled.is_some(),
+    };
+    let conn = state.db.conn()?;
+    crate::reminders::save_settings(&conn, user.family_id, &settings, auth::now_ts())
+        .await
+        .map_err(AppError::Internal)?;
+    Ok(Redirect::to("/notifications#reminders").into_response())
 }
 
 pub(super) async fn notifications_page(
@@ -224,6 +261,19 @@ async fn render_notifications_page(
             }
         })
         .collect::<Vec<_>>();
+    let reminder_settings = crate::reminders::load_settings(&conn, user.family_id)
+        .await
+        .map_err(AppError::Internal)?;
+    let reminder_intervals = (1..=12)
+        .map(|hours| ReminderIntervalView {
+            minutes: hours * 60,
+            label: if hours == 1 {
+                "1 hour".to_string()
+            } else {
+                format!("{hours} hours")
+            },
+        })
+        .collect::<Vec<_>>();
     let ctx = context! {
         title => "Notifications",
         active_nav => "notifications",
@@ -231,6 +281,9 @@ async fn render_notifications_page(
         children => Serde(children.clone()),
         selected_child => Serde(selected_view),
         push => Serde(push_view),
+        reminders => Serde(reminder_settings),
+        reminder_intervals => Serde(reminder_intervals),
+        can_write => user.can_write(),
         recent => Serde(recent),
     };
     let html = maybe_fragment(headers, render(state, "notifications.html", ctx)?);

@@ -16,7 +16,7 @@ use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
     self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds, event_view,
-    filter_tracked_events, format_local_input, growth_summary, guidance_for_age, local_date,
+    filter_tracked_events, format_local_input, growth_summary_for_child, guidance_for_age, local_date,
     tz_offset, DayBar, EventView, GrowthSummary, Guidance, InsightCard, TrackingFlags,
 };
 
@@ -150,7 +150,13 @@ pub(crate) async fn build_insights_view(
     } else {
         Vec::new()
     };
-    let growth = growth_summary(&growth_events, metric, offset);
+    let growth = growth_summary_for_child(
+        &growth_events,
+        metric,
+        offset,
+        &child.birth_date,
+        child.sex.as_deref(),
+    );
     let growth_logs = growth_events
         .iter()
         .take(5)

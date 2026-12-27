@@ -41,6 +41,10 @@ pub struct BackupChild {
     #[serde(default)]
     pub wake_window_override_minutes: Option<i64>,
     #[serde(default)]
+    pub sex: Option<String>,
+    #[serde(default)]
+    pub avatar_data_url: Option<String>,
+    #[serde(default)]
     pub events: Vec<BackupEvent>,
 }
 
@@ -127,6 +131,8 @@ pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<Bac
             sleep_goal_day_minutes: child.sleep_goal_day_minutes,
             sleep_goal_night_minutes: child.sleep_goal_night_minutes,
             wake_window_override_minutes: child.wake_window_override_minutes,
+            sex: child.sex.clone(),
+            avatar_data_url: child.avatar_data_url.clone(),
             events: events.iter().map(event_to_backup).collect(),
         });
     }
@@ -198,6 +204,19 @@ pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
         {
             if value < 0 || value > 24 * 60 {
                 return Err(format!("{} has an invalid sleep goal in the backup.", child_name));
+            }
+        }
+        if let Some(sex) = child.sex.as_deref() {
+            if !matches!(crate::domain::parse_child_sex(sex), Ok(Some(_))) {
+                return Err(format!("{} has an invalid sex in the backup.", child_name));
+            }
+        }
+        if let Some(avatar) = child.avatar_data_url.as_deref() {
+            if !matches!(
+                crate::domain::validate_avatar_data_url(avatar),
+                Ok(Some(_))
+            ) {
+                return Err(format!("{} has an invalid photo in the backup.", child_name));
             }
         }
         event_total += child.events.len();
@@ -314,6 +333,21 @@ pub async fn restore_snapshot(
             )
             .await
             .map_err(|err| format!("database: {err}"))?;
+            if let Some(sex) = child.sex.as_deref() {
+                let normalized = crate::domain::parse_child_sex(sex)
+                    .map_err(|message| message.to_string())?
+                    .map(str::to_string);
+                db::update_child_sex(conn, family_id, child_id, normalized.as_deref())
+                    .await
+                    .map_err(|err| format!("database: {err}"))?;
+            }
+            if let Some(avatar) = child.avatar_data_url.as_deref() {
+                let avatar = crate::domain::validate_avatar_data_url(avatar)
+                    .map_err(|err| err.to_string())?;
+                db::update_child_avatar(conn, family_id, child_id, avatar.as_deref())
+                    .await
+                    .map_err(|err| format!("database: {err}"))?;
+            }
             summary.children += 1;
             for event in &child.events {
                 db::insert_event(
@@ -336,6 +370,7 @@ pub async fn restore_snapshot(
                         height_mm: event.height_mm,
                         head_mm: event.head_mm,
                         temperature_c: event.temperature_c,
+                        client_key: None,
                         created_by: user_id,
                         created_at: if event.created_at > 0 { event.created_at } else { now },
                     },
@@ -467,6 +502,8 @@ mod tests {
                 sleep_goal_day_minutes: Some(180),
                 sleep_goal_night_minutes: None,
                 wake_window_override_minutes: None,
+                sex: Some("female".to_string()),
+                avatar_data_url: None,
                 events: vec![BackupEvent {
                     kind: "bottle".to_string(),
                     started_at: 1_700_000_100,
@@ -587,6 +624,7 @@ mod tests {
         assert_eq!(children.len(), 1);
         assert_eq!(children[0].name, "Berry");
         assert_eq!(children[0].sleep_goal_day_minutes, Some(180));
+        assert_eq!(children[0].sex.as_deref(), Some("female"));
         let restored = db::events_for_child(&conn, 1, children[0].id)
             .await
             .unwrap();

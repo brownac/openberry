@@ -44,6 +44,22 @@ pub(super) struct EventForm {
     head: Option<String>,
     temperature: Option<String>,
     next: Option<String>,
+    client_key: Option<String>,
+}
+
+fn sanitize_client_key(raw: Option<&str>) -> Option<String> {
+    let value = raw?.trim();
+    if value.len() < 8 || value.len() > 64 {
+        return None;
+    }
+    if value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        Some(value.to_string())
+    } else {
+        None
+    }
 }
 
 pub(super) fn clean_opt(raw: Option<&str>) -> Option<String> {
@@ -433,7 +449,7 @@ pub(super) async fn create_event(
     } else {
         build_event(&form, &kind, &user, &child, offset, now, true)
     };
-    let new_event = match build_result {
+    let mut new_event = match build_result {
         Ok(event) => event,
         Err(message) => {
             if is_htmx(&headers) {
@@ -465,10 +481,38 @@ pub(super) async fn create_event(
         }
     };
 
-    let event_id = match db::insert_event(&conn, &new_event).await {
-        Ok(id) => id,
-        Err(err) => return AppError::from(err).into_response(),
+    new_event.client_key = sanitize_client_key(form.client_key.as_deref());
+    // Replays from the offline queue carry the same client_key. Return the
+    // original event instead of creating a duplicate.
+    let mut inserted = false;
+    let mut existing_id = None;
+    if let Some(key) = new_event.client_key.as_deref() {
+        match db::find_event_by_client_key(&conn, user.family_id, key).await {
+            Ok(found) => existing_id = found,
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
+    let event_id = if let Some(id) = existing_id {
+        id
+    } else {
+        match db::insert_event(&conn, &new_event).await {
+            Ok(id) => {
+                inserted = true;
+                id
+            }
+            Err(err) => {
+                if let Some(key) = new_event.client_key.as_deref() {
+                    match db::find_event_by_client_key(&conn, user.family_id, key).await {
+                        Ok(Some(id)) => id,
+                        _ => return AppError::from(err).into_response(),
+                    }
+                } else {
+                    return AppError::from(err).into_response();
+                }
+            }
+        }
     };
+    if inserted {
     if let Ok(Some(event)) = db::get_event(&conn, user.family_id, event_id).await {
         push::enqueue_for_event(
             &state.db,
@@ -480,6 +524,7 @@ pub(super) async fn create_event(
             now,
         )
         .await;
+    }
     }
 
     if is_htmx(&headers) {
@@ -872,7 +917,20 @@ mod tests {
             sleep_goal_day_minutes: None,
             sleep_goal_night_minutes: None,
             wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
         }
+    }
+
+    #[test]
+    fn client_key_accepts_safe_ids_only() {
+        assert_eq!(
+            super::sanitize_client_key(Some("  abc12345-xyz  ")),
+            Some("abc12345-xyz".to_string())
+        );
+        assert_eq!(super::sanitize_client_key(Some("short")), None);
+        assert_eq!(super::sanitize_client_key(Some("bad key with spaces")), None);
+        assert_eq!(super::sanitize_client_key(None), None);
     }
 
     #[test]

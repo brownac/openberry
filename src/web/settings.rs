@@ -301,6 +301,9 @@ pub(super) struct ChildEditForm {
     sleep_goal_day_hours: Option<String>,
     sleep_goal_night_hours: Option<String>,
     wake_window_override_minutes: Option<String>,
+    sex: Option<String>,
+    avatar_data_url: Option<String>,
+    remove_avatar: Option<String>,
 }
 
 pub(super) async fn update_child(
@@ -379,6 +382,54 @@ pub(super) async fn update_child(
             };
         }
     };
+    let sex_change = match form.sex.as_deref() {
+        Some(raw) => match domain::parse_child_sex(raw) {
+            Ok(sex) => Some(sex.map(str::to_string)),
+            Err(message) => {
+                return match render_settings_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &message,
+                    "",
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+        },
+        None => None,
+    };
+    let avatar_change = match form
+        .avatar_data_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => match domain::validate_avatar_data_url(raw) {
+            Ok(url) => Some(url),
+            Err(message) => {
+                return match render_settings_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &message,
+                    "",
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+        },
+        None if form.remove_avatar.is_some() => Some(None),
+        None => None,
+    };
     match db::update_child(&conn, user.family_id, child_id, &name, &birth_date).await {
         Ok(true) => {}
         Ok(false) => return AppError::NotFound.into_response(),
@@ -394,10 +445,25 @@ pub(super) async fn update_child(
     )
     .await
     {
-        Ok(true) => Redirect::to("/settings#family").into_response(),
-        Ok(false) => AppError::NotFound.into_response(),
-        Err(err) => AppError::from(err).into_response(),
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+        Ok(true) => {}
     }
+    if let Some(sex) = sex_change {
+        match db::update_child_sex(&conn, user.family_id, child_id, sex.as_deref()).await {
+            Ok(true) => {}
+            Ok(false) => return AppError::NotFound.into_response(),
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
+    if let Some(avatar) = avatar_change {
+        match db::update_child_avatar(&conn, user.family_id, child_id, avatar.as_deref()).await {
+            Ok(true) => {}
+            Ok(false) => return AppError::NotFound.into_response(),
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
+    Redirect::to("/settings#family").into_response()
 }
 
 pub(super) async fn delete_child(

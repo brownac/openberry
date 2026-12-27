@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::auth::cookie_value;
 use crate::db::{Child, Event};
+use crate::growth_percentiles;
 
 pub fn tz_offset(headers: &HeaderMap) -> i32 {
     cookie_value(headers, "tz_offset")
@@ -336,6 +337,54 @@ pub struct ChildView {
     pub age_label: String,
     pub selected: bool,
     pub sleep_plan: SleepPlanForm,
+    pub sex: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+/// Validates the optional sex field stored on a child profile.
+pub fn parse_child_sex(raw: &str) -> Result<Option<&'static str>, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => Ok(None),
+        "female" => Ok(Some("female")),
+        "male" => Ok(Some("male")),
+        _ => Err("Sex must be female, male, or left blank.".to_string()),
+    }
+}
+
+
+/// Largest decoded avatar image accepted from the browser (200 KiB).
+pub const MAX_AVATAR_BYTES: usize = 200 * 1024;
+
+/// Checks an image data URL for a child avatar. Returns `Ok(None)` for an
+/// empty value, which clears the saved photo.
+pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let Some((header, data)) = value.split_once(',') else {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    };
+    let header = header.to_ascii_lowercase();
+    if !matches!(
+        header.as_str(),
+        "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
+    ) {
+        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+    }
+    if data.is_empty()
+        || !data
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))
+    {
+        return Err("Photo data is not valid image data.".to_string());
+    }
+    let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
+    let decoded_bytes = data.len() / 4 * 3 - padding.min(2);
+    if decoded_bytes > MAX_AVATAR_BYTES {
+        return Err("Photo is too large. Choose an image under 200 KB.".to_string());
+    }
+    Ok(Some(value.to_string()))
 }
 
 /// Form values and labels for a child's optional sleep goals.
@@ -424,6 +473,8 @@ pub fn child_views(
             age_label: age_label(&child.birth_date, today),
             selected: Some(child.id) == selected_id,
             sleep_plan: sleep_plan_form(child, today),
+            sex: child.sex.clone(),
+            avatar_url: child.avatar_data_url.clone(),
         })
         .collect()
 }
@@ -1189,6 +1240,13 @@ pub struct GrowthChartPoint {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct GrowthPercentileLine {
+    pub label: String,
+    pub class: String,
+    pub polyline: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct GrowthChart {
     pub kind: String,
     pub label: String,
@@ -1198,12 +1256,14 @@ pub struct GrowthChart {
     pub last_date: String,
     pub points: Vec<GrowthChartPoint>,
     pub polyline: String,
+    pub percentile_lines: Vec<GrowthPercentileLine>,
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
 pub struct GrowthSummary {
     pub metrics: Vec<GrowthMetric>,
     pub charts: Vec<GrowthChart>,
+    pub percentile_note: Option<String>,
 }
 
 fn signed_weight_delta(grams: i64, metric: bool) -> Option<String> {
@@ -1281,6 +1341,32 @@ where
 /// Latest weight, height and head measurement with the change since the
 /// previous record of that measurement. Events are newest first.
 pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSummary {
+    growth_summary_inner(events, metric, offset, None)
+}
+
+/// Growth summary with optional WHO percentile curves. Curves are shown for
+/// ages 0-24 months when the child's sex is set and measurements fall in
+/// that range. Without a sex the charts stay date-scaled as before.
+pub fn growth_summary_for_child(
+    events: &[Event],
+    metric: bool,
+    offset: i32,
+    birth_date: &str,
+    sex: Option<&str>,
+) -> GrowthSummary {
+    let birth = parse_date(birth_date);
+    match birth {
+        Some(birth) => growth_summary_inner(events, metric, offset, Some((birth, sex))),
+        None => growth_summary_inner(events, metric, offset, None),
+    }
+}
+
+fn growth_summary_inner(
+    events: &[Event],
+    metric: bool,
+    offset: i32,
+    child_ctx: Option<(NaiveDate, Option<&str>)>,
+) -> GrowthSummary {
     let mut metrics = Vec::new();
     if let Some(weight) = growth_metric(
         "Weight",
@@ -1324,6 +1410,7 @@ pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSumm
         weight_text,
         metric,
         offset,
+        child_ctx,
     ) {
         charts.push(chart);
     }
@@ -1335,6 +1422,7 @@ pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSumm
         length_text,
         metric,
         offset,
+        child_ctx,
     ) {
         charts.push(chart);
     }
@@ -1346,20 +1434,50 @@ pub fn growth_summary(events: &[Event], metric: bool, offset: i32) -> GrowthSumm
         length_text,
         metric,
         offset,
+        child_ctx,
     ) {
         charts.push(chart);
     }
-    GrowthSummary { metrics, charts }
+    let has_percentiles = charts.iter().any(|chart| !chart.percentile_lines.is_empty());
+    let percentile_note = if charts.is_empty() {
+        None
+    } else if has_percentiles {
+        Some(crate::growth_percentiles::SOURCE_NOTE.to_string())
+    } else if let Some((_, sex)) = child_ctx {
+        Some(if sex.is_none() {
+            "Set the child's sex in Settings to show WHO percentile curves (birth to 24 months)."
+                .to_string()
+        } else {
+            "WHO percentile curves cover birth to 24 months; these measurements fall outside that range."
+                .to_string()
+        })
+    } else {
+        None
+    };
+    GrowthSummary {
+        metrics,
+        charts,
+        percentile_note,
+    }
 }
 
 const GROWTH_CHART_WIDTH: f64 = 320.0;
 const GROWTH_CHART_HEIGHT: f64 = 130.0;
 const GROWTH_CHART_PAD_X: f64 = 12.0;
 const GROWTH_CHART_PAD_Y: f64 = 14.0;
+const WHO_MAX_MONTHS: f64 = 24.0;
 
-/// Builds a time-scaled SVG chart for one measurement type. A single
-/// measurement becomes one centered point; several measurements are placed
-/// by date so irregular gaps stay visible.
+fn age_months_at(started_at: i64, offset: i32, birth: NaiveDate) -> f64 {
+    let days = local_date(started_at, offset)
+        .signed_duration_since(birth)
+        .num_days()
+        .max(0);
+    days as f64 / 30.4375
+}
+
+/// Builds an SVG chart for one measurement type. Without percentile curves
+/// the x-axis follows measurement dates; with WHO curves it follows age in
+/// months from birth to 24 months so points line up with the reference lines.
 fn growth_chart(
     kind: &str,
     label: &str,
@@ -1368,6 +1486,7 @@ fn growth_chart(
     value_text: fn(i64, bool) -> String,
     metric: bool,
     offset: i32,
+    child_ctx: Option<(NaiveDate, Option<&str>)>,
 ) -> Option<GrowthChart> {
     let mut series: Vec<(i64, i64)> = events
         .iter()
@@ -1379,27 +1498,87 @@ fn growth_chart(
     series.sort_by_key(|(started_at, _)| *started_at);
     let min_time = series.first().map(|(started_at, _)| *started_at).unwrap_or(0);
     let max_time = series.last().map(|(started_at, _)| *started_at).unwrap_or(0);
-    let min_value = series.iter().map(|(_, value)| *value).min().unwrap_or(0);
-    let max_value = series.iter().map(|(_, value)| *value).max().unwrap_or(0);
-    let time_range = (max_time - min_time) as f64;
-    let value_range = (max_value - min_value) as f64;
+    let is_weight = kind == "weight";
+
+    // Try to build WHO percentile series for ages 0-24 months.
+    let mut age_points: Option<Vec<f64>> = None;
+    let mut curve_series: Vec<(growth_percentiles::Percentile, Vec<(f64, f64)>)> = Vec::new();
+    if let Some((birth, Some(sex))) = child_ctx {
+        if let Some(table) = growth_percentiles::table(kind, sex) {
+            let ages: Vec<f64> = series
+                .iter()
+                .map(|(started_at, _)| age_months_at(*started_at, offset, birth))
+                .collect();
+            if ages.iter().all(|age| (0.0..=WHO_MAX_MONTHS).contains(age)) {
+                for percentile in [
+                    growth_percentiles::Percentile::P5,
+                    growth_percentiles::Percentile::P50,
+                    growth_percentiles::Percentile::P95,
+                ] {
+                    let mut samples = Vec::new();
+                    for month in 0..=24 {
+                        if let Some(value) = table.value(percentile, month as f64) {
+                            let internal = if is_weight { value * 1000.0 } else { value * 10.0 };
+                            samples.push((month as f64, internal));
+                        }
+                    }
+                    if samples.len() == 25 {
+                        curve_series.push((percentile, samples));
+                    }
+                }
+                if !curve_series.is_empty() {
+                    age_points = Some(ages);
+                }
+            }
+        }
+    }
+    if age_points.is_none() {
+        curve_series.clear();
+    }
+
+    let x_range = if age_points.is_some() {
+        WHO_MAX_MONTHS
+    } else {
+        (max_time - min_time) as f64
+    };
+    let mut min_value = series.iter().map(|(_, value)| *value).min().unwrap_or(0) as f64;
+    let mut max_value = series.iter().map(|(_, value)| *value).max().unwrap_or(0) as f64;
+    for (_, samples) in &curve_series {
+        for (_, value) in samples {
+            min_value = min_value.min(*value);
+            max_value = max_value.max(*value);
+        }
+    }
+    let value_range = max_value - min_value;
     let plot_width = GROWTH_CHART_WIDTH - 2.0 * GROWTH_CHART_PAD_X;
     let plot_height = GROWTH_CHART_HEIGHT - 2.0 * GROWTH_CHART_PAD_Y;
-    let mut points = Vec::with_capacity(series.len());
-    for (started_at, value) in &series {
-        let cx = if time_range > 0.0 {
-            GROWTH_CHART_PAD_X + ((*started_at - min_time) as f64 / time_range) * plot_width
+    let x_at = |x: f64, range: f64| -> f64 {
+        if range > 0.0 {
+            GROWTH_CHART_PAD_X + ((x / range) * plot_width)
         } else {
             GROWTH_CHART_WIDTH / 2.0
-        };
-        let cy = if value_range > 0.0 {
-            GROWTH_CHART_PAD_Y
-                + (1.0 - ((*value - min_value) as f64 / value_range)) * plot_height
+        }
+    };
+    let y_at = |value: f64| -> f64 {
+        if value_range > 0.0 {
+            GROWTH_CHART_PAD_Y + (1.0 - ((value - min_value) / value_range)) * plot_height
         } else {
             GROWTH_CHART_PAD_Y + plot_height / 2.0
+        }
+    };
+    let round = |value: f64| (value * 10.0).round() / 10.0;
+    let mut points = Vec::with_capacity(series.len());
+    for (index, (started_at, value)) in series.iter().enumerate() {
+        let x_value = match &age_points {
+            Some(ages) => ages[index],
+            None => (*started_at - min_time) as f64,
         };
-        let cx = (cx * 10.0).round() / 10.0;
-        let cy = (cy * 10.0).round() / 10.0;
+        let cx = if age_points.is_none() && x_range == 0.0 {
+            GROWTH_CHART_WIDTH / 2.0
+        } else {
+            round(x_at(x_value, x_range))
+        };
+        let cy = round(y_at(*value as f64));
         let value_label = value_text(*value, metric);
         let date_label = local_dt(*started_at, offset)
             .format("%b %-d, %Y")
@@ -1422,19 +1601,50 @@ fn growth_chart(
     } else {
         String::new()
     };
+    let percentile_lines = curve_series
+        .iter()
+        .map(|(percentile, samples)| GrowthPercentileLine {
+            label: percentile.label().to_string(),
+            class: match percentile {
+                growth_percentiles::Percentile::P5 => "p5".to_string(),
+                growth_percentiles::Percentile::P50 => "p50".to_string(),
+                growth_percentiles::Percentile::P95 => "p95".to_string(),
+            },
+            polyline: samples
+                .iter()
+                .map(|(month, value)| {
+                    format!(
+                        "{},{}",
+                        round(x_at(*month, WHO_MAX_MONTHS)),
+                        round(y_at(*value))
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" "),
+        })
+        .collect();
     let latest = points
         .last()
         .map(|point| point.value.clone())
         .unwrap_or_default();
+    let (first_date, last_date) = if age_points.is_some() {
+        ("Birth".to_string(), "24 mo".to_string())
+    } else {
+        (
+            local_dt(min_time, offset).format("%b %-d").to_string(),
+            local_dt(max_time, offset).format("%b %-d").to_string(),
+        )
+    };
     Some(GrowthChart {
         kind: kind.to_string(),
         label: label.to_string(),
         count: points.len(),
         latest,
-        first_date: local_dt(min_time, offset).format("%b %-d").to_string(),
-        last_date: local_dt(max_time, offset).format("%b %-d").to_string(),
+        first_date,
+        last_date,
         points,
         polyline,
+        percentile_lines,
     })
 }
 
@@ -1679,15 +1889,25 @@ pub fn today_summary(
         .filter(|event| event.kind == "bottle")
         .filter_map(|event| event.amount_ml)
         .sum();
+    let nursing_minutes: i64 = feed_events
+        .iter()
+        .filter(|event| event.kind == "nursing")
+        .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+        .sum();
     let feeds_hint = if feed_events.is_empty() {
         "no feeds yet".to_string()
     } else {
         let mut parts = Vec::new();
         if nursing_count > 0 {
-            parts.push(format!(
+            let label = format!(
                 "{nursing_count} nursing{}",
                 if nursing_count == 1 { "" } else { "s" }
-            ));
+            );
+            if nursing_minutes > 0 {
+                parts.push(format!("{label} ({nursing_minutes} min)"));
+            } else {
+                parts.push(label);
+            }
         }
         if bottle_count > 0 {
             parts.push(format!(
@@ -2393,6 +2613,17 @@ mod tests {
     }
 
     #[test]
+    fn avatar_data_url_validation_limits_format_and_size() {
+        assert_eq!(validate_avatar_data_url("  ").unwrap(), None);
+        let ok = format!("data:image/jpeg;base64,{}", "A".repeat(16));
+        assert_eq!(validate_avatar_data_url(&ok).unwrap(), Some(ok.clone()));
+        assert!(validate_avatar_data_url("data:image/svg+xml;base64,AAAA").is_err());
+        assert!(validate_avatar_data_url("data:image/png;base64,not valid!").is_err());
+        let huge = format!("data:image/png;base64,{}", "A".repeat(MAX_AVATAR_BYTES * 2));
+        assert!(validate_avatar_data_url(&huge).is_err());
+    }
+
+    #[test]
     fn sleep_plan_form_shows_default_and_custom_state() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let mut child = Child {
@@ -2403,6 +2634,8 @@ mod tests {
             sleep_goal_day_minutes: None,
             sleep_goal_night_minutes: None,
             wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -2447,6 +2680,8 @@ mod tests {
             sleep_goal_day_minutes: Some(180),
             sleep_goal_night_minutes: Some(600),
             wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),
@@ -2702,6 +2937,76 @@ mod tests {
     }
 
     #[test]
+    fn growth_percentiles_show_for_babies_with_sex_and_follow_units() {
+        let day = |days: i64| 1_787_000_000 + days * 86_400;
+        let events = vec![
+            Event {
+                id: 2,
+                kind: "growth".to_string(),
+                started_at: day(120),
+                weight_g: Some(6500),
+                height_mm: Some(640),
+                ..Default::default()
+            },
+            Event {
+                id: 1,
+                kind: "growth".to_string(),
+                started_at: day(10),
+                weight_g: Some(3600),
+                height_mm: Some(520),
+                ..Default::default()
+            },
+        ];
+        let with_sex = growth_summary_for_child(&events, true, 0, "2026-12-01", Some("male"));
+        assert!(with_sex.percentile_note.as_deref().unwrap().contains("WHO"));
+        let weight = &with_sex.charts[0];
+        assert_eq!(weight.percentile_lines.len(), 3);
+        assert_eq!(weight.percentile_lines[0].label, "5th");
+        assert!(weight.percentile_lines[0].polyline.split(' ').count() == 25);
+        assert_eq!(weight.first_date, "Birth");
+        assert_eq!(weight.last_date, "24 mo");
+        // Points are placed by age: the older event sits further right.
+        assert!(weight.points[0].cx < weight.points[1].cx);
+        assert!(weight.points[0].cy > weight.points[1].cy);
+
+        let imperial = growth_summary_for_child(&events, false, 0, "2026-12-01", Some("male"));
+        assert_eq!(imperial.charts[0].percentile_lines.len(), 3);
+        assert_eq!(imperial.charts[0].points[0].value, "7.9 lb");
+
+        let no_sex = growth_summary_for_child(&events, true, 0, "2026-12-01", None);
+        assert!(no_sex.charts[0].percentile_lines.is_empty());
+        assert!(no_sex
+            .percentile_note
+            .as_deref()
+            .unwrap()
+            .contains("Set the child's sex"));
+
+        // Measurements older than 24 months fall back to the date chart.
+        let older = vec![Event {
+            id: 3,
+            kind: "growth".to_string(),
+            started_at: day(1000),
+            weight_g: Some(12000),
+            ..Default::default()
+        }];
+        let fallback = growth_summary_for_child(&older, true, 0, "2026-12-01", Some("female"));
+        assert!(fallback.charts[0].percentile_lines.is_empty());
+        assert!(fallback
+            .percentile_note
+            .as_deref()
+            .unwrap()
+            .contains("24 months"));
+    }
+
+    #[test]
+    fn child_sex_validation_accepts_blank_male_and_female() {
+        assert_eq!(parse_child_sex("").unwrap(), None);
+        assert_eq!(parse_child_sex("Female").unwrap(), Some("female"));
+        assert_eq!(parse_child_sex(" male ").unwrap(), Some("male"));
+        assert!(parse_child_sex("unknown").is_err());
+    }
+
+    #[test]
     fn age_label_covers_stages() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         assert_eq!(age_label("2026-12-17", today), "Born today");
@@ -2833,6 +3138,8 @@ mod tests {
                 id: 1,
                 kind: "nursing".to_string(),
                 started_at: day_start + 600,
+                left_minutes: Some(7),
+                right_minutes: Some(5),
                 ..Default::default()
             },
             Event {
@@ -2869,10 +3176,20 @@ mod tests {
         assert_eq!(summary.feeds, "3");
         assert_eq!(
             summary.feeds_hint,
-            "1 nursing · 2 bottles · 180 ml · last 30m ago"
+            "1 nursing (12 min) · 2 bottles · 180 ml · last 30m ago"
         );
         assert_eq!(summary.diapers, "2");
         assert_eq!(summary.diapers_hint, "1 wet · 1 dirty · last 20m ago");
+
+        // When nursing minutes are not recorded, omit the duration.
+        let no_minutes = vec![Event {
+            id: 10,
+            kind: "nursing".to_string(),
+            started_at: day_start + 600,
+            ..Default::default()
+        }];
+        let summary = today_summary(&no_minutes, day_start, day_end, now, true);
+        assert_eq!(summary.feeds_hint, "1 nursing · last 50m ago");
     }
 
     #[test]
