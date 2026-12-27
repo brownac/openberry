@@ -228,6 +228,32 @@
       {% endif %}
     </section>
 
+    <section class="card backup-card">
+          <div class="card-head">
+            <h2>Full-family backup</h2>
+            <span>JSON snapshot</span>
+          </div>
+          <p>Download every child, log entry and family setting in one portable file for disaster recovery or moving to another instance.</p>
+          <div class="export-actions">
+            <a class="btn btn-secondary btn-small" href="/backup.json" download>Download full backup</a>
+          </div>
+          <p class="field-hint">This backup includes children, logs, family name, units and tracked activities. It does not include caregiver accounts, sessions, push devices, AI connections or shared invite codes.</p>
+          {% if settings.can_manage_family %}
+          <details class="backup-restore-details">
+            <summary>Restore from a backup</summary>
+            <p class="field-hint">Restoring replaces every child, log entry and family setting in this family with the backup. Caregiver accounts, devices and AI connections stay as they are. You will review the file before anything changes, and you must enter your password to confirm.</p>
+            <form method="post" action="/settings/backup/preview" enctype="multipart/form-data" class="inline-form">
+              <label>Backup file (JSON)
+                <input type="file" name="backup" accept="application/json,.json" required>
+              </label>
+              <button type="submit" class="btn btn-small btn-secondary">Review backup</button>
+            </form>
+          </details>
+          {% else %}
+          <p class="field-hint">Only a family owner can restore a backup.</p>
+          {% endif %}
+        </section>
+
     <section class="card export-card">
       <div class="card-head">
         <h2>Export data</h2>

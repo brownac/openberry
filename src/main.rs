@@ -1,4 +1,5 @@
 mod auth;
+mod backup;
 mod db;
 mod dev;
 mod domain;

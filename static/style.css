@@ -2997,6 +2997,18 @@ button.tile .tile-plus {
   justify-content: center;
 }
 
+.backup-restore-details {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-border);
+}
+
+.backup-restore-details summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
 .join-details {
   margin-top: var(--space-md);
   padding-top: var(--space-sm);

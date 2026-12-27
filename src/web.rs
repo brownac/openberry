@@ -1,5 +1,6 @@
 mod assets;
 mod auth_pages;
+mod backup;
 pub(crate) mod error;
 pub(crate) mod events;
 pub(crate) mod helpers;
@@ -35,6 +36,7 @@ use assets::{
     service_worker, static_asset,
 };
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
+use backup::{export_backup, preview_backup, restore_backup};
 use error::AppError;
 use events::{create_event, delete_event, edit_event_page, update_event};
 use helpers::{htmx_redirect, is_htmx};
@@ -101,6 +103,11 @@ pub fn router(state: AppState) -> Router {
         .route("/settings/tracking", post(update_tracking))
         .route("/settings/caregivers/{id}/role", post(update_member_role))
         .route("/settings/caregivers/{id}/remove", post(remove_member))
+        .route(
+            "/settings/backup/preview",
+            post(preview_backup).layer(DefaultBodyLimit::max(crate::backup::BACKUP_MAX_BYTES + 1024 * 1024)),
+        )
+        .route("/settings/backup/restore", post(restore_backup))
         .route_layer(middleware::from_fn(require_owner));
 
     // Owner and editor: logs, timers and imports.
@@ -133,6 +140,7 @@ pub fn router(state: AppState) -> Router {
         .route("/reports", get(reports_page))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
+        .route("/backup.json", get(export_backup))
         .route("/insights", get(insights_page))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
