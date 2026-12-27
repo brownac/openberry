@@ -989,6 +989,7 @@ pub struct EventView {
     pub title: String,
     pub summary: String,
     pub when_label: String,
+    pub age_at: String,
     pub note: String,
     pub caregiver: String,
 }
@@ -1039,14 +1040,37 @@ pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
     out
 }
 
-pub fn event_view(event: &Event, offset: i32, now: i64, metric: bool) -> EventView {
+/// Age of the child at the time of an event, for milestone context.
+pub fn age_at_label(birth_date: &str, event_ts: i64, offset: i32) -> String {
+    let Some(birth) = NaiveDate::parse_from_str(birth_date, "%Y-%m-%d").ok() else {
+        return String::new();
+    };
+    let on = local_date(event_ts, offset);
+    let days = (on - birth).num_days();
+    if days < 0 {
+        return String::new();
+    }
+    age_label(birth_date, on)
+}
+
+pub fn event_view(
+    event: &Event,
+    offset: i32,
+    now: i64,
+    metric: bool,
+    birth_date: Option<&str>,
+) -> EventView {
     let text = describe_event(event, metric, offset);
+    let age_at = birth_date
+        .map(|bd| age_at_label(bd, event.started_at, offset))
+        .unwrap_or_default();
     EventView {
         id: event.id,
         kind: event.kind.clone(),
         title: text.title,
         summary: text.summary,
         when_label: when_label(event, offset, now),
+        age_at,
         note: event.note.clone().unwrap_or_default(),
         caregiver: event.created_by_name.clone(),
     }
@@ -2241,6 +2265,39 @@ mod tests {
         let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
         let event = sleep(1, now - 26 * 3600, Some(now - 25 * 3600));
         assert_eq!(when_label(&event, 0, now), "Yesterday 8:00 AM");
+    }
+
+    #[test]
+    fn age_at_label_uses_event_local_date() {
+        // Born 2026-01-01, milestone on 2026-01-15 local time => 14 days.
+        let ts = parse_local_datetime("2026-01-15T10:00", 0).unwrap();
+        assert_eq!(age_at_label("2026-01-01", ts, 0), "2 wk old");
+
+        // Future relative to birth returns empty.
+        let before = parse_local_datetime("2025-12-31T10:00", 0).unwrap();
+        assert_eq!(age_at_label("2026-01-01", before, 0), "");
+
+        // Invalid birth date returns empty.
+        assert_eq!(age_at_label("nope", ts, 0), "");
+    }
+
+    #[test]
+    fn event_view_includes_age_at_for_milestone() {
+        let now = parse_local_datetime("2026-03-01T10:00", 0).unwrap();
+        let event = Event {
+            id: 7,
+            kind: "milestone".to_string(),
+            started_at: parse_local_datetime("2026-01-15T09:00", 0).unwrap(),
+            label: Some("First smile".to_string()),
+            ..Default::default()
+        };
+        let view = event_view(&event, 0, now, false, Some("2026-01-01"));
+        assert_eq!(view.age_at, "2 wk old");
+        assert_eq!(view.title, "Milestone");
+        assert_eq!(view.summary, "First smile");
+
+        let no_birth = event_view(&event, 0, now, false, None);
+        assert_eq!(no_birth.age_at, "");
     }
 
     #[test]
