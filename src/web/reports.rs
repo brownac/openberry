@@ -113,7 +113,7 @@ fn build_summary_text(
 
     if !day_events_asc.is_empty() {
         lines.push(String::new());
-        lines.push("📋 Logs:".to_string());
+        lines.push(format!("📋 Logs ({}):", day_events_asc.len()));
         for event in day_events_asc {
             let view = event_view(event, offset, now, metric, birth_date);
             let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
@@ -957,6 +957,7 @@ mod tests {
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
         let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"));
+        assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
     }
