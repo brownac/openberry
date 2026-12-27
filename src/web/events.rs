@@ -749,16 +749,13 @@ pub(super) fn parse_timer_seconds(raw: Option<&str>, name: &str) -> Result<i64, 
 pub(super) struct DeleteQuery {
     mode: Option<String>,
     date: Option<String>,
+    q: Option<String>,
     next: Option<String>,
 }
 
 fn safe_next(raw: Option<&str>) -> String {
-    match raw.unwrap_or("") {
-        "/insights" => "/insights".to_string(),
-        "/settings" => "/settings".to_string(),
-        "/reports" => "/reports".to_string(),
-        _ => "/app".to_string(),
-    }
+    raw.and_then(safe_local_path)
+        .unwrap_or_else(|| "/app".to_string())
 }
 
 pub(super) async fn delete_event(
@@ -810,7 +807,14 @@ pub(super) async fn delete_event(
         }
         let date = query.date.as_deref().and_then(parse_date);
         let location = match date {
-            Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
+            Some(date) => {
+                let mut path = format!("/reports?date={}", date.format("%Y-%m-%d"));
+                if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+                    path.push_str("&q=");
+                    path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
+                }
+                path
+            }
             None => "/reports".to_string(),
         };
         return Redirect::to(&location).into_response();

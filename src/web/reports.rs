@@ -42,6 +42,9 @@ pub(crate) struct ReportsView {
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
     pub(crate) query: String,
+    pub(crate) query_encoded: String,
+    pub(crate) return_path: String,
+    pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
@@ -366,6 +369,12 @@ pub(crate) async fn build_reports_view(
         logs,
         total_logs,
         query: String::new(),
+        query_encoded: String::new(),
+        return_path: format!("/reports?date={}", selected_date.format("%Y-%m-%d")),
+        return_path_encoded: url::form_urlencoded::byte_serialize(
+            format!("/reports?date={}", selected_date.format("%Y-%m-%d")).as_bytes(),
+        )
+        .collect(),
         week,
         week_sleep_total,
         week_sleep_avg,
@@ -451,6 +460,15 @@ async fn render_reports_page(
         if !query.is_empty() {
             view.logs.retain(|log| log_matches_query(log, &query));
         }
+        let mut return_path = format!("/reports?date={}", view.date_value);
+        let query_encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
+        if !query.is_empty() {
+            return_path.push_str("&q=");
+            return_path.push_str(&query_encoded);
+        }
+        view.return_path = return_path.clone();
+        view.return_path_encoded = url::form_urlencoded::byte_serialize(return_path.as_bytes()).collect();
+        view.query_encoded = query_encoded;
         view.query = query;
     }
     let ctx = context! {
