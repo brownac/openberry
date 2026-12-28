@@ -43,7 +43,7 @@ use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
-use reports::{export_csv, export_json, reports_page};
+use reports::{export_csv, export_json, export_summary_txt, reports_page};
 use settings::{
     change_password, delete_account, delete_child, join_family, remove_member, settings_page,
     update_child, update_family_name, update_member_role, update_tracking, update_units,
@@ -139,6 +139,7 @@ pub fn router(state: AppState) -> Router {
         .route("/children/select", post(select_child))
         .route("/timers/state", get(timer_state))
         .route("/reports", get(reports_page))
+        .route("/reports/summary.txt", get(export_summary_txt))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
         .route("/backup.json", get(export_backup))

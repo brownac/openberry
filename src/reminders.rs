@@ -23,6 +23,7 @@ pub struct ReminderSettings {
     pub feeding_enabled: bool,
     pub feeding_interval_minutes: i64,
     pub sleep_enabled: bool,
+    pub delay_minutes: i64,
 }
 
 impl Default for ReminderSettings {
@@ -31,6 +32,7 @@ impl Default for ReminderSettings {
             feeding_enabled: false,
             feeding_interval_minutes: DEFAULT_FEEDING_INTERVAL_MINUTES,
             sleep_enabled: false,
+            delay_minutes: 0,
         }
     }
 }
@@ -59,7 +61,7 @@ pub async fn load_settings(
 ) -> Result<ReminderSettings, String> {
     let mut rows = conn
         .query(
-            "SELECT feeding_enabled, feeding_interval_minutes, sleep_enabled
+            "SELECT feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes
              FROM reminder_settings WHERE family_id = ?1 LIMIT 1",
             [family_id],
         )
@@ -70,6 +72,7 @@ pub async fn load_settings(
             feeding_enabled: row.get::<i64>(0).unwrap_or(0) != 0,
             feeding_interval_minutes: row.get::<i64>(1).unwrap_or(DEFAULT_FEEDING_INTERVAL_MINUTES),
             sleep_enabled: row.get::<i64>(2).unwrap_or(0) != 0,
+            delay_minutes: row.get::<i64>(3).unwrap_or(0),
         }),
         None => Ok(ReminderSettings::default()),
     }
@@ -85,18 +88,20 @@ pub async fn save_settings(
         return Err("Choose a feeding reminder interval between 1 and 12 hours.".to_string());
     }
     conn.execute(
-        "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(family_id) DO UPDATE SET
            feeding_enabled = excluded.feeding_enabled,
            feeding_interval_minutes = excluded.feeding_interval_minutes,
            sleep_enabled = excluded.sleep_enabled,
+           delay_minutes = excluded.delay_minutes,
            updated_at = excluded.updated_at",
         params![
             family_id,
             settings.feeding_enabled as i64,
             settings.feeding_interval_minutes,
             settings.sleep_enabled as i64,
+            settings.delay_minutes,
             now,
         ],
     )
@@ -218,6 +223,7 @@ async fn check_family(
                             &message,
                             &dedupe,
                             now,
+                            settings.delay_minutes,
                         )
                         .await
                         {
@@ -263,6 +269,7 @@ async fn check_family(
                     &message,
                     &dedupe,
                     now,
+                    settings.delay_minutes,
                 )
                 .await
                 {
@@ -284,7 +291,7 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
     let conn = db.conn().map_err(|err| err.to_string())?;
     let mut rows = conn
         .query(
-            "SELECT family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled
+            "SELECT family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes
              FROM reminder_settings
              WHERE feeding_enabled = 1 OR sleep_enabled = 1",
             (),
@@ -301,6 +308,7 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
                     .get::<i64>(2)
                     .unwrap_or(DEFAULT_FEEDING_INTERVAL_MINUTES),
                 sleep_enabled: row.get::<i64>(3).unwrap_or(0) != 0,
+                delay_minutes: row.get::<i64>(4).unwrap_or(0),
             },
         ));
     }
@@ -397,6 +405,7 @@ mod tests {
             feeding_enabled: true,
             feeding_interval_minutes: 180,
             sleep_enabled: true,
+            delay_minutes: 0,
         };
         save_settings(&conn, 1, &settings, now).await.unwrap();
         let loaded = load_settings(&conn, 1).await.unwrap();

@@ -92,6 +92,7 @@ const READ_TOOLS: &[&str] = &[
     "get_event",
     "get_latest_event",
     "get_timer_state",
+    "list_family_caregivers",
 ];
 
 const WRITE_TOOLS: &[&str] = &[
@@ -280,6 +281,16 @@ pub fn tool_definitions() -> Vec<Value> {
                     "limit": { "type": "integer", "description": "Max results, 1-200. Default 50.", "default": 50 },
                     "offset": { "type": "integer", "description": "Skip this many results (paging). Default 0.", "default": 0 },
                 }),
+                &[],
+            ),
+            true,
+            false,
+        ),
+        tool(
+            "list_family_caregivers",
+            "List all caregivers in the family with their names, roles and emails.",
+            schema(
+                json!({ "utc_offset_minutes": utc_offset_prop() }),
                 &[],
             ),
             true,
@@ -1260,6 +1271,30 @@ pub async fn call_tool(
             ),
             profile_json(user),
         )),
+
+        "list_family_caregivers" => {
+            let members = db::list_members(&conn, user.family_id)
+                .await
+                .map_err(|_| "database error".to_string())?;
+            Ok((
+                if members.is_empty() {
+                    "This family has no caregivers yet.".to_string()
+                } else {
+                    format!("Family has {} caregivers.", members.len())
+                },
+                json!({
+                    "caregivers": members.iter().map(|m| {
+                        json!({
+                            "id": m.id,
+                            "name": m.name,
+                            "role": m.role,
+                            "role_label": crate::auth::role_label(&m.role),
+                            "email": m.email,
+                        })
+                    }).collect::<Vec<_>>(),
+                }),
+            ))
+        },
 
         // --- children ----------------------------------------------------
         "list_children" => {

@@ -411,6 +411,8 @@ pub struct NotificationContext {
     pub snapshot: EventSnapshot,
     pub occurred_at: i64,
     pub dedupe_seed: Option<String>,
+    /// Override delay in minutes for this notification (0 = use rule default / source default)
+    pub delay_minutes: i64,
 }
 
 impl NotificationContext {
@@ -433,6 +435,7 @@ impl NotificationContext {
             snapshot: EventSnapshot::from_event(event, child_name),
             occurred_at,
             dedupe_seed: None,
+            delay_minutes: 0,
         }
     }
 }
@@ -1260,7 +1263,12 @@ async fn enqueue_context_conn(conn: &Connection, context: &NotificationContext) 
             continue;
         }
 
-        let delay_minutes = if matches!(context.source.as_str(), SOURCE_IMPORT | SOURCE_TEST | SOURCE_REMINDER) {
+        let delay_minutes = if context.delay_minutes > 0 {
+            context.delay_minutes
+        } else if matches!(context.source.as_str(), SOURCE_IMPORT | SOURCE_TEST) {
+            0
+        } else if context.source == SOURCE_REMINDER {
+            // For reminders without an explicit delay, default to 0 (immediate)
             0
         } else {
             let Some(rule) = subscription.rule(&context.kind, &context.action) else {
@@ -1322,6 +1330,7 @@ pub async fn enqueue_reminder(
     message: &str,
     dedupe_seed: &str,
     occurred_at: i64,
+    delay_minutes: i64,
 ) -> Result<usize, String> {
     let context = NotificationContext {
         family_id,
@@ -1344,6 +1353,7 @@ pub async fn enqueue_reminder(
         },
         occurred_at,
         dedupe_seed: Some(dedupe_seed.to_string()),
+        delay_minutes,
     };
     enqueue_context_conn(conn, &context).await
 }
@@ -1370,6 +1380,7 @@ pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<i6
         snapshot,
         occurred_at: now,
         dedupe_seed: Some(format!("test-{}-{now}", subscription.id)),
+        delay_minutes: 0,
     };
     let conn = db.conn().map_err(|err| err.to_string())?;
     let key = dedupe_key(subscription.id, &context);
@@ -1440,6 +1451,7 @@ pub async fn enqueue_import_summary(
         snapshot,
         occurred_at,
         dedupe_seed: Some(format!("import-{child_id}-{occurred_at}")),
+        delay_minutes: 0,
     };
     if let Err(err) = enqueue_context_conn(conn, &context).await {
         tracing::warn!(error = %err, "push import enqueue failed");
@@ -2018,6 +2030,7 @@ mod tests {
             snapshot,
             occurred_at: 1_700_000_000,
             dedupe_seed: None,
+            delay_minutes: 0,
         }
     }
 

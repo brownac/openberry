@@ -46,6 +46,7 @@ pub(crate) struct ReportsView {
     pub(crate) return_path: String,
     pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_range: String,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
     pub(crate) week_feeds_total: i64,
@@ -171,7 +172,7 @@ pub(crate) async fn build_reports_view(
     now: i64,
 ) -> Result<ReportsView, AppError> {
     let metric = user.is_metric();
-    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let mut tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let today = local_date(now, offset);
     let (day_start, day_end) = day_bounds(selected_date, offset);
 
@@ -204,6 +205,11 @@ pub(crate) async fn build_reports_view(
         offset,
         &tracking,
     );
+    // The Other lane is shown when it has content (e.g. imported activities)
+    // even if no "other" tracker is enabled, so keep the legend in sync.
+    if lanes.iter().any(|lane| lane.name == "Other") {
+        tracking.other = true;
+    }
 
     let mut day_events_desc = day_events_asc.clone();
     day_events_desc.sort_by(|left, right| {
@@ -219,6 +225,11 @@ pub(crate) async fn build_reports_view(
     let total_logs = logs.len();
 
     let week_start_date = selected_date - Duration::days(6);
+    let week_range = format!(
+        "{} – {}",
+        week_start_date.format("%b %-d"),
+        selected_date.format("%b %-d")
+    );
     let (week_start, _) = day_bounds(week_start_date, offset);
     let sleep_raw = db::events_in_range(
         conn,
@@ -385,6 +396,7 @@ pub(crate) async fn build_reports_view(
         )
         .collect(),
         week,
+        week_range,
         week_sleep_total,
         week_sleep_avg,
         week_feeds_total,
@@ -595,6 +607,7 @@ struct ExportEvent {
     ended_at: Option<i64>,
     ended_at_utc: Option<String>,
     ended_at_local: Option<String>,
+    duration_seconds: Option<i64>,
     amount_ml: Option<i64>,
     duration_minutes: Option<i64>,
     left_minutes: Option<i64>,
@@ -628,6 +641,7 @@ fn export_events_json(events: &[Event], offset: i32) -> String {
             ended_at: event.ended_at,
             ended_at_utc: event.ended_at.map(utc_rfc3339),
             ended_at_local: event.ended_at.map(|ts| domain::format_local_input(ts, offset)),
+            duration_seconds: domain::event_duration_seconds(event),
             amount_ml: event.amount_ml,
             duration_minutes: event.duration_minutes,
             left_minutes: event.left_minutes,
@@ -700,6 +714,53 @@ async fn render_export_json(
         &format!(
             "attachment; filename=\"{}\"",
             export_filename(&child.name, selected_date, "json")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+pub(super) async fn export_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
+
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+
+    let reports = build_reports_view(&conn, user, &child, selected_date, offset, now).await?;
+    let mut response = (StatusCode::OK, reports.summary_text).into_response();
+    set_header(&mut response, "content-type", "text/plain; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, Some(selected_date), "txt")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");

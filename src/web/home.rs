@@ -21,7 +21,7 @@ use crate::db::{self, Child};
 use crate::domain::{
     self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
     format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
-    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary, time_ago,
+    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary,
     today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
     TrackingFlags,
 };
@@ -82,12 +82,14 @@ pub(crate) struct HomeView {
 /// Kinds visible on the home page: the family's enabled trackers plus
 /// imported activities, matching `TrackingFlags::contains`.
 fn tracked_event_kinds(tracking: &TrackingFlags) -> Vec<String> {
-    db::TRACKABLE_KINDS
+    let mut kinds: Vec<String> = db::TRACKABLE_KINDS
         .iter()
-        .filter(|kind| tracking.contains(kind))
+        .filter(|kind| **kind != "activity" && tracking.contains(kind))
         .map(|kind| (*kind).to_string())
-        .chain(std::iter::once("activity".to_string()))
-        .collect()
+        .collect();
+    // Imported activities predate tracker choices; always show them.
+    kinds.push("activity".to_string());
+    kinds
 }
 
 pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
@@ -150,11 +152,12 @@ pub(crate) async fn build_home_view(
         db::latest_completed_by_kind(conn, user.family_id, child.id, "sleep").await?;
     let sleep_tile = if let Some(sleep) = latest_sleep.as_ref() {
         let end = sleep.ended_at.unwrap_or(sleep.started_at);
+        let awake_for = (now - end).max(0);
         SleepTileView {
             headline: "Start sleep".to_string(),
             summary: format!(
-                "Woke {} · slept {}",
-                time_ago(end, now),
+                "Awake for {} · last sleep {}",
+                format_duration_short(awake_for),
                 format_duration_short(end - sleep.started_at)
             ),
             timer_started_at: timer_sleep_start,
@@ -207,6 +210,7 @@ pub(crate) async fn build_home_view(
         ("medicine", "Medicine"),
         ("temperature", "Temperature"),
         ("milestone", "Milestone"),
+        ("activity", "Activity"),
     ] {
         if !tracking.contains(kind) {
             continue;
@@ -329,6 +333,24 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's activity count on the activity tile so caregivers can see daily activity at a glance.
+    let activity_count_today = today_events
+        .iter()
+        .filter(|event| event.kind == "activity")
+        .count();
+    if activity_count_today > 0 {
+        if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "activity") {
+            if tile.summary != "Tap to log" {
+                let label = if activity_count_today == 1 {
+                    "1 activity today".to_string()
+                } else {
+                    format!("{activity_count_today} activities today")
+                };
+                tile.summary = format!("{} · {}", tile.summary, label);
+            }
+        }
+    }
+
     // Show today's nursing total on the nursing tile so caregivers can see daily feeding time at a glance.
     // Count only sessions that started today, matching the day-summary semantics.
     if tracking.nursing {
@@ -392,6 +414,46 @@ pub(crate) async fn build_home_view(
                         "1 meal today".to_string()
                     } else {
                         format!("{solids_count_today} meals today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
+    // Show today's medicine count on the medicine tile so caregivers can see doses at a glance.
+    if tracking.medicine {
+        let medicine_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "medicine")
+            .count();
+        if medicine_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "medicine") {
+                if tile.summary != "Tap to log" {
+                    let label = if medicine_count_today == 1 {
+                        "1 dose today".to_string()
+                    } else {
+                        format!("{medicine_count_today} doses today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
+    // Show today's temperature reading count on the temperature tile so caregivers can see check-ins at a glance.
+    if tracking.temperature {
+        let temp_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "temperature")
+            .count();
+        if temp_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "temperature") {
+                if tile.summary != "Tap to log" {
+                    let label = if temp_count_today == 1 {
+                        "1 reading today".to_string()
+                    } else {
+                        format!("{temp_count_today} readings today")
                     };
                     tile.summary = format!("{} · {}", tile.summary, label);
                 }
