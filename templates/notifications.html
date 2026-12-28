@@ -48,7 +48,7 @@
           <strong>{{ device.label }}{% if device.is_current %} <em>this device</em>{% endif %}</strong>
           <small>Last seen {{ device.last_seen_label }}{% if not device.enabled %} · paused{% endif %}</small>
         </div>
-        <button type="button" class="btn btn-ghost" data-push-remove-device="{{ device.id }}">Remove</button>
+        <button type="button" class="btn btn-small btn-ghost" data-push-remove-device="{{ device.id }}">Remove</button>
       </li>
       {% endfor %}
     </ul>

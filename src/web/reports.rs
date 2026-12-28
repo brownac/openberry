@@ -46,6 +46,7 @@ pub(crate) struct ReportsView {
     pub(crate) return_path: String,
     pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
+    pub(crate) week_range: String,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
     pub(crate) week_feeds_total: i64,
@@ -219,6 +220,11 @@ pub(crate) async fn build_reports_view(
     let total_logs = logs.len();
 
     let week_start_date = selected_date - Duration::days(6);
+    let week_range = format!(
+        "{} – {}",
+        week_start_date.format("%b %-d"),
+        selected_date.format("%b %-d")
+    );
     let (week_start, _) = day_bounds(week_start_date, offset);
     let sleep_raw = db::events_in_range(
         conn,
@@ -385,6 +391,7 @@ pub(crate) async fn build_reports_view(
         )
         .collect(),
         week,
+        week_range,
         week_sleep_total,
         week_sleep_avg,
         week_feeds_total,
@@ -700,6 +707,53 @@ async fn render_export_json(
         &format!(
             "attachment; filename=\"{}\"",
             export_filename(&child.name, selected_date, "json")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+pub(super) async fn export_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
+
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+
+    let reports = build_reports_view(&conn, user, &child, selected_date, offset, now).await?;
+    let mut response = (StatusCode::OK, reports.summary_text).into_response();
+    set_header(&mut response, "content-type", "text/plain; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            export_filename(&child.name, Some(selected_date), "txt")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");

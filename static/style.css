@@ -961,6 +961,9 @@ input[type="radio"]:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);
+}
+
+.form-card:not(.compact):not(.card) {
   padding: var(--card-pad);
 }
 
@@ -2057,7 +2060,7 @@ button.tile .tile-plus {
 .badge-bell { background: var(--kind-bell); }
 
 .tip-card {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   padding: var(--card-pad);
   background: var(--status-tip-bg);
   border: 1px solid var(--status-tip-border);
@@ -2203,11 +2206,14 @@ button.tile .tile-plus {
 .date-input {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
+  border: 1px solid var(--color-field-border);
+  background: var(--color-field);
+  color: var(--color-text-strong);
   font: inherit;
   font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  min-height: var(--touch-target);
   min-width: var(--date-input-min-width);
 }
 
@@ -2923,6 +2929,11 @@ button.tile .tile-plus {
   margin-top: var(--space-xs);
 }
 
+.invite-box + .field-hint,
+.invite-box + .empty-note {
+  margin-top: var(--space-sm);
+}
+
 .invite-code {
   display: flex;
   align-items: center;
@@ -3063,24 +3074,14 @@ button.tile .tile-plus {
   border-radius: var(--radius-sm);
 }
 
-.backup-restore-details {
-  margin-top: var(--space-sm);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
-}
-
-.backup-restore-details summary {
-  cursor: pointer;
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-strong);
-}
-
+.backup-restore-details,
 .join-details {
   margin-top: var(--space-md);
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border);
 }
 
+.backup-restore-details summary,
 .join-details summary {
   cursor: pointer;
   font-size: var(--text-sm);
@@ -3088,12 +3089,21 @@ button.tile .tile-plus {
   color: var(--color-accent);
 }
 
+.backup-restore-details .inline-form,
 .join-details .inline-form {
   margin-top: var(--space-sm);
 }
 
+.backup-restore-details .field-hint,
 .join-details .field-hint {
   margin-top: var(--space-sm);
+}
+
+.backup-restore-details summary:hover,
+.join-details summary:hover,
+.child-edit-details summary:hover,
+.push-details summary:hover {
+  color: var(--color-accent-hover);
 }
 
 .child-edit-details {
@@ -3404,18 +3414,20 @@ button.tile .tile-plus {
 }
 
 .auth-card h1 {
-  margin: var(--space-xs) 0 var(--space-2xs);
+  margin: var(--space-xs) 0 0;
   font-size: var(--text-3xl);
   letter-spacing: var(--tracking-tighter);
 }
 
 .auth-card h1 + .auth-form,
-.auth-card h1 + .alert {
+.auth-card h1 + .alert,
+.auth-card .auth-sub + .auth-form,
+.auth-card .auth-sub + .alert {
   margin-top: var(--space-lg);
 }
 
 .auth-sub {
-  margin: 0 0 var(--space-lg);
+  margin: var(--space-xs) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
@@ -3477,7 +3489,7 @@ button.tile .tile-plus {
 
 .child-form {
   width: 100%;
-  margin-top: var(--space-xs);
+  margin-top: 0;
   text-align: left;
 }
 
@@ -4137,6 +4149,7 @@ button.tile .tile-plus {
   flex: 1 1 160px;
   width: auto;
   min-width: 0;
+  min-height: var(--touch-target);
   border: 1px solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
@@ -4144,6 +4157,7 @@ button.tile .tile-plus {
   color: var(--color-text-strong);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
 }
 
 .log-search input[type="search"]:focus {
@@ -4272,4 +4286,53 @@ button.tile .tile-plus {
   display: inline-flex;
   gap: var(--space-2xs);
   margin-left: auto;
+}
+
+/* Print-friendly day report */
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .app-nav,
+  .app-footer,
+  .skip-link,
+  .flash-stack,
+  .install-banner,
+  .page-actions,
+  .date-jump,
+  .date-nav-controls .icon-btn,
+  .date-nav > .text-link,
+  .log-search,
+  .log-actions,
+  .export-details,
+  dialog,
+  .htmx-indicator,
+  .toast {
+    display: none !important;
+  }
+
+  .app-main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  .card,
+  .summary-card,
+  .timeline-card,
+  .week-card,
+  .logs-card,
+  .tip-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .date-nav {
+    margin-bottom: 0.5rem;
+  }
+
+  a[href]::after {
+    content: none !important;
+  }
 }

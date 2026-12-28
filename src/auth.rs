@@ -699,7 +699,8 @@ pub async fn delete_account(
 
     match deletion_scope(remaining) {
         DeletionScope::AccountOnly => {
-            delete_user_account_rows(&conn, user.id).await?;
+            let fallback = replacement_member_id(&conn, user.family_id, user.id).await?;
+            delete_user_account_rows(&conn, user.id, fallback).await?;
         }
         DeletionScope::Family => {
             let family_members = "SELECT id FROM users WHERE family_id = ?1";
@@ -747,9 +748,46 @@ pub async fn delete_account(
     Ok(())
 }
 
+async fn replacement_member_id(
+    conn: &Connection,
+    family_id: i64,
+    departing_id: i64,
+) -> Result<i64, String> {
+    let mut rows = conn
+        .query(
+            "SELECT id FROM users
+             WHERE family_id = ?1 AND id != ?2
+             ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, created_at ASC, id ASC
+             LIMIT 1",
+            params![family_id, departing_id],
+        )
+        .await
+        .map_err(internal_user_error)?;
+    match rows.next().await.map_err(internal_user_error)? {
+        Some(row) => row.get::<i64>(0).map_err(internal_user_error),
+        None => Err("A family needs at least one caregiver.".to_string()),
+    }
+}
+
 /// Removes a user's own rows while keeping the family and its logs. Shared
 /// by self-service account deletion and by an owner removing a caregiver.
-async fn delete_user_account_rows(conn: &Connection, user_id: i64) -> Result<(), String> {
+/// `reassign_to` keeps event/nursing authorship valid after the user row is
+/// deleted (created_by is NOT NULL and references users).
+async fn delete_user_account_rows(
+    conn: &Connection,
+    user_id: i64,
+    reassign_to: i64,
+) -> Result<(), String> {
+    let reassignment = [
+        "UPDATE events SET created_by = ?1 WHERE created_by = ?2",
+        "UPDATE nursing_sessions SET created_by = ?1 WHERE created_by = ?2",
+    ];
+    for sql in reassignment {
+        conn.execute(sql, params![reassign_to, user_id])
+            .await
+            .map_err(internal_user_error)?;
+    }
+
     let statements = [
         "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
         "DELETE FROM push_rules WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id = ?1)",
@@ -859,7 +897,7 @@ pub async fn remove_member(db: &Db, actor: &CurrentUser, member_id: i64) -> Resu
             return Err("A family needs at least one owner. Make another caregiver an owner first.".to_string());
         }
     }
-    delete_user_account_rows(&conn, member_id).await?;
+    delete_user_account_rows(&conn, member_id, actor.id).await?;
     Ok(())
 }
 
@@ -1118,6 +1156,119 @@ mod tests {
         let family_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
         assert_eq!(family_count, 1);
         let _ = family_b;
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[tokio::test]
+    async fn delete_account_reassigns_authored_logs_when_other_caregivers_remain() {
+        use crate::db::Db;
+        let dir = std::env::temp_dir().join(format!("openberry-auth-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db = Db::connect(&format!("file:{}", db_path.display()), "")
+            .await
+            .unwrap();
+        let conn = db.conn().unwrap();
+        let now = now_ts();
+
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["Fam", "AAAA-AAAA", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_id = conn.last_insert_rowid();
+        let hash = hash_password("password123").unwrap();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
+            libsql::params![family_id, "Owner", "owner@example.com", hash.clone(), now],
+        ).await.unwrap();
+        let owner_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'editor', ?5)",
+            libsql::params![family_id, "Editor", "editor@example.com", hash, now],
+        ).await.unwrap();
+        let editor_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO children (family_id, name, birth_date, created_at) VALUES (?1, ?2, ?3, ?4)",
+            libsql::params![family_id, "Baby", "2026-01-01", now],
+        ).await.unwrap();
+        let child_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, created_by, created_at) VALUES (?1, ?2, 'diaper', ?3, ?4, ?3)",
+            libsql::params![family_id, child_id, now, editor_id],
+        ).await.unwrap();
+
+        let editor = load_user_by_id_conn(&conn, editor_id).await.unwrap().unwrap();
+        delete_account(&db, &editor, "password123").await.unwrap();
+
+        let mut rows = conn.query("SELECT COUNT(*) FROM users WHERE id = ?1", [editor_id]).await.unwrap();
+        let user_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(user_count, 0);
+        let mut rows = conn.query("SELECT created_by FROM events WHERE family_id = ?1", [family_id]).await.unwrap();
+        let created_by: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(created_by, owner_id);
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[tokio::test]
+    async fn remove_member_reassigns_authored_logs_to_remaining_caregiver() {
+        use crate::db::Db;
+        let dir = std::env::temp_dir().join(format!("openberry-auth-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db = Db::connect(&format!("file:{}", db_path.display()), "")
+            .await
+            .unwrap();
+        let conn = db.conn().unwrap();
+        let now = now_ts();
+
+        conn.execute(
+            "INSERT INTO families (name, invite_code, units, tracked_kinds, created_at) VALUES (?1, ?2, 'imperial', ?3, ?4)",
+            libsql::params!["Fam", "AAAA-AAAA", crate::db::DEFAULT_TRACKED_KINDS, now],
+        ).await.unwrap();
+        let family_id = conn.last_insert_rowid();
+        let hash = hash_password("password123").unwrap();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'owner', ?5)",
+            libsql::params![family_id, "Owner", "owner@example.com", hash.clone(), now],
+        ).await.unwrap();
+        let owner_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO users (family_id, name, email, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, 'editor', ?5)",
+            libsql::params![family_id, "Editor", "editor@example.com", hash, now],
+        ).await.unwrap();
+        let editor_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO children (family_id, name, birth_date, created_at) VALUES (?1, ?2, ?3, ?4)",
+            libsql::params![family_id, "Baby", "2026-01-01", now],
+        ).await.unwrap();
+        let child_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, created_by, created_at) VALUES (?1, ?2, 'diaper', ?3, ?4, ?3)",
+            libsql::params![family_id, child_id, now, editor_id],
+        ).await.unwrap();
+        conn.execute(
+            "INSERT INTO nursing_sessions (family_id, child_id, started_at, left_seconds, right_seconds, created_by, created_at) VALUES (?1, ?2, ?3, 120, 0, ?4, ?3)",
+            libsql::params![family_id, child_id, now, editor_id],
+        ).await.unwrap();
+
+        let owner = load_user_by_id_conn(&conn, owner_id).await.unwrap().unwrap();
+        remove_member(&db, &owner, editor_id).await.unwrap();
+
+        let mut rows = conn.query("SELECT COUNT(*) FROM users WHERE id = ?1", [editor_id]).await.unwrap();
+        let user_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(user_count, 0);
+
+        let mut rows = conn.query("SELECT created_by FROM events WHERE family_id = ?1", [family_id]).await.unwrap();
+        let created_by: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(created_by, owner_id, "event authorship should be reassigned");
+
+        let mut rows = conn.query("SELECT created_by FROM nursing_sessions WHERE family_id = ?1", [family_id]).await.unwrap();
+        let nursing_by: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+        assert_eq!(nursing_by, owner_id, "nursing session authorship should be reassigned");
 
         let _ = std::fs::remove_file(&db_path);
         let _ = std::fs::remove_dir(&dir);
