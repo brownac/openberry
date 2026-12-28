@@ -426,6 +426,46 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's medicine count on the medicine tile so caregivers can see doses at a glance.
+    if tracking.medicine {
+        let medicine_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "medicine")
+            .count();
+        if medicine_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "medicine") {
+                if tile.summary != "Tap to log" {
+                    let label = if medicine_count_today == 1 {
+                        "1 dose today".to_string()
+                    } else {
+                        format!("{medicine_count_today} doses today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
+    // Show today's temperature reading count on the temperature tile so caregivers can see check-ins at a glance.
+    if tracking.temperature {
+        let temp_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "temperature")
+            .count();
+        if temp_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "temperature") {
+                if tile.summary != "Tap to log" {
+                    let label = if temp_count_today == 1 {
+                        "1 reading today".to_string()
+                    } else {
+                        format!("{temp_count_today} readings today")
+                    };
+                    tile.summary = format!("{} · {}", tile.summary, label);
+                }
+            }
+        }
+    }
+
     let recent_kinds = tracked_event_kinds(&tracking);
     let recent_events = db::list_events_filtered(
         conn,
