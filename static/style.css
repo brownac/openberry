@@ -4315,6 +4315,16 @@ button.tile .tile-plus {
   margin-left: auto;
 }
 
+.recent-item.is-offline-pending,
+.log-row.is-offline-pending {
+  opacity: 0.72;
+}
+
+.offline-row-marker {
+  display: inline-block;
+  margin-top: 2px;
+}
+
 /* Print-friendly day report */
 @media print {
   body {
