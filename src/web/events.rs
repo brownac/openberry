@@ -742,6 +742,13 @@ fn creatable_kind(kind: &str) -> bool {
     )
 }
 
+fn ensure_kind_loggable(user: &crate::auth::CurrentUser, kind: &str) -> Result<(), String> {
+    if kind != "activity" && !user.tracks(kind) {
+        return Err(tracker_off_message(kind))
+    }
+    Ok(())
+}
+
 fn editable_kind(kind: &str) -> bool {
     creatable_kind(kind)
 }
@@ -1116,6 +1123,9 @@ pub(super) async fn duplicate_event(
         Ok(None) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Err(message) = ensure_kind_loggable(&user, &existing.kind) {
+        return AppError::BadRequest(message).into_response();
+    }
     let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
@@ -1339,6 +1349,17 @@ mod tests {
             created_at: 1_700_000_000,
             created_by_name: "Test".to_string(),
         }
+    }
+
+    #[test]
+    fn ensure_kind_loggable_rejects_disabled_tracker() {
+        let mut user = test_user();
+        user.tracked_kinds = vec!["sleep".to_string(), "diaper".to_string()];
+        let err = ensure_kind_loggable(&user, "bottle").unwrap_err();
+        assert!(err.contains("turned off"));
+        assert!(ensure_kind_loggable(&user, "sleep").is_ok());
+        // Activity is always allowed (not a family toggle).
+        assert!(ensure_kind_loggable(&user, "activity").is_ok());
     }
 
     #[test]
