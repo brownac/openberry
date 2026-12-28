@@ -1092,7 +1092,7 @@ mod tests {
         ).await.unwrap();
         let user_id = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, updated_at) VALUES (?1, 1, 180, 0, ?2)",
+            "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, updated_at) VALUES (?1, 1, 180, 0, 0, ?2)",
             libsql::params![family_id, now],
         ).await.unwrap();
         conn.execute(
