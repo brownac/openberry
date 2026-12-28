@@ -9,6 +9,8 @@
     <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
   </div>
   <div class="page-actions">
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
   </div>
 </div>
@@ -217,6 +219,7 @@
     {% endif %}
   </section>
 </div>
+<textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
 {% elif selected_child %}
 <div class="empty-card card">
   <h2>Couldn't load this day</h2>
