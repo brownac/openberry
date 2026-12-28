@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS import_previews (
     child_id INTEGER NOT NULL REFERENCES children(id),
     csv_text TEXT NOT NULL,
     tz_offset INTEGER NOT NULL,
+    format TEXT NOT NULL DEFAULT 'huckleberry',
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
@@ -474,6 +475,28 @@ impl Db {
             conn.execute_batch("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'")
                 .await
                 .map_err(|err| format!("could not add role column: {err}"))?;
+        }
+
+        // Import previews created before multi-format support gain a format column.
+        let mut has_import_format = false;
+        let mut columns = conn
+            .query("PRAGMA table_info(import_previews)", ())
+            .await
+            .map_err(|err| format!("could not inspect import_previews table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect import_previews table: {err}"))?
+        {
+            let name: String = row.get(1).unwrap_or_default();
+            if name == "format" {
+                has_import_format = true;
+            }
+        }
+        if !has_import_format {
+            conn.execute_batch("ALTER TABLE import_previews ADD COLUMN format TEXT NOT NULL DEFAULT 'huckleberry'")
+                .await
+                .map_err(|err| format!("could not add import_previews.format column: {err}"))?;
         }
         // Children created before sleep goals existed gain optional columns;
         // NULL means the age-based default is used.
@@ -1579,7 +1602,7 @@ pub async fn list_events_filtered(
     collect_events(rows).await
 }
 
-/// A staged Huckleberry import awaiting review by the user who uploaded it.
+/// A staged tracker import awaiting review by the user who uploaded it.
 /// The CSV text is held only until the preview expires or is confirmed.
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
@@ -1590,6 +1613,7 @@ pub struct ImportPreview {
     pub child_id: i64,
     pub csv_text: String,
     pub tz_offset: i32,
+    pub format: String,
     pub created_at: i64,
     pub expires_at: i64,
 }
@@ -1601,6 +1625,7 @@ pub async fn create_import_preview(
     child_id: i64,
     csv_text: &str,
     tz_offset: i32,
+    format: &str,
     now: i64,
     expires_at: i64,
 ) -> libsql::Result<String> {
@@ -1614,8 +1639,8 @@ pub async fn create_import_preview(
     );
     conn.execute(
         "INSERT INTO import_previews (
-            token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             token.as_str(),
             family_id,
@@ -1623,6 +1648,7 @@ pub async fn create_import_preview(
             child_id,
             csv_text,
             tz_offset,
+            format,
             now,
             expires_at,
         ],
@@ -1640,7 +1666,7 @@ pub async fn get_import_preview(
 ) -> libsql::Result<Option<ImportPreview>> {
     let mut rows = conn
         .query(
-            "SELECT token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
+            "SELECT token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at
              FROM import_previews
              WHERE token = ?1 AND family_id = ?2 AND user_id = ?3 AND expires_at > ?4
              LIMIT 1",
@@ -1655,8 +1681,9 @@ pub async fn get_import_preview(
             child_id: row.get(3)?,
             csv_text: row.get(4)?,
             tz_offset: row.get(5)?,
-            created_at: row.get(6)?,
-            expires_at: row.get(7)?,
+            format: row.get::<String>(6).unwrap_or_else(|_| "huckleberry".to_string()),
+            created_at: row.get(7)?,
+            expires_at: row.get(8)?,
         })),
         None => Ok(None),
     }
@@ -2047,7 +2074,7 @@ mod tests {
         .await
         .unwrap();
         conn.execute(
-            "INSERT INTO import_previews (token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at) VALUES ('t1', 1, 1, 10, 'csv', 0, ?1, ?2)",
+            "INSERT INTO import_previews (token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at) VALUES ('t1', 1, 1, 10, 'csv', 0, 'huckleberry', ?1, ?2)",
             params![now, now + 3600],
         )
         .await
