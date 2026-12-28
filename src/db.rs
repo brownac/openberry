@@ -293,10 +293,11 @@ pub const TRACKABLE_KINDS: &[&str] = &[
     "medicine",
     "temperature",
     "milestone",
+    "activity",
 ];
 
 pub const DEFAULT_TRACKED_KINDS: &str =
-    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone";
+    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity";
 
 pub fn default_tracked_kinds() -> Vec<String> {
     parse_tracked_kinds(DEFAULT_TRACKED_KINDS)

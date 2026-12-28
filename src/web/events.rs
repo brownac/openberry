@@ -388,6 +388,18 @@ fn build_event(
             }
             out.started_at = at;
             out.label = clean_label(form.label.as_deref(), "Activity", 120)?;
+            // Activity subtype support: tummy_time, bathtime, playtime, etc.
+            let activity_subtype = form.subtype.as_deref().unwrap_or("");
+            if !activity_subtype.is_empty() {
+                // Validate: activity subtype should be a simple word/phrase
+                let normalized = activity_subtype
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if normalized.chars().count() <= 60 {
+                    out.subtype = Some(normalized.to_string());
+                }
+            }
         }
         _ => return Err("Unknown log type.".to_string()),
     }
