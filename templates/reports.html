@@ -10,6 +10,7 @@
   </div>
   <div class="page-actions">
     <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
     <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
   </div>
@@ -220,6 +221,7 @@
   </section>
 </div>
 <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
+<span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 {% elif selected_child %}
 <div class="empty-card card">
   <h2>Couldn't load this day</h2>
