@@ -172,7 +172,7 @@ pub(crate) async fn build_reports_view(
     now: i64,
 ) -> Result<ReportsView, AppError> {
     let metric = user.is_metric();
-    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let mut tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
     let today = local_date(now, offset);
     let (day_start, day_end) = day_bounds(selected_date, offset);
 
@@ -205,6 +205,11 @@ pub(crate) async fn build_reports_view(
         offset,
         &tracking,
     );
+    // The Other lane is shown when it has content (e.g. imported activities)
+    // even if no "other" tracker is enabled, so keep the legend in sync.
+    if lanes.iter().any(|lane| lane.name == "Other") {
+        tracking.other = true;
+    }
 
     let mut day_events_desc = day_events_asc.clone();
     day_events_desc.sort_by(|left, right| {
