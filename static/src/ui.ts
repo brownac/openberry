@@ -242,6 +242,49 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const printHref = el.closest<HTMLElement>("[data-print-href]");
+  if (printHref) {
+    const href = printHref.getAttribute("data-print-href");
+    if (href) window.location.href = href;
+    return;
+  }
+
+  const shareBtn = el.closest<HTMLElement>("[data-share-summary]");
+  if (shareBtn) {
+    const sel = shareBtn.getAttribute("data-share-summary") || "";
+    const source = sel ? document.querySelector<HTMLElement>(sel) : null;
+    const text = source
+      ? (((source as HTMLTextAreaElement).value || source.textContent || "").trim())
+      : "";
+    if (text) {
+      const title = shareBtn.getAttribute("data-share-title") || "OpenBerry summary";
+      const originPath = shareBtn.getAttribute("data-share-url-origin") || "";
+      const url = originPath ? `${window.location.origin}${originPath}` : window.location.href;
+      const fallbackCopyShare = (): void => {
+        const copyBtn = sel ? document.querySelector<HTMLElement>(`[data-copy="${sel}"]`) : null;
+        if (copyBtn) {
+          copyBtn.click();
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast("Day summary copied.");
+          }).catch(() => {});
+        }
+      };
+      const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+      if (nav.share) {
+        nav.share({ title, text, url }).catch((err: unknown) => {
+          if (err && typeof err === "object" && "name" in err && (err as { name?: string }).name === "AbortError") return;
+          fallbackCopyShare();
+        });
+      } else {
+        fallbackCopyShare();
+      }
+    }
+    return;
+  }
+
   const copy = el.closest<HTMLElement>("[data-copy]");
   if (copy) {
     const source = document.querySelector<HTMLElement>(copy.getAttribute("data-copy") || "");
