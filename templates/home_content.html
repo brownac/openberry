@@ -524,5 +524,27 @@
     </form>
   </dialog>
   {% endif %}
+
+  {% if home.tracking.activity %}
+  {# ---------------- Activity dialog ---------------- #}
+  <dialog id="log-activity" class="log-dialog" aria-labelledby="log-activity-title">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+      <input type="hidden" name="kind" value="activity">
+      <div class="dialog-head">
+        <div><span class="eyebrow">Activity</span><h2 id="log-activity-title">Log an activity</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+      </div>
+      <div class="form-error" id="error-activity" aria-live="polite"></div>
+      <div class="field-row">
+        <label>Activity <input type="text" name="label" required maxlength="120" placeholder="Tummy time"></label>
+        <label>Subtype <input type="text" name="subtype" maxlength="60" placeholder="Tummy time"></label>
+        <label>When <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+      </div>
+      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">Save activity</button>
+    </form>
+  </dialog>
   {% endif %}
+
+{% endif %}
 </div>

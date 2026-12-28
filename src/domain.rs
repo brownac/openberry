@@ -253,6 +253,7 @@ pub struct TrackingFlags {
     pub medicine: bool,
     pub temperature: bool,
     pub milestone: bool,
+    pub activity: bool,
     pub feeds: bool,
     pub other: bool,
     pub any: bool,
@@ -272,6 +273,7 @@ impl TrackingFlags {
             medicine: has("medicine"),
             temperature: has("temperature"),
             milestone: has("milestone"),
+            activity: has("activity"),
             ..Default::default()
         };
         TrackingFlags {
@@ -290,7 +292,8 @@ impl TrackingFlags {
                 || flags.growth
                 || flags.medicine
                 || flags.temperature
-                || flags.milestone,
+                || flags.milestone
+                || flags.activity,
             ..flags
         }
     }
@@ -1214,6 +1217,20 @@ pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) 
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or("Milestone");
             format!("{label} · {ago}")
+        }
+        "activity" => {
+            let label = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Activity");
+            let subtype = event.subtype.as_deref().unwrap_or("");
+            let subtype_text = if subtype.is_empty() {
+                String::new()
+            } else {
+                format!(" · {subtype}")
+            };
+            format!("{label}{subtype_text} · {ago}")
         }
         _ => ago,
     }
