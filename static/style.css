@@ -264,11 +264,14 @@
   --tile-blob-offset: var(--space-2xl);
   --field-min-compact: 200px;
   --content-max-copy: 760px;
+  --content-max-text: 640px;
   --content-max-narrow: 480px;
   --floating-save-min-width: 132px;
   --date-input-min-width: 10.5rem;
   --export-menu-min-width: 12rem;
   --push-delay-input-width: 68px;
+  --z-local: 1;
+  --z-raised: 3;
   --z-nav: 50;
   --z-banner: 100;
   --z-progress: 110;
@@ -1215,7 +1218,7 @@ input[type="radio"]:focus-visible {
   width: 40%;
   height: 100%;
   background: linear-gradient(90deg, var(--color-accent), var(--color-highlight));
-  animation: nav-progress-slide 1.1s ease-in-out infinite;
+  animation: nav-progress-slide 1.1s var(--ease-in-out) infinite;
 }
 
 @keyframes nav-progress-slide {
@@ -1237,7 +1240,7 @@ input[type="radio"]:focus-visible {
   border-radius: var(--radius-xl);
   background: var(--skeleton-shimmer);
   background-size: 200% 100%;
-  animation: sk-shimmer 1.4s ease-in-out infinite;
+  animation: sk-shimmer 1.4s var(--ease-in-out) infinite;
 }
 
 .sk-title {
@@ -1325,7 +1328,7 @@ input[type="radio"]:focus-visible {
 
 .sweetspot-copy {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   max-width: var(--content-max-copy);
   min-width: 0;
 }
@@ -1357,7 +1360,7 @@ input[type="radio"]:focus-visible {
   margin: 0;
   color: var(--hero-text-soft);
   font-size: var(--text-md);
-  max-width: 640px;
+  max-width: var(--content-max-text);
 }
 
 .sweetspot-meta {
@@ -1377,7 +1380,7 @@ input[type="radio"]:focus-visible {
   flex: 0 0 var(--size);
   border-radius: var(--radius-circle);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   display: grid;
   place-items: center;
   background: conic-gradient(var(--color-highlight) var(--progress), var(--ring-track) 0);
@@ -1650,7 +1653,7 @@ button.tile .tile-plus {
   gap: var(--space-md);
   margin-top: var(--space-md);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
 }
 
 .sleep-copy {
@@ -1698,7 +1701,7 @@ button.tile .tile-plus {
 
 .sleep-timer {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   margin-top: var(--space-sm);
   font-size: var(--text-lg);
   font-weight: var(--weight-heavy);
@@ -1719,7 +1722,7 @@ button.tile .tile-plus {
   gap: var(--space-md);
   margin-top: var(--space-md);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   flex-wrap: wrap;
 }
 
@@ -1733,7 +1736,7 @@ button.tile .tile-plus {
 
 .nursing-timers {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
@@ -1788,7 +1791,7 @@ button.tile .tile-plus {
 
 .nursing-actions {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-local);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -2127,7 +2130,7 @@ button.tile .tile-plus {
   /* The page-in animation creates a stacking context on every direct child of
      .content, so the header needs its own z-index to keep the export menu
      above the cards that follow it. */
-  z-index: 1;
+  z-index: var(--z-local);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -2414,7 +2417,7 @@ button.tile .tile-plus {
   top: calc(-1 * var(--space-2xs));
   bottom: calc(-1 * var(--space-2xs));
   width: var(--space-3xs);
-  z-index: 3;
+  z-index: var(--z-raised);
   border-radius: var(--radius-2xs);
   background: var(--color-accent);
   opacity: 0.85;
@@ -4291,8 +4294,8 @@ button.tile .tile-plus {
 /* Print-friendly day report */
 @media print {
   body {
-    background: #fff !important;
-    color: #000 !important;
+    background: var(--color-surface) !important;
+    color: var(--color-text-strong) !important;
   }
 
   .app-nav,
@@ -4329,7 +4332,7 @@ button.tile .tile-plus {
   }
 
   .date-nav {
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--space-xs);
   }
 
   a[href]::after {
