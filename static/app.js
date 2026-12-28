@@ -30,3 +30,12 @@
     fallbackCopy();
   });
 })();
+
+(function(){
+  document.addEventListener('click', function(e){
+    var btn = e.target instanceof Element ? e.target.closest('[data-print-href]') : null;
+    if(!btn) return;
+    var href = btn.getAttribute('data-print-href');
+    if(href) window.location.href = href;
+  });
+})();

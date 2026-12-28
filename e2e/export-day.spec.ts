@@ -23,7 +23,8 @@ test('reports export day CSV downloads only the selected day', async ({ page }) 
   await expect(page.locator('.recent-list')).toContainText('Bottle');
 
   await page.goto('/reports');
-  await page.getByText('Export & share').click();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
   const dayLink = page.getByRole('link', { name: 'Export day CSV' });
   await expect(dayLink).toBeVisible();
   const href = await dayLink.getAttribute('href');

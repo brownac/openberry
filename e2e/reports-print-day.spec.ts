@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('reports page offers a print day action and hides chrome in print media', async ({ page }) => {
+test('reports export page offers a print day action and report print media hides chrome', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/');
@@ -24,12 +24,17 @@ test('reports page offers a print day action and hides chrome in print media', a
 
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
-  await page.getByText('Export & share').click();
+  await page.getByRole('link', { name: 'Export & share' }).click();
 
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
+  await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
   const printBtn = page.getByRole('button', { name: 'Print day' });
   await expect(printBtn).toBeVisible();
+  await expect(printBtn).toHaveAttribute('data-print-href', /\/reports\?date=.*print=1/);
 
   // Print media should hide interactive chrome but keep the report content.
+  await page.goto('/reports');
+  await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.app-nav')).toBeHidden();
   await expect(page.locator('.page-actions')).toBeHidden();
