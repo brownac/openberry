@@ -129,6 +129,7 @@
   --text-3xl: 1.9rem;
   --text-page: clamp(1.7rem, 3vw, 2.3rem);
   --text-hero: clamp(2rem, 4vw, 3.1rem);
+  --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
@@ -2004,8 +2005,8 @@ button.tile .tile-plus {
 }
 
 .today-item small.feed-reminder.is-due {
-  color: #b45309;
-  font-weight: 600;
+  color: var(--status-warning-text);
+  font-weight: var(--weight-semibold);
 }
 
 .recent-list {
@@ -4383,10 +4384,10 @@ button.tile .tile-plus {
 
 .visit-table th,
 .visit-table td {
-  padding: 10px 8px;
+  padding: var(--space-sm) var(--space-xs);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--color-border, #e5e1da);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .visit-table thead th {
@@ -4405,12 +4406,12 @@ button.tile .tile-plus {
 
 .visit-table tr.is-today th,
 .visit-table tr.is-today td {
-  background: var(--color-surface-alt, #faf8f4);
+  background: var(--color-tint);
 }
 
 .visit-today-tag {
   color: var(--color-text-muted);
-  font-weight: var(--weight-normal);
+  font-weight: var(--weight-regular);
 }
 
 @media (max-width: 720px) {
@@ -4428,14 +4429,14 @@ button.tile .tile-plus {
   }
 
   .visit-table tr {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--color-border, #e5e1da);
+    padding: var(--space-sm) 0;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .visit-table tbody th,
   .visit-table td {
     border-bottom: none;
-    padding: 2px 0;
+    padding: var(--space-3xs) 0;
   }
 
   .visit-table td::before {
@@ -4443,7 +4444,6 @@ button.tile .tile-plus {
     font-weight: var(--weight-semibold);
     color: var(--color-text-muted);
   }
-}
 }
 
 /* Print-friendly day report */
@@ -4502,29 +4502,101 @@ button.tile .tile-plus {
 }
 
 /* Passkeys */
-.auth-divider{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted,#6b7280);font-size:.9rem}
-.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:currentColor;opacity:.25}
-.passkey-login{margin-bottom:.5rem}
-.passkey-actions{display:flex;gap:.5rem;align-items:flex-start;flex-wrap:wrap}
-.passkey-rename-form{display:flex;gap:.5rem;align-items:end;margin-top:.5rem}
-.passkey-rename-form input{max-width:14rem}
-.passkey-add{margin-top:.75rem;display:grid;gap:.5rem}
-.passkey-row .member-info small{display:block}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+
+.passkey-login {
+  margin-bottom: var(--space-xs);
+}
+
+.passkey-actions {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.passkey-rename-form {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-end;
+  margin-top: var(--space-xs);
+}
+
+.passkey-rename-form input {
+  max-width: 14rem;
+}
+
+.passkey-add {
+  margin-top: var(--space-sm);
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.passkey-row .member-info small {
+  display: block;
+}
 
 /* Photo attachments */
-.attachment-link { display: inline-block; margin-top: 0.5rem; }
+.attachment-link {
+  display: inline-block;
+  margin-top: var(--space-xs);
+}
+
 .attachment-thumb {
   display: block;
   width: 96px;
   height: 96px;
   object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid rgba(0,0,0,0.08);
-  background: #f6f3ef;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-faint);
+  background: var(--color-field);
 }
-.photo-preview { margin: 0.5rem 0; }
-.photo-preview .attachment-thumb { width: 140px; height: 140px; margin-bottom: 0.5rem; }
-.field-block { margin: 0.75rem 0; }
-.field-block .field-label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
-.file-field { display: block; margin-top: 0.5rem; }
-.checkbox-row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; font-size: 0.95rem; }
+
+.photo-preview {
+  margin: var(--space-xs) 0;
+}
+
+.photo-preview .attachment-thumb {
+  width: 140px;
+  height: 140px;
+  margin-bottom: var(--space-xs);
+}
+
+.field-block {
+  margin: var(--space-sm) 0;
+}
+
+.field-block .field-label {
+  display: block;
+  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-2xs);
+}
+
+.file-field {
+  display: block;
+  margin-top: var(--space-xs);
+}
+
+.checkbox-row {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  margin-top: var(--space-xs);
+  font-size: var(--text-md);
+}
