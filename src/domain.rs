@@ -1871,10 +1871,13 @@ pub fn today_summary(
             .iter()
             .filter(|event| event.kind == "sleep")
             .filter_map(|event| {
-                let end = event.ended_at.unwrap_or(now).min(day_end);
+                let end = match event.ended_at {
+                    Some(ts) => Some(ts.min(day_end)),
+                    None => return None,
+                };
                 let start = event.started_at.max(day_start);
                 if end > start {
-                    Some(event.ended_at.unwrap_or(now))
+                    Some(end)
                 } else {
                     None
                 }
