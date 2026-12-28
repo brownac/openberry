@@ -534,6 +534,52 @@ impl Db {
         )
         .await
         .map_err(|err| format!("could not create client_key index: {err}"))?;
+        // Reminder settings gained a configurable delay (0 = send on time).
+        let mut reminder_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(reminder_settings)", ())
+            .await
+            .map_err(|err| format!("could not inspect reminder_settings table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect reminder_settings table: {err}"))?
+        {
+            reminder_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !reminder_columns
+            .iter()
+            .any(|name| name == "delay_minutes")
+        {
+            conn.execute_batch(
+                "ALTER TABLE reminder_settings ADD COLUMN delay_minutes INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| format!("could not add reminder_settings.delay_minutes column: {err}"))?;
+        }
+        // Push rules gained a configurable delay (0 = send on time).
+        let mut push_rule_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(push_rules)", ())
+            .await
+            .map_err(|err| format!("could not inspect push_rules table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect push_rules table: {err}"))?
+        {
+            push_rule_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !push_rule_columns
+            .iter()
+            .any(|name| name == "delay_minutes")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_rules ADD COLUMN delay_minutes INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| format!("could not add push_rules.delay_minutes column: {err}"))?;
+        }
         // Devices saved under the old elapsed-time default now show clock time.
         // Run this once: users may later choose elapsed time on purpose, and a
         // repeated update on every boot would silently reset that choice.
