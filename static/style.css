@@ -1900,6 +1900,11 @@ button.tile .tile-plus {
   margin: 0;
 }
 
+.card > h2 {
+  margin: 0 0 var(--space-md);
+  font-size: var(--text-lg);
+}
+
 .card-head > span,
 .card-head-main > span {
   font-size: var(--text-xs);
@@ -1942,7 +1947,8 @@ button.tile .tile-plus {
 .card > .field-hint + .inline-form,
 .card > .field-hint + .unit-form,
 .card > .field-hint + .tracking-form,
-.card > .field-hint + form {
+.card > .field-hint + form,
+.card > p:not(.field-hint) + form {
   margin-top: var(--space-sm);
 }
 
@@ -2938,12 +2944,13 @@ button.tile .tile-plus {
 }
 
 .account-signout {
-  margin-top: var(--space-md);
+  margin-top: var(--space-sm);
 }
 
 .inline-form {
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
