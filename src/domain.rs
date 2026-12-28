@@ -1062,11 +1062,33 @@ fn utc_rfc3339(ts: i64) -> String {
         .unwrap_or_default()
 }
 
+/// Duration of an event in seconds when it can be determined from timestamps
+/// or explicit duration fields. Returns `None` for point-in-time events.
+pub fn event_duration_seconds(event: &Event) -> Option<i64> {
+    if let Some(end) = event.ended_at {
+        return Some((end - event.started_at).max(0));
+    }
+    if event.kind == "nursing" {
+        let left = event.left_minutes.unwrap_or(0);
+        let right = event.right_minutes.unwrap_or(0);
+        let total = left + right;
+        if total > 0 {
+            return Some(total * 60);
+        }
+    }
+    if let Some(minutes) = event.duration_minutes {
+        if minutes > 0 {
+            return Some(minutes * 60);
+        }
+    }
+    None
+}
+
 /// Export a child's log history as CSV, oldest first, with local date/time
 /// and human-readable summaries alongside the UTC timestamps.
 pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
     let mut out = String::from(
-        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n",
+        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n",
     );
     for event in events {
         let text = describe_event(event, metric, offset);
@@ -1082,6 +1104,9 @@ pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
             event.created_by_name.clone(),
             utc_rfc3339(event.started_at),
             event.ended_at.map(utc_rfc3339).unwrap_or_default(),
+            event_duration_seconds(event)
+                .map(|secs| secs.to_string())
+                .unwrap_or_default(),
         ];
         let line = fields
             .iter()
@@ -2536,6 +2561,67 @@ mod tests {
         let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
         let event = sleep(1, now - 26 * 3600, Some(now - 25 * 3600));
         assert_eq!(when_label(&event, 0, now), "Yesterday 8:00 AM");
+    }
+
+    #[test]
+    fn event_duration_seconds_uses_timestamps_and_minutes() {
+        let timed = Event {
+            id: 1,
+            kind: "sleep".to_string(),
+            started_at: 1_000,
+            ended_at: Some(1_900),
+            ..Default::default()
+        };
+        assert_eq!(event_duration_seconds(&timed), Some(900));
+
+        let nursing = Event {
+            id: 2,
+            kind: "nursing".to_string(),
+            started_at: 2_000,
+            left_minutes: Some(7),
+            right_minutes: Some(5),
+            ..Default::default()
+        };
+        assert_eq!(event_duration_seconds(&nursing), Some(720));
+
+        let pumping = Event {
+            id: 3,
+            kind: "pumping".to_string(),
+            started_at: 3_000,
+            duration_minutes: Some(15),
+            ..Default::default()
+        };
+        assert_eq!(event_duration_seconds(&pumping), Some(900));
+
+        let point = Event {
+            id: 4,
+            kind: "diaper".to_string(),
+            started_at: 4_000,
+            ..Default::default()
+        };
+        assert_eq!(event_duration_seconds(&point), None);
+    }
+
+    #[test]
+    fn events_csv_includes_duration_column() {
+        let events = vec![Event {
+            id: 1,
+            kind: "sleep".to_string(),
+            started_at: 0,
+            ended_at: Some(3600),
+            note: Some("nap".to_string()),
+            created_by_name: "Alex".to_string(),
+            ..Default::default()
+        }];
+        let csv = events_csv(&events, 0, true);
+        let mut lines = csv.lines();
+        assert_eq!(
+            lines.next().unwrap(),
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+        );
+        let row = lines.next().unwrap();
+        assert!(row.ends_with(",3600"), "row should end with duration: {row}");
+        assert!(row.contains("nap"));
     }
 
     #[test]
