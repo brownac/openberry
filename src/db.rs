@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS families (
     name TEXT NOT NULL,
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
-    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone',
+    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
     created_at INTEGER NOT NULL
 );
 
@@ -2211,6 +2211,13 @@ pub async fn attachment_photo_ids_for_events(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schema_default_tracked_kinds_matches_constant() {
+        assert!(SCHEMA.contains(&format!(
+            "tracked_kinds TEXT NOT NULL DEFAULT '{DEFAULT_TRACKED_KINDS}'"
+        )));
+    }
 
     #[test]
     fn tracked_kinds_parse_in_canonical_order() {
