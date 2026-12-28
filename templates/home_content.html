@@ -175,6 +175,7 @@
             <span class="today-label">Sleep</span>
             <strong>{{ home.today.sleep }}</strong>
             <small>{{ home.today.sleep_hint }}</small>
+            {% if home.sleep_goal_line %}<small class="sleep-goal-line">{{ home.sleep_goal_line }}</small>{% endif %}
           </div>
           {% endif %}
           {% if home.tracking.feeds %}
