@@ -383,6 +383,45 @@
         </form>
         <p class="field-hint">Changing your password signs out your other devices.</p>
       </div>
+
+      <div class="invite-box" id="passkeys">
+        <span class="eyebrow">Passkeys</span>
+        <p class="field-hint">Passkeys let you sign in with Face ID, Touch ID, Windows Hello or a device PIN. Your password still works as a fallback.</p>
+        {% if settings.passkeys %}
+        <ul class="member-list passkey-list">
+          {% for pk in settings.passkeys %}
+          <li class="passkey-row">
+            <div class="member-info">
+              <strong>{{ pk.name }}</strong>
+              <small>Added {{ pk.created_at_label }} · Last used {{ pk.last_used_label }}</small>
+            </div>
+            <div class="passkey-actions">
+              <details class="passkey-rename">
+                <summary class="btn btn-ghost btn-small">Rename</summary>
+                <form method="post" action="/settings/passkeys/{{ pk.id }}/rename" class="inline-form passkey-rename-form">
+                  <label class="sr-only" for="passkey-name-{{ pk.id }}">Passkey name</label>
+                  <input id="passkey-name-{{ pk.id }}" type="text" name="name" value="{{ pk.name }}" maxlength="60" required>
+                  <button type="submit" class="btn btn-secondary btn-small">Save</button>
+                </form>
+              </details>
+              <form method="post" action="/settings/passkeys/{{ pk.id }}/delete" onsubmit="return confirm('Remove this passkey? You can still sign in with your password.')">
+                <button type="submit" class="btn btn-ghost btn-small">Remove</button>
+              </form>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="field-hint">No passkeys registered yet.</p>
+        {% endif %}
+        <div class="passkey-add">
+          <label for="passkey-new-name">Passkey name (optional)
+            <input type="text" id="passkey-new-name" maxlength="60" placeholder="e.g. iPhone">
+          </label>
+          <button type="button" class="btn btn-secondary" id="passkey-register-btn">Add a passkey</button>
+          <p class="field-hint" id="passkey-register-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
       <form method="post" action="/logout" class="account-signout">
         <button type="submit" class="btn btn-ghost">Sign out</button>
       </form>

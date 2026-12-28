@@ -1,0 +1,180 @@
+function b64urlToBuffer(value: string): ArrayBuffer {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
+  const binary = atob(base64 + pad);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function bufferToB64url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function credentialCreationOptions(options: any): CredentialCreationOptions {
+  const publicKey = options.publicKey || options;
+  return {
+    publicKey: {
+      ...publicKey,
+      challenge: b64urlToBuffer(publicKey.challenge),
+      user: {
+        ...publicKey.user,
+        id: b64urlToBuffer(publicKey.user.id),
+      },
+      excludeCredentials: (publicKey.excludeCredentials || []).map((cred: any) => ({
+        ...cred,
+        id: b64urlToBuffer(cred.id),
+      })),
+    },
+  };
+}
+
+function credentialRequestOptions(options: any): CredentialRequestOptions {
+  const publicKey = options.publicKey || options;
+  return {
+    publicKey: {
+      ...publicKey,
+      challenge: b64urlToBuffer(publicKey.challenge),
+      allowCredentials: (publicKey.allowCredentials || []).map((cred: any) => ({
+        ...cred,
+        id: b64urlToBuffer(cred.id),
+      })),
+    },
+  };
+}
+
+function serializeRegistrationCredential(cred: PublicKeyCredential): any {
+  const response = cred.response as AuthenticatorAttestationResponse;
+  return {
+    id: cred.id,
+    rawId: bufferToB64url(cred.rawId),
+    type: cred.type,
+    response: {
+      attestationObject: bufferToB64url(response.attestationObject),
+      clientDataJSON: bufferToB64url(response.clientDataJSON),
+    },
+    clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+  };
+}
+
+function serializeAuthenticationCredential(cred: PublicKeyCredential): any {
+  const response = cred.response as AuthenticatorAssertionResponse;
+  return {
+    id: cred.id,
+    rawId: bufferToB64url(cred.rawId),
+    type: cred.type,
+    response: {
+      authenticatorData: bufferToB64url(response.authenticatorData),
+      clientDataJSON: bufferToB64url(response.clientDataJSON),
+      signature: bufferToB64url(response.signature),
+      userHandle: response.userHandle ? bufferToB64url(response.userHandle) : null,
+    },
+    clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+  };
+}
+
+async function postJson(url: string, body: any): Promise<any> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.message || "Something went wrong. Try again.");
+  }
+  return data;
+}
+
+function setStatus(el: HTMLElement | null, message: string, isError = false): void {
+  if (!el) return;
+  el.textContent = message;
+  el.classList.toggle("field-error", isError);
+}
+
+function webauthnAvailable(): boolean {
+  return !!(window.PublicKeyCredential && navigator.credentials);
+}
+
+async function handleRegister(): Promise<void> {
+  const btn = document.getElementById("passkey-register-btn") as HTMLButtonElement | null;
+  const status = document.getElementById("passkey-register-status");
+  const nameInput = document.getElementById("passkey-new-name") as HTMLInputElement | null;
+  if (!btn) return;
+  if (!webauthnAvailable()) {
+    setStatus(status, "Passkeys are not supported in this browser.", true);
+    return;
+  }
+  btn.disabled = true;
+  setStatus(status, "Waiting for your device…");
+  try {
+    const start = await postJson("/settings/passkeys/register/start", {});
+    const created = (await navigator.credentials.create(credentialCreationOptions(start.options))) as PublicKeyCredential | null;
+    if (!created) throw new Error("Passkey registration was cancelled.");
+    const name = (nameInput?.value || "").trim();
+    await postJson("/settings/passkeys/register/finish", {
+      token: start.token,
+      name: name || null,
+      credential: serializeRegistrationCredential(created),
+    });
+    setStatus(status, "Passkey saved. Reloading…");
+    window.location.reload();
+  } catch (err: any) {
+    const message = err?.name === "NotAllowedError"
+      ? "Passkey registration was cancelled or timed out."
+      : (err?.message || "Could not register passkey.");
+    setStatus(status, message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleLogin(): Promise<void> {
+  const btn = document.getElementById("passkey-login-btn") as HTMLButtonElement | null;
+  const status = document.getElementById("passkey-login-status");
+  if (!btn) return;
+  if (!webauthnAvailable()) {
+    setStatus(status, "Passkeys are not supported in this browser.", true);
+    return;
+  }
+  btn.disabled = true;
+  setStatus(status, "Waiting for your passkey…");
+  try {
+    const start = await postJson("/login/passkey/start", {});
+    const got = (await navigator.credentials.get(credentialRequestOptions(start.options))) as PublicKeyCredential | null;
+    if (!got) throw new Error("Passkey sign-in was cancelled.");
+    const finish = await postJson("/login/passkey/finish", {
+      token: start.token,
+      credential: serializeAuthenticationCredential(got),
+    });
+    setStatus(status, "Signed in. Redirecting…");
+    window.location.assign(finish.redirect || "/app");
+  } catch (err: any) {
+    const message = err?.name === "NotAllowedError"
+      ? "Passkey sign-in was cancelled or timed out."
+      : (err?.message || "Could not sign in with passkey.");
+    setStatus(status, message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const registerBtn = document.getElementById("passkey-register-btn");
+  if (registerBtn) registerBtn.addEventListener("click", () => { void handleRegister(); });
+
+  const loginBtn = document.getElementById("passkey-login-btn");
+  if (loginBtn) {
+    loginBtn.addEventListener("click", () => { void handleLogin(); });
+    if (!webauthnAvailable()) {
+      (loginBtn as HTMLButtonElement).disabled = true;
+      setStatus(document.getElementById("passkey-login-status"), "Passkeys are not supported in this browser.", true);
+    }
+  }
+});
+
+export {};

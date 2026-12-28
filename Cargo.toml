@@ -26,6 +26,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+ciborium = "0.2"
+p256 = { version = "0.13", features = ["ecdsa"] }
 
 [profile.release]
 lto = true
