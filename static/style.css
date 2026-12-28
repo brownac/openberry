@@ -84,6 +84,7 @@
   --kind-milestone-deep: #5530c9;
   --kind-bell: #7147ff;
   --kind-activity: #3f8d68;
+  --kind-activity-light: #6fc59b;
 
   /* Surfaces: glass, hero, page glows, data visuals */
   --glass-bg: rgba(255, 255, 255, 0.58);
@@ -1644,6 +1645,10 @@ button.tile .tile-plus {
 
 .tile-milestone {
   background: linear-gradient(135deg, var(--kind-milestone-deep), var(--kind-milestone));
+}
+
+.tile-activity {
+  background: linear-gradient(135deg, var(--kind-activity), var(--kind-activity-light));
 }
 
 .sleep-body {
