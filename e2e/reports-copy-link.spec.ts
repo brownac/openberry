@@ -18,7 +18,8 @@ test('reports page offers a copyable report link for the selected day', async ({
 
   await page.goto('/reports?date=2026-05-10');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
-  await page.getByText('Export & share').click();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=2026-05-10/);
 
   const copyBtn = page.getByRole('button', { name: 'Copy link' });
   await expect(copyBtn).toBeVisible();

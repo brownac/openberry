@@ -24,6 +24,7 @@ use crate::domain::{
 pub(super) struct ReportQuery {
     date: Option<String>,
     q: Option<String>,
+    print: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -434,9 +435,28 @@ pub(super) async fn reports_page(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_reports_page(&state, &user, &headers, query.date.as_deref(), query.q.as_deref())
-        .await
+    match render_reports_page(
+        &state,
+        &user,
+        &headers,
+        query.date.as_deref(),
+        query.q.as_deref(),
+        query.print.as_deref(),
+    )
+    .await
     {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn reports_export_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    match render_reports_export_page(&state, &user, &headers, query.date.as_deref()).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -474,6 +494,7 @@ async fn render_reports_page(
     headers: &HeaderMap,
     date_raw: Option<&str>,
     query_raw: Option<&str>,
+    print_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
@@ -509,6 +530,7 @@ async fn render_reports_page(
         view.query_encoded = query_encoded;
         view.query = query;
     }
+    let print_requested = matches!(print_raw, Some("1") | Some("true"));
     let ctx = context! {
         title => "Reports",
         active_nav => "reports",
@@ -518,8 +540,47 @@ async fn render_reports_page(
         reports => Serde(reports),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
+        print_requested => print_requested,
     };
     let html = maybe_fragment(headers, render(state, "reports.html", ctx)?);
+    Ok(Html(html).into_response())
+}
+
+async fn render_reports_export_page(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    date_raw: Option<&str>,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let selected_date = date_raw
+        .and_then(parse_date)
+        .filter(|date| *date <= today)
+        .unwrap_or(today);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let selected = pick_selected_child(&children, headers);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let selected_view = selected
+        .as_ref()
+        .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
+    let reports = match selected.as_ref() {
+        Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
+        None => None,
+    };
+    let ctx = context! {
+        title => "Export & share",
+        active_nav => "reports",
+        user => Serde(user),
+        children => Serde(views),
+        selected_child => Serde(selected_view),
+        reports => Serde(reports),
+        can_write => user.can_write(),
+        today_date => today.format("%Y-%m-%d").to_string(),
+    };
+    let html = maybe_fragment(headers, render(state, "reports_export.html", ctx)?);
     Ok(Html(html).into_response())
 }
 

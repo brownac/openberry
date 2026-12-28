@@ -24,7 +24,8 @@ test('reports page can download a plain-text day summary', async ({ page }) => {
 
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
-  await page.getByText('Export & share').click();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
 
   const downloadLink = page.getByRole('link', { name: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();

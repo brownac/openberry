@@ -1,0 +1,53 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+{% if selected_child and reports %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Reports</span>
+    <h1>Export &amp; share</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary btn-small" href="/reports?date={{ reports.date_value }}">Back to day</a>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Share this day</h2>
+    <span>{{ reports.date_label }}</span>
+  </div>
+  <p class="field-hint">Copy a summary or link to share with a partner, caregiver, or pediatrician.</p>
+  <div class="export-actions">
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
+    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">Print day</button>
+  </div>
+  <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
+  <span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Download</h2>
+    <span>{{ selected_child.name }}</span>
+  </div>
+  <p class="field-hint">Save this day or all logs for {{ selected_child.name }} as a file.</p>
+  <div class="export-actions">
+    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary (.txt)</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
+    <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
+  </div>
+</section>
+{% else %}
+<div class="empty-card card">
+  <h2>No child selected</h2>
+  <p>Add a child to view reports and exports.</p>
+  <a class="btn btn-primary" href="/app">Go to Today</a>
+</div>
+{% endif %}
+{% endblock %}
