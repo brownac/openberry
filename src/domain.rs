@@ -1047,13 +1047,22 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
                 .filter(|label| !label.trim().is_empty())
                 .unwrap_or_else(|| "A new milestone".to_string()),
         },
-        "activity" => EventText {
-            title: "Activity".to_string(),
-            summary: event
+        "activity" => {
+            let label = event
                 .label
-                .clone()
-                .filter(|label| !label.trim().is_empty())
-                .unwrap_or_else(|| "Activity".to_string()),
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Activity");
+            let subtype = event.subtype.as_deref().unwrap_or("").trim();
+            let summary = if subtype.is_empty() {
+                label.to_string()
+            } else {
+                format!("{label} · {subtype}")
+            };
+            EventText {
+                title: "Activity".to_string(),
+                summary,
+            }
         },
         _ => EventText {
             title: "Log".to_string(),
@@ -2695,6 +2704,25 @@ mod tests {
 
         let no_birth = event_view(&event, 0, now, false, None, None);
         assert_eq!(no_birth.age_at, "");
+    }
+
+    #[test]
+    fn activity_event_includes_subtype_in_summary() {
+        let now = parse_local_datetime("2026-03-01T10:00", 0).unwrap();
+        let event = Event {
+            id: 8,
+            kind: "activity".to_string(),
+            started_at: parse_local_datetime("2026-03-01T09:00", 0).unwrap(),
+            label: Some("Tummy time".to_string()),
+            subtype: Some("tummy_time".to_string()),
+            ..Default::default()
+        };
+        let text = describe_event(&event, true, 0);
+        assert_eq!(text.title, "Activity");
+        assert_eq!(text.summary, "Tummy time · tummy_time");
+
+        let view = event_view(&event, 0, now, true, None, None);
+        assert_eq!(view.summary, "Tummy time · tummy_time");
     }
 
     #[test]

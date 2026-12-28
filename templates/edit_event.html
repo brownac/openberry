@@ -118,9 +118,10 @@
 
   {% else %}
   <div class="field-row">
-    <label>Activity <input type="text" name="label" value="{{ edit.label }}" maxlength="120" placeholder="Activity"></label>
+    <label>Activity <input type="text" name="label" value="{{ edit.label }}" required maxlength="120" placeholder="Tummy time"></label>
     <label>When <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
   </div>
+  <label>Subtype <input type="text" name="subtype" value="{{ edit.subtype }}" maxlength="60" placeholder="e.g. tummy_time, bathtime"></label>
   {% endif %}
 
   {% if edit.supports_photo %}
