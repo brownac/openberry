@@ -930,6 +930,7 @@ mod tests {
             wake_window_override_minutes: None,
             sex: None,
             avatar_data_url: None,
+            feed_interval_minutes: None,
         }
     }
 

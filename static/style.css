@@ -1991,6 +1991,17 @@ button.tile .tile-plus {
   text-overflow: ellipsis;
 }
 
+.today-item small.feed-reminder {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.today-item small.feed-reminder.is-due {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .recent-list {
   list-style: none;
   margin: 0;

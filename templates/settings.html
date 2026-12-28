@@ -100,6 +100,7 @@
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
+            <small class="sleep-plan-status">{{ child.feed_interval_label }}</small>
             {% if settings.can_manage_family %}
             <details class="child-edit-details">
               <summary>Edit {{ child.name }}</summary>
@@ -119,6 +120,20 @@
                   <label>Wake window override (minutes) <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="Default ({{ child.sleep_plan.default_wake_window }})"></label>
                 </div>
                 <p class="field-hint">{{ child.sleep_plan.summary }} Leave a field blank to use the age-based default.</p>
+                <label>Next feed reminder
+                  <select name="feed_interval_hours">
+                    <option value="" {% if not child.feed_interval_hours %}selected{% endif %}>Off</option>
+                    <option value="2" {% if child.feed_interval_hours == "2" %}selected{% endif %}>Every 2 hours</option>
+                    <option value="2.5" {% if child.feed_interval_hours == "2.5" %}selected{% endif %}>Every 2½ hours</option>
+                    <option value="3" {% if child.feed_interval_hours == "3" %}selected{% endif %}>Every 3 hours</option>
+                    <option value="3.5" {% if child.feed_interval_hours == "3.5" %}selected{% endif %}>Every 3½ hours</option>
+                    <option value="4" {% if child.feed_interval_hours == "4" %}selected{% endif %}>Every 4 hours</option>
+                    {% if child.feed_interval_hours and child.feed_interval_hours != "2" and child.feed_interval_hours != "2.5" and child.feed_interval_hours != "3" and child.feed_interval_hours != "3.5" and child.feed_interval_hours != "4" %}
+                    <option value="{{ child.feed_interval_hours }}" selected>Every {{ child.feed_interval_hours }} hours (custom)</option>
+                    {% endif %}
+                  </select>
+                </label>
+                <p class="field-hint">Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device.</p>
                 <div class="avatar-field">
                   <label>Photo (optional)
                     <input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-input>

@@ -301,6 +301,7 @@ pub(super) struct ChildEditForm {
     sleep_goal_day_hours: Option<String>,
     sleep_goal_night_hours: Option<String>,
     wake_window_override_minutes: Option<String>,
+    feed_interval_hours: Option<String>,
     sex: Option<String>,
     avatar_data_url: Option<String>,
     remove_avatar: Option<String>,
@@ -382,6 +383,32 @@ pub(super) async fn update_child(
             };
         }
     };
+    // A missing field keeps the saved value; an empty field clears it.
+    let feed_interval_hours = form.feed_interval_hours.unwrap_or_else(|| {
+        existing
+            .feed_interval_minutes
+            .filter(|m| *m > 0)
+            .map(domain::feed_interval_hours_input)
+            .unwrap_or_default()
+    });
+    let feed_interval_minutes = match domain::parse_feed_interval_hours(&feed_interval_hours) {
+        Ok(value) => value,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+    };
     let sex_change = match form.sex.as_deref() {
         Some(raw) => match domain::parse_child_sex(raw) {
             Ok(sex) => Some(sex.map(str::to_string)),
@@ -445,6 +472,11 @@ pub(super) async fn update_child(
     )
     .await
     {
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+        Ok(true) => {}
+    }
+    match db::update_child_feed_interval(&conn, user.family_id, child_id, feed_interval_minutes).await {
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
         Ok(true) => {}
