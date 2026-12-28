@@ -208,6 +208,7 @@ pub(crate) async fn build_home_view(
         ("medicine", "Medicine"),
         ("temperature", "Temperature"),
         ("milestone", "Milestone"),
+        ("activity", "Activity"),
     ] {
         if !tracking.contains(kind) {
             continue;
@@ -325,6 +326,29 @@ pub(crate) async fn build_home_view(
                     if tile.summary != "Tap to log" {
                         tile.summary = format!("{} · {} today", tile.summary, parts.join(", "));
                     }
+                }
+            }
+        }
+    }
+
+    // Show today's activity on the activity tile so caregivers can see what activities were logged today.
+    if tracking.activity {
+        let activity_events_today: Vec<_> = today_events
+            .iter()
+            .filter(|event| event.kind == "activity")
+            .collect();
+        if !activity_events_today.is_empty() {
+            let latest = activity_events_today.first().unwrap();
+            let label = latest.label.as_deref().unwrap_or("Activity");
+            let subtype = latest.subtype.as_deref().unwrap_or("");
+            let subtype_text = if subtype.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", subtype)
+            };
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "activity") {
+                if tile.summary != "Tap to log" {
+                    tile.summary = format!("{} · {} today", label, subtype_text);
                 }
             }
         }
