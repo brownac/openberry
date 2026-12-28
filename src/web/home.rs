@@ -333,25 +333,20 @@ pub(crate) async fn build_home_view(
         }
     }
 
-    // Show today's activity on the activity tile so caregivers can see what activities were logged today.
-    if tracking.activity {
-        let activity_events_today: Vec<_> = today_events
-            .iter()
-            .filter(|event| event.kind == "activity")
-            .collect();
-        if !activity_events_today.is_empty() {
-            let latest = activity_events_today.first().unwrap();
-            let label = latest.label.as_deref().unwrap_or("Activity");
-            let subtype = latest.subtype.as_deref().unwrap_or("");
-            let subtype_text = if subtype.is_empty() {
-                String::new()
-            } else {
-                format!(" · {}", subtype)
-            };
-            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "activity") {
-                if tile.summary != "Tap to log" {
-                    tile.summary = format!("{} · {} today", label, subtype_text);
-                }
+    // Show today's activity count on the activity tile so caregivers can see daily activity at a glance.
+    let activity_count_today = today_events
+        .iter()
+        .filter(|event| event.kind == "activity")
+        .count();
+    if activity_count_today > 0 {
+        if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "activity") {
+            if tile.summary != "Tap to log" {
+                let label = if activity_count_today == 1 {
+                    "1 activity today".to_string()
+                } else {
+                    format!("{activity_count_today} activities today")
+                };
+                tile.summary = format!("{} · {}", tile.summary, label);
             }
         }
     }
