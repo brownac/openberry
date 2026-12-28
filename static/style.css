@@ -321,7 +321,7 @@
       var(--color-bg);
 
     --skeleton-shimmer: linear-gradient(100deg, #2a2438 40%, #352d46 50%, #2a2438 60%);
-    --timeline-grid: #342c45;
+    --timeline-grid: var(--color-border);
 
     --status-error-bg: #3a1d24;
     --status-error-border: #6a2e3a;
@@ -762,6 +762,7 @@ input[type="text"],
 input[type="email"],
 input[type="password"],
 input[type="number"],
+input[type="search"],
 input[type="date"],
 input[type="datetime-local"],
 input[type="time"],
@@ -2208,7 +2209,7 @@ button.tile .tile-plus {
 
 .date-input {
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-field-border);
   background: var(--color-field);
   color: var(--color-text-strong);
@@ -2319,7 +2320,8 @@ button.tile .tile-plus {
 }
 
 /* ------------------------------------------------------------------ Timeline */
-.timeline-card {
+.timeline-card,
+.week-card {
   margin-bottom: var(--gap-section);
 }
 
