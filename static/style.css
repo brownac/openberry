@@ -129,6 +129,7 @@
   --text-3xl: 1.9rem;
   --text-page: clamp(1.7rem, 3vw, 2.3rem);
   --text-hero: clamp(2rem, 4vw, 3.1rem);
+  --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
@@ -2004,8 +2005,8 @@ button.tile .tile-plus {
 }
 
 .today-item small.feed-reminder.is-due {
-  color: #b45309;
-  font-weight: 600;
+  color: var(--status-warning-text);
+  font-weight: var(--weight-semibold);
 }
 
 .recent-list {
@@ -4383,10 +4384,10 @@ button.tile .tile-plus {
 
 .visit-table th,
 .visit-table td {
-  padding: 10px 8px;
+  padding: var(--space-sm) var(--space-xs);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--color-border, #e5e1da);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .visit-table thead th {
@@ -4405,12 +4406,12 @@ button.tile .tile-plus {
 
 .visit-table tr.is-today th,
 .visit-table tr.is-today td {
-  background: var(--color-surface-alt, #faf8f4);
+  background: var(--color-tint);
 }
 
 .visit-today-tag {
   color: var(--color-text-muted);
-  font-weight: var(--weight-normal);
+  font-weight: var(--weight-regular);
 }
 
 @media (max-width: 720px) {
@@ -4428,14 +4429,14 @@ button.tile .tile-plus {
   }
 
   .visit-table tr {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--color-border, #e5e1da);
+    padding: var(--space-sm) 0;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .visit-table tbody th,
   .visit-table td {
     border-bottom: none;
-    padding: 2px 0;
+    padding: var(--space-3xs) 0;
   }
 
   .visit-table td::before {
@@ -4443,7 +4444,6 @@ button.tile .tile-plus {
     font-weight: var(--weight-semibold);
     color: var(--color-text-muted);
   }
-}
 }
 
 /* Print-friendly day report */
