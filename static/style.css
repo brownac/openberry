@@ -1904,6 +1904,13 @@ button.tile .tile-plus {
   flex-wrap: wrap;
 }
 
+.card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
 .card-head > * {
   min-width: 0;
   overflow-wrap: anywhere;
