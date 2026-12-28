@@ -296,6 +296,19 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
     updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS event_attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    kind TEXT NOT NULL DEFAULT 'photo',
+    stored_name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_event_attachments_event_kind ON event_attachments(event_id, kind);
+CREATE INDEX IF NOT EXISTS idx_event_attachments_family ON event_attachments(family_id);
+
 CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL
@@ -1011,6 +1024,11 @@ pub async fn delete_child(
 
     conn.execute("BEGIN IMMEDIATE", ()).await?;
     let result: libsql::Result<()> = async {
+        conn.execute(
+            "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id IN (SELECT id FROM events WHERE family_id = ?1 AND child_id = ?2)",
+            params![family_id, child_id],
+        )
+        .await?;
         conn.execute(
             "DELETE FROM events WHERE family_id = ?1 AND child_id = ?2",
             params![family_id, child_id],
@@ -2006,6 +2024,188 @@ pub async fn delete_event(
         )
         .await?;
     Ok(changed > 0)
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EventAttachment {
+    pub id: i64,
+    pub family_id: i64,
+    pub event_id: i64,
+    pub kind: String,
+    pub stored_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub created_at: i64,
+}
+
+fn attachment_from_row(row: &Row) -> libsql::Result<EventAttachment> {
+    Ok(EventAttachment {
+        id: row.get(0)?,
+        family_id: row.get(1)?,
+        event_id: row.get(2)?,
+        kind: row.get(3)?,
+        stored_name: row.get(4)?,
+        content_type: row.get(5)?,
+        size_bytes: row.get(6)?,
+        created_at: row.get(7)?,
+    })
+}
+
+pub async fn get_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<Option<EventAttachment>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, event_id, kind, stored_name, content_type, size_bytes, created_at
+             FROM event_attachments
+             WHERE family_id = ?1 AND event_id = ?2 AND kind = 'photo'
+             LIMIT 1",
+            params![family_id, event_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(attachment_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn get_attachment_by_id(
+    conn: &Connection,
+    family_id: i64,
+    attachment_id: i64,
+) -> libsql::Result<Option<EventAttachment>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, event_id, kind, stored_name, content_type, size_bytes, created_at
+             FROM event_attachments
+             WHERE family_id = ?1 AND id = ?2
+             LIMIT 1",
+            params![family_id, attachment_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(attachment_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn upsert_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+    stored_name: &str,
+    content_type: &str,
+    size_bytes: i64,
+    created_at: i64,
+) -> libsql::Result<Option<String>> {
+    // Return previous stored_name if replacing, so caller can delete the old file.
+    let previous = get_event_photo(conn, family_id, event_id).await?;
+    if let Some(prev) = previous.as_ref() {
+        conn.execute(
+            "UPDATE event_attachments
+             SET stored_name = ?1, content_type = ?2, size_bytes = ?3, created_at = ?4
+             WHERE family_id = ?5 AND event_id = ?6 AND kind = 'photo'",
+            params![stored_name, content_type, size_bytes, created_at, family_id, event_id],
+        )
+        .await?;
+        return Ok(Some(prev.stored_name.clone()));
+    }
+    conn.execute(
+        "INSERT INTO event_attachments (family_id, event_id, kind, stored_name, content_type, size_bytes, created_at)
+         VALUES (?1, ?2, 'photo', ?3, ?4, ?5, ?6)",
+        params![family_id, event_id, stored_name, content_type, size_bytes, created_at],
+    )
+    .await?;
+    Ok(None)
+}
+
+pub async fn delete_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<Option<String>> {
+    let previous = get_event_photo(conn, family_id, event_id).await?;
+    let Some(prev) = previous else { return Ok(None); };
+    conn.execute(
+        "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id = ?2 AND kind = 'photo'",
+        params![family_id, event_id],
+    )
+    .await?;
+    Ok(Some(prev.stored_name))
+}
+
+pub async fn list_family_attachment_names(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT stored_name FROM event_attachments WHERE family_id = ?1",
+            [family_id],
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        out.push(row.get::<String>(0)?);
+    }
+    Ok(out)
+}
+
+pub async fn list_child_attachment_names(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT a.stored_name
+             FROM event_attachments a
+             JOIN events e ON e.id = a.event_id
+             WHERE a.family_id = ?1 AND e.child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        out.push(row.get::<String>(0)?);
+    }
+    Ok(out)
+}
+
+pub async fn attachment_photo_ids_for_events(
+    conn: &Connection,
+    family_id: i64,
+    event_ids: &[i64],
+) -> libsql::Result<std::collections::HashMap<i64, i64>> {
+    use std::collections::HashMap;
+    let mut map = HashMap::new();
+    if event_ids.is_empty() {
+        return Ok(map);
+    }
+    // Simple chunked IN query.
+    for chunk in event_ids.chunks(100) {
+        let placeholders = (0..chunk.len())
+            .map(|i| format!("?{}", i + 2))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT event_id, id FROM event_attachments
+             WHERE family_id = ?1 AND kind = 'photo' AND event_id IN ({placeholders})"
+        );
+        let mut params_vec: Vec<libsql::Value> = vec![libsql::Value::Integer(family_id)];
+        for id in chunk {
+            params_vec.push(libsql::Value::Integer(*id));
+        }
+        let mut rows = conn.query(&sql, libsql::params_from_iter(params_vec)).await?;
+        while let Some(row) = rows.next().await? {
+            let event_id: i64 = row.get(0)?;
+            let att_id: i64 = row.get(1)?;
+            map.insert(event_id, att_id);
+        }
+    }
+    Ok(map)
 }
 
 #[cfg(test)]

@@ -285,8 +285,14 @@ pub(super) async fn restore_backup(
             .await
         }
     }
+    let existing_photo_files = db::list_family_attachment_names(&conn, user.family_id)
+        .await
+        .unwrap_or_default();
     match backup::restore_snapshot(&conn, user.family_id, user.id, &snapshot, now).await {
         Ok(RestoreSummary { children, events }) => {
+            for name in existing_photo_files {
+                crate::storage::delete_photo_file(&name);
+            }
             let _ = backup::delete_preview(&conn, &token).await;
             let notice = format!(
                 "Backup restored: {children} {} and {events} {}.",

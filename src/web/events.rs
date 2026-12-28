@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Form, Path, Query, State},
+    extract::{FromRequest, Multipart, Path, Query, Request, State},
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
     Extension,
@@ -45,6 +45,98 @@ pub(super) struct EventForm {
     temperature: Option<String>,
     next: Option<String>,
     client_key: Option<String>,
+}
+
+struct ParsedEventInput {
+    form: EventForm,
+    photo: Option<(Vec<u8>, String)>, // bytes, ext
+    remove_photo: bool,
+}
+
+fn supports_photo(kind: &str) -> bool {
+    matches!(kind, "milestone" | "growth" | "solids")
+}
+
+async fn parse_event_input(headers: &HeaderMap, state: &AppState, req: Request) -> Result<ParsedEventInput, String> {
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    if content_type.starts_with("multipart/form-data") {
+        let mut multipart = Multipart::from_request(req, state)
+            .await
+            .map_err(|_| "Could not read the form upload.".to_string())?;
+        let mut form = EventForm::default();
+        let mut photo: Option<(Vec<u8>, String)> = None;
+        let mut remove_photo = false;
+        while let Some(field) = multipart
+            .next_field()
+            .await
+            .map_err(|_| "Could not read the form upload.".to_string())?
+        {
+            let name = field.name().unwrap_or("").to_string();
+            if name == "photo" {
+                let file_name = field.file_name().unwrap_or("").to_string();
+                let ct = field.content_type().unwrap_or("").to_string();
+                let data = field
+                    .bytes()
+                    .await
+                    .map_err(|_| "Could not read the uploaded photo.".to_string())?;
+                if data.is_empty() || file_name.is_empty() {
+                    continue;
+                }
+                if data.len() > crate::storage::MAX_PHOTO_BYTES {
+                    return Err(format!(
+                        "Photo is too large (max {} MB).",
+                        crate::storage::MAX_PHOTO_BYTES / (1024 * 1024)
+                    ));
+                }
+                let ext = crate::storage::allowed_content_type(&ct)
+                    .ok_or_else(|| "Photo must be a JPEG, PNG, or WebP image.".to_string())?;
+                photo = Some((data.to_vec(), ext.to_string()));
+                continue;
+            }
+            let value = field
+                .text()
+                .await
+                .map_err(|_| "Could not read the form upload.".to_string())?;
+            match name.as_str() {
+                "kind" => form.kind = Some(value),
+                "at" => form.at = Some(value),
+                "started_at" => form.started_at = Some(value),
+                "ended_at" => form.ended_at = Some(value),
+                "amount" => form.amount = Some(value),
+                "duration_minutes" => form.duration_minutes = Some(value),
+                "left_minutes" => form.left_minutes = Some(value),
+                "right_minutes" => form.right_minutes = Some(value),
+                "subtype" => form.subtype = Some(value),
+                "label" => form.label = Some(value),
+                "dose" => form.dose = Some(value),
+                "note" => form.note = Some(value),
+                "weight" => form.weight = Some(value),
+                "height" => form.height = Some(value),
+                "head" => form.head = Some(value),
+                "temperature" => form.temperature = Some(value),
+                "next" => form.next = Some(value),
+                "client_key" => form.client_key = Some(value),
+                "remove_photo" => {
+                    if value == "1" || value == "true" || value == "on" {
+                        remove_photo = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(ParsedEventInput { form, photo, remove_photo })
+    } else {
+        let bytes = axum::body::to_bytes(req.into_body(), 2 * 1024 * 1024)
+            .await
+            .map_err(|_| "Could not read the form.".to_string())?;
+        let form: EventForm = serde_urlencoded::from_bytes(&bytes)
+            .map_err(|_| "Could not read the form.".to_string())?;
+        Ok(ParsedEventInput { form, photo: None, remove_photo: false })
+    }
 }
 
 fn sanitize_client_key(raw: Option<&str>) -> Option<String> {
@@ -427,10 +519,23 @@ pub(super) async fn create_event(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
-    Form(form): Form<EventForm>,
+    req: Request,
 ) -> Response {
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
+    let input = match parse_event_input(&headers, &state, req).await {
+        Ok(input) => input,
+        Err(message) => {
+            if is_htmx(&headers) {
+                return match form_error_response(&state, "#home-content", &message) {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            return AppError::BadRequest(message).into_response();
+        }
+    };
+    let form = input.form;
     let kind = form
         .kind
         .as_deref()
@@ -458,6 +563,8 @@ pub(super) async fn create_event(
         Err("Unknown log type.".to_string())
     } else if kind != "activity" && !user.tracks(&kind) {
         Err(tracker_off_message(&kind))
+    } else if input.photo.is_some() && !supports_photo(&kind) {
+        Err("Photos are only supported for milestone, growth, and solids logs.".to_string())
     } else {
         build_event(&form, &kind, &user, &child, offset, now, true)
     };
@@ -524,19 +631,46 @@ pub(super) async fn create_event(
             }
         }
     };
+
+    // Save photo if provided (only for supported kinds). On idempotent replay we don't re-save.
     if inserted {
-    if let Ok(Some(event)) = db::get_event(&conn, user.family_id, event_id).await {
-        push::enqueue_for_event(
-            &state.db,
-            &event,
-            &child.name,
-            push::ACTION_CREATED,
-            push::SOURCE_WEB,
-            super::push::device_id_from_headers(&headers),
-            now,
-        )
-        .await;
+        if let Some((bytes, ext)) = input.photo {
+            match crate::storage::save_photo_bytes(&bytes, &ext) {
+                Ok(stored_name) => {
+                    let ct = crate::storage::content_type_for_name(&stored_name).to_string();
+                    if let Err(err) = db::upsert_event_photo(
+                        &conn,
+                        user.family_id,
+                        event_id,
+                        &stored_name,
+                        &ct,
+                        bytes.len() as i64,
+                        now,
+                    )
+                    .await
+                    {
+                        crate::storage::delete_photo_file(&stored_name);
+                        return AppError::from(err).into_response();
+                    }
+                }
+                Err(message) => return AppError::Internal(message).into_response(),
+            }
+        }
     }
+
+    if inserted {
+        if let Ok(Some(event)) = db::get_event(&conn, user.family_id, event_id).await {
+            push::enqueue_for_event(
+                &state.db,
+                &event,
+                &child.name,
+                push::ACTION_CREATED,
+                push::SOURCE_WEB,
+                super::push::device_id_from_headers(&headers),
+                now,
+            )
+            .await;
+        }
     }
 
     if is_htmx(&headers) {
@@ -587,6 +721,8 @@ struct EditEventView {
     head: String,
     temperature: String,
     is_metric: bool,
+    photo_id: Option<i64>,
+    supports_photo: bool,
 }
 
 fn creatable_kind(kind: &str) -> bool {
@@ -617,7 +753,7 @@ fn positive_number(value: Option<i64>) -> String {
         .unwrap_or_default()
 }
 
-fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str) -> EditEventView {
+fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str, photo_id: Option<i64>) -> EditEventView {
     let title = match event.kind.as_str() {
         "solids" => "meal".to_string(),
         other => tracker_title(other).to_lowercase(),
@@ -662,6 +798,8 @@ fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str) -> Edit
             .map(|celsius| input_temperature_from_c(celsius, metric))
             .unwrap_or_default(),
         is_metric: metric,
+        photo_id,
+        supports_photo: supports_photo(&event.kind),
     }
 }
 
@@ -706,7 +844,12 @@ pub(super) async fn edit_event_page(
     };
     let offset = tz_offset(&headers);
     let next = return_path(query.next.as_deref(), &headers);
-    let edit = edit_event_view(&event, offset, user.is_metric(), &next);
+    let photo_id = db::get_event_photo(&conn, user.family_id, id)
+        .await
+        .ok()
+        .flatten()
+        .map(|a| a.id);
+    let edit = edit_event_view(&event, offset, user.is_metric(), &next, photo_id);
     let ctx = context! { edit => Serde(edit) };
     match render(&state, "edit_event.html", ctx) {
         Ok(html) => Html(html).into_response(),
@@ -719,10 +862,23 @@ pub(super) async fn update_event(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Path(id): Path<i64>,
-    Form(form): Form<EventForm>,
+    req: Request,
 ) -> Response {
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
+    let input = match parse_event_input(&headers, &state, req).await {
+        Ok(input) => input,
+        Err(message) => {
+            if is_htmx(&headers) {
+                return match form_error_response(&state, "#edit-error", &message) {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            return AppError::BadRequest(message).into_response();
+        }
+    };
+    let form = input.form;
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -738,6 +894,16 @@ pub(super) async fn update_event(
         Err(err) => return AppError::from(err).into_response(),
     };
     let require_sleep_end = existing.ended_at.is_some();
+    if input.photo.is_some() && !supports_photo(&existing.kind) {
+        let message = "Photos are only supported for milestone, growth, and solids logs.".to_string();
+        if is_htmx(&headers) {
+            return match form_error_response(&state, "#edit-error", &message) {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+        return AppError::BadRequest(message).into_response();
+    }
     let event = match build_event(
         &form,
         &existing.kind,
@@ -763,6 +929,43 @@ pub(super) async fn update_event(
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     }
+
+    // Photo remove/replace.
+    if input.remove_photo && input.photo.is_none() {
+        if let Ok(Some(name)) = db::delete_event_photo(&conn, user.family_id, id).await {
+            crate::storage::delete_photo_file(&name);
+        }
+    }
+    if let Some((bytes, ext)) = input.photo {
+        match crate::storage::save_photo_bytes(&bytes, &ext) {
+            Ok(stored_name) => {
+                let ct = crate::storage::content_type_for_name(&stored_name).to_string();
+                match db::upsert_event_photo(
+                    &conn,
+                    user.family_id,
+                    id,
+                    &stored_name,
+                    &ct,
+                    bytes.len() as i64,
+                    now,
+                )
+                .await
+                {
+                    Ok(old_name) => {
+                        if let Some(old) = old_name {
+                            crate::storage::delete_photo_file(&old);
+                        }
+                    }
+                    Err(err) => {
+                        crate::storage::delete_photo_file(&stored_name);
+                        return AppError::from(err).into_response();
+                    }
+                }
+            }
+            Err(message) => return AppError::Internal(message).into_response(),
+        }
+    }
+
     push::cancel_for_event(&state.db, user.family_id, id, "superseded by edit").await;
     if let Ok(Some(updated)) = db::get_event(&conn, user.family_id, id).await {
         push::enqueue_for_event(
@@ -784,6 +987,36 @@ pub(super) async fn update_event(
     } else {
         Redirect::to(&target).into_response()
     }
+}
+
+pub(super) async fn serve_attachment_photo(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Response {
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let attachment = match db::get_attachment_by_id(&conn, user.family_id, id).await {
+        Ok(Some(attachment)) => attachment,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let path = crate::storage::photo_path(&attachment.stored_name);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            tracing::warn!(path = %path.display(), error = %err, "attachment file missing");
+            return AppError::NotFound.into_response();
+        }
+    };
+    let mut response = (StatusCode::OK, bytes).into_response();
+    set_header(&mut response, "content-type", &attachment.content_type);
+    set_header(&mut response, "cache-control", "private, max-age=3600");
+    set_header(&mut response, "x-content-type-options", "nosniff");
+    set_header(&mut response, "content-disposition", "inline");
+    response
 }
 
 pub(super) fn parse_epoch(raw: Option<&str>, name: &str) -> Result<i64, String> {
@@ -836,10 +1069,21 @@ pub(super) async fn delete_event(
             .unwrap_or_default(),
         None => String::new(),
     };
+    let photo_name = db::get_event_photo(&conn, user.family_id, id)
+        .await
+        .ok()
+        .flatten()
+        .map(|a| a.stored_name);
     match db::delete_event(&conn, user.family_id, id).await {
         Ok(true) => {}
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
+    }
+    if let Ok(Some(name)) = db::delete_event_photo(&conn, user.family_id, id).await {
+        crate::storage::delete_photo_file(&name);
+    } else if let Some(name) = photo_name {
+        // fallback if row remained somehow
+        crate::storage::delete_photo_file(&name);
     }
     push::cancel_for_event(&state.db, user.family_id, id, "superseded by delete").await;
     if let Some(deleted) = &existing {

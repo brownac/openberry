@@ -119,7 +119,7 @@ fn build_summary_text(
         lines.push(String::new());
         lines.push(format!("📋 Logs ({}):", day_events_asc.len()));
         for event in day_events_asc {
-            let view = event_view(event, offset, now, metric, birth_date);
+            let view = event_view(event, offset, now, metric, birth_date, None);
             let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
             if event.kind == "milestone" && !view.age_at.is_empty() {
                 line.push_str(&format!(" ({})", view.age_at));
@@ -233,9 +233,22 @@ pub(crate) async fn build_reports_view(
             .cmp(&left.started_at)
             .then(right.id.cmp(&left.id))
     });
+    let log_ids: Vec<i64> = day_events_desc.iter().map(|e| e.id).collect();
+    let photo_map = db::attachment_photo_ids_for_events(conn, user.family_id, &log_ids)
+        .await
+        .unwrap_or_default();
     let logs: Vec<EventView> = day_events_desc
         .iter()
-        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
+        .map(|event| {
+            event_view(
+                event,
+                offset,
+                now,
+                metric,
+                Some(&child.birth_date),
+                photo_map.get(&event.id).copied(),
+            )
+        })
         .collect();
     let total_logs = logs.len();
 
@@ -1049,10 +1062,10 @@ pub(crate) async fn build_visit_summary_view(
                 }
             }
             "growth" if in_range => {
-                growth_items.push(event_view(event, offset, now, metric, Some(&child.birth_date)));
+                growth_items.push(event_view(event, offset, now, metric, Some(&child.birth_date), None));
             }
             "milestone" if in_range => {
-                milestones.push(event_view(event, offset, now, metric, Some(&child.birth_date)));
+                milestones.push(event_view(event, offset, now, metric, Some(&child.birth_date), None));
             }
             _ => {}
         }
