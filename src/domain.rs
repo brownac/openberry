@@ -2982,14 +2982,14 @@ mod tests {
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(
             lines[0],
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
         );
         assert!(lines[1].starts_with("2026-12-17,9:30 AM,bottle,Bottle,120 ml,"));
         // The quoted note keeps its comma, doubled quotes and newline.
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n\
-             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n\
+             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,,\n"
         );
     }
 
@@ -2998,7 +2998,7 @@ mod tests {
         let csv = events_csv(&[], 0, false);
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n"
         );
     }
 
