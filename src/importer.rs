@@ -204,7 +204,10 @@ pub fn prepare_import(
         match convert_row(&row, ctx) {
             Ok(events) => {
                 for event in events {
+                    // Imported activities predate tracker choices; keep them
+                    // even when the family has not enabled the activity tracker.
                     if crate::db::TRACKABLE_KINDS.contains(&event.kind.as_str())
+                        && event.kind != "activity"
                         && !ctx.tracked_kinds.iter().any(|k| k == &event.kind)
                     {
                         report.skipped += 1;
