@@ -39,7 +39,7 @@ use assets::{
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
 use backup::{export_backup, preview_backup, restore_backup};
 use error::AppError;
-use events::{create_event, delete_event, edit_event_page, serve_attachment_photo, update_event};
+use events::{create_event, delete_event, edit_event_page, serve_attachment_photo, update_event , duplicate_event};
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
@@ -127,6 +127,7 @@ pub fn router(state: AppState) -> Router {
         .route("/timers/nursing/discard", post(nursing_timer_discard))
         .route("/events/{id}/edit", get(edit_event_page))
         .route("/events/{id}", post(update_event).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
+        .route("/events/{id}/duplicate", post(duplicate_event))
         .route("/events/{id}/delete", post(delete_event))
         .route(
             "/settings/import",
