@@ -20,14 +20,21 @@ const POLL_INTERVAL: Duration = Duration::from_secs(1);
 struct ImportPayload {
     csv_text: String,
     tz_offset: i32,
+    #[serde(default = "default_import_format")]
+    format: String,
+}
+
+fn default_import_format() -> String {
+    "huckleberry".to_string()
 }
 
 /// Encode the data an import job needs. The family, user and child are job
-/// columns; only the CSV text and time zone go in the payload.
-pub fn import_payload(csv_text: &str, tz_offset: i32) -> Result<String, String> {
+/// columns; only the CSV text, time zone and source format go in the payload.
+pub fn import_payload(csv_text: &str, tz_offset: i32, format: &str) -> Result<String, String> {
     serde_json::to_string(&ImportPayload {
         csv_text: csv_text.to_string(),
         tz_offset,
+        format: format.to_string(),
     })
     .map_err(|err| format!("could not encode import job: {err}"))
 }
@@ -112,6 +119,7 @@ async fn run_import_job(conn: &Connection, job: &Job) -> Result<String, String> 
         &child,
         &payload.csv_text,
         payload.tz_offset,
+        &payload.format,
         now,
     )
     .await?;
@@ -144,6 +152,7 @@ pub async fn prepare_import_for_child(
     child: &Child,
     text: &str,
     offset: i32,
+    format: &str,
     now: i64,
 ) -> Result<importer::PreparedImport, String> {
     let earliest_ts = web::birth_start_ts(child, offset)?;
@@ -163,7 +172,8 @@ pub async fn prepare_import_for_child(
         earliest_ts,
         tracked_kinds,
     };
-    importer::prepare_import(text, &ctx, &existing)
+    let format = importer::ImportFormat::parse(format)?;
+    importer::prepare_import_with_format(text, format, &ctx, &existing)
 }
 
 pub async fn insert_prepared_import(

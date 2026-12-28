@@ -127,6 +127,7 @@ struct ImportPreviewRow {
 #[derive(Clone, Debug, Serialize)]
 struct ImportReviewView {
     child_name: String,
+    format_label: String,
     token: String,
     total_rows: usize,
     imported: usize,
@@ -170,7 +171,16 @@ async fn preview_huckleberry_import(
     headers: &HeaderMap,
     multipart: Multipart,
 ) -> Result<Response, String> {
-    let (text, child_raw) = read_import_upload(multipart).await?;
+    let (text, child_raw, format_raw) = read_import_upload(multipart).await?;
+    let requested_format = importer::ImportFormat::parse(&format_raw)?;
+    let format = match requested_format {
+        importer::ImportFormat::Auto => {
+            let records = importer::parse_csv(&text);
+            let header = records.first().ok_or_else(|| "That file is empty. Choose a CSV export from a supported tracker.".to_string())?;
+            importer::detect_format(header)?
+        }
+        other => other,
+    };
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state
@@ -185,6 +195,7 @@ async fn preview_huckleberry_import(
         &child,
         &text,
         offset,
+        format.as_str(),
         now,
     )
     .await?;
@@ -195,12 +206,13 @@ async fn preview_huckleberry_import(
         child.id,
         &text,
         offset,
+        format.as_str(),
         now,
         now + IMPORT_PREVIEW_TTL_SECS,
     )
     .await
     .map_err(|err| format!("database: {err}"))?;
-    let view = import_review_view(&prepared, user, &child, offset, now, token);
+    let view = import_review_view(&prepared, user, &child, offset, now, token, format.label());
     render_import_review_page(state, user, &child, offset, view)
         .await
         .map_err(|err| match err {
@@ -289,7 +301,7 @@ async fn confirm_huckleberry_import(
         .await
         .map_err(|err| format!("database: {err}"))?
         .ok_or_else(|| "That child profile no longer exists. Upload the CSV again.".to_string())?;
-    let payload = jobs::import_payload(&preview.csv_text, preview.tz_offset)?;
+    let payload = jobs::import_payload(&preview.csv_text, preview.tz_offset, &preview.format)?;
     db::enqueue_job(
         &conn,
         jobs::IMPORT_JOB_KIND,
@@ -360,6 +372,7 @@ fn import_review_view(
     offset: i32,
     now: i64,
     token: String,
+    format_label: &str,
 ) -> ImportReviewView {
     let events = &prepared.events;
     let (first_slice, last_slice, omitted_count) = if events.len() <= IMPORT_PREVIEW_SAMPLE * 2 {
@@ -374,6 +387,7 @@ fn import_review_view(
     let report = &prepared.report;
     ImportReviewView {
         child_name: child.name.clone(),
+        format_label: format_label.to_string(),
         token,
         total_rows: report.total_rows,
         imported: report.imported,
@@ -476,9 +490,10 @@ async fn render_import_review_page(
 
 async fn read_import_upload(
     mut multipart: Multipart,
-) -> Result<(String, Option<String>), String> {
+) -> Result<(String, Option<String>, String), String> {
     let mut file_bytes = None;
     let mut child_raw: Option<String> = None;
+    let mut format_raw: Option<String> = None;
     while let Some(field) = multipart
         .next_field()
         .await
@@ -507,18 +522,27 @@ async fn read_import_upload(
                         .map_err(|_| "Could not read the import form.".to_string())?,
                 );
             }
+            Some("format") => {
+                format_raw = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|_| "Could not read the import form.".to_string())?,
+                );
+            }
             _ => {}
         }
     }
 
     let Some(bytes) = file_bytes else {
-        return Err("Choose a Huckleberry CSV file to upload.".to_string());
+        return Err("Choose a CSV file to upload.".to_string());
     };
     if bytes.is_empty() {
-        return Err("Choose a Huckleberry CSV file to upload.".to_string());
+        return Err("Choose a CSV file to upload.".to_string());
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    Ok((text, child_raw))
+    let format = format_raw.unwrap_or_else(|| "auto".to_string());
+    Ok((text, child_raw, format))
 }
 
 #[cfg(test)]

@@ -232,13 +232,13 @@
 
     <section class="card import-card card-wide">
       <div class="card-head">
-        <h2>Import from Huckleberry</h2>
+        <h2>Import logs</h2>
         <span>CSV export</span>
       </div>
       {% if settings.can_write %}
-      <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
-      <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
-      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
+      <p>Bring logs over from another tracker. Upload a CSV export and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm.</p>
+      <p>Supported formats: <strong>Huckleberry</strong> (child profile &rarr; <em>Export tracking data as CSV</em>; columns <code>Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes</code>) and <strong>Baby Tracker / Nara</strong> (CSV with columns like <code>Type/Activity</code>, <code>Start Time</code> or <code>Date</code>+<code>Time</code>, optional <code>End Time</code>, <code>Duration</code>, <code>Amount</code>, <code>Unit</code>, <code>Side/Subtype</code>, <code>Notes</code>).</p>
+      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged (safe to re-run).</p>
       {% if settings.children %}
       <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
         <div class="field-row">
@@ -249,13 +249,21 @@
               {% endfor %}
             </select>
           </label>
-          <label>Huckleberry CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+          <label>Export format
+            <select name="format">
+              <option value="auto" selected>Auto-detect (recommended)</option>
+              <option value="huckleberry">Huckleberry CSV</option>
+              <option value="baby_tracker">Baby Tracker / Nara CSV</option>
+            </select>
+          </label>
+          <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
         </div>
+        <p class="field-hint">Unknown or unsupported rows are reported in the preview and skipped &mdash; they are never silently dropped.</p>
         <button type="submit" class="btn btn-secondary">Review import</button>
       </form>
       {% include "import_jobs.html" %}
       {% else %}
-      <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      <p class="field-hint">Add a child on the Family tab first &mdash; CSV exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
       {% endif %}
       {% else %}
       <p class="field-hint">View-only caregivers cannot import logs.</p>
