@@ -519,12 +519,18 @@ pub(super) async fn delete_child(
         Err(err) => return AppError::from(err).into_response(),
     };
     let selected = pick_selected_child(&children, &headers);
+    let attachment_names = db::list_child_attachment_names(&conn, user.family_id, child_id)
+        .await
+        .unwrap_or_default();
     let deleted = match db::delete_child(&conn, user.family_id, child_id).await {
         Ok(deleted) => deleted,
         Err(err) => return AppError::from(err).into_response(),
     };
     if !deleted {
         return AppError::NotFound.into_response();
+    }
+    for name in attachment_names {
+        crate::storage::delete_photo_file(&name);
     }
 
     let mut response = Redirect::to("/settings#family").into_response();
@@ -725,8 +731,37 @@ pub(super) async fn delete_account(
     Form(form): Form<DeleteAccountForm>,
 ) -> Response {
     let password = form.password.unwrap_or_default();
+    // If deleting the whole family, capture photo files to remove after DB deletion.
+    let family_photo_files = match state.db.conn() {
+        Ok(conn) => {
+            let remaining = match conn
+                .query(
+                    "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2",
+                    libsql::params![user.family_id, user.id],
+                )
+                .await
+            {
+                Ok(mut rows) => match rows.next().await {
+                    Ok(Some(row)) => row.get::<i64>(0).unwrap_or(0),
+                    _ => 0,
+                },
+                Err(_) => 0,
+            };
+            if auth::deletion_scope(remaining) == auth::DeletionScope::Family {
+                db::list_family_attachment_names(&conn, user.family_id)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        }
+        Err(_) => Vec::new(),
+    };
     match auth::delete_account(&state.db, &user, &password).await {
         Ok(()) => {
+            for name in family_photo_files {
+                crate::storage::delete_photo_file(&name);
+            }
             let mut response = Redirect::to("/login").into_response();
             append_header(
                 &mut response,

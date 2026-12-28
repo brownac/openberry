@@ -241,6 +241,11 @@
               <strong>{{ event.title }}</strong>
               <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at and event.kind == 'milestone' %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</span>
               {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
+              {% if event.photo_id %}
+              <a class="attachment-link" href="/attachments/{{ event.photo_id }}/photo" target="_blank" rel="noopener">
+                <img src="/attachments/{{ event.photo_id }}/photo" alt="Photo attachment" class="attachment-thumb" loading="lazy">
+              </a>
+              {% endif %}
             </div>
             {% if can_write %}
             <div class="log-actions">
@@ -397,7 +402,7 @@
   {% if home.tracking.solids %}
   {# ---------------- Solids dialog ---------------- #}
   <dialog id="log-solids" class="log-dialog" aria-labelledby="log-solids-title">
-    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="solids">
       <div class="dialog-head">
         <div><span class="eyebrow">Solids</span><h2 id="log-solids-title">Log a meal</h2></div>
@@ -408,6 +413,8 @@
         <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
         <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana" value="{{ home.solids_last_foods }}"></label>
       </div>
+      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB.</p>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Liked it? Any reaction?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save meal</button>
     </form>
@@ -417,7 +424,7 @@
   {% if home.tracking.growth %}
   {# ---------------- Growth dialog ---------------- #}
   <dialog id="log-growth" class="log-dialog" aria-labelledby="log-growth-title">
-    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="growth">
       <div class="dialog-head">
         <div><span class="eyebrow">Growth</span><h2 id="log-growth-title">Log measurements</h2></div>
@@ -446,6 +453,8 @@
         </label>
       </div>
       <p class="field-hint">Add at least one measurement. Leave the others blank.</p>
+      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB. Handy for doctor-visit printouts.</p>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save growth</button>
     </form>
@@ -512,7 +521,7 @@
   {% if home.tracking.milestone %}
   {# ---------------- Milestone dialog ---------------- #}
   <dialog id="log-milestone" class="log-dialog" aria-labelledby="log-milestone-title">
-    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="milestone">
       <div class="dialog-head">
         <div><span class="eyebrow">Milestone</span><h2 id="log-milestone-title">Save a milestone</h2></div>
@@ -523,6 +532,8 @@
         <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
         <label>When <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       </div>
+      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB.</p>
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="What happened?"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save milestone</button>
     </form>

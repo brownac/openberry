@@ -11,6 +11,7 @@ mod oauth;
 mod passkeys;
 mod push;
 mod reminders;
+mod storage;
 mod web;
 
 use std::error::Error;

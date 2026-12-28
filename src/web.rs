@@ -39,7 +39,7 @@ use assets::{
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
 use backup::{export_backup, preview_backup, restore_backup};
 use error::AppError;
-use events::{create_event, delete_event, edit_event_page, update_event};
+use events::{create_event, delete_event, edit_event_page, serve_attachment_photo, update_event};
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
@@ -115,7 +115,7 @@ pub fn router(state: AppState) -> Router {
 
     // Owner and editor: logs, timers and imports.
     let writer_only = Router::new()
-        .route("/events", post(create_event))
+        .route("/events", post(create_event).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
         .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))
         .route("/nursing/discard", post(nursing_discard))
@@ -126,7 +126,7 @@ pub fn router(state: AppState) -> Router {
         .route("/timers/nursing/save", post(nursing_timer_save))
         .route("/timers/nursing/discard", post(nursing_timer_discard))
         .route("/events/{id}/edit", get(edit_event_page))
-        .route("/events/{id}", post(update_event))
+        .route("/events/{id}", post(update_event).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
         .route("/events/{id}/delete", post(delete_event))
         .route(
             "/settings/import",
@@ -149,6 +149,7 @@ pub fn router(state: AppState) -> Router {
         .route("/export.json", get(export_json))
         .route("/backup.json", get(export_backup))
         .route("/insights", get(insights_page))
+        .route("/attachments/{id}/photo", get(serve_attachment_photo))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
         .route("/settings/name", post(update_user_name))

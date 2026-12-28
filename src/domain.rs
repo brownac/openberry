@@ -1085,6 +1085,7 @@ pub struct EventView {
     pub age_at: String,
     pub note: String,
     pub caregiver: String,
+    pub photo_id: Option<i64>,
 }
 
 fn csv_field(value: &str) -> String {
@@ -1177,6 +1178,7 @@ pub fn event_view(
     now: i64,
     metric: bool,
     birth_date: Option<&str>,
+    photo_id: Option<i64>,
 ) -> EventView {
     let text = describe_event(event, metric, offset);
     let age_at = birth_date
@@ -1191,6 +1193,7 @@ pub fn event_view(
         age_at,
         note: event.note.clone().unwrap_or_default(),
         caregiver: event.created_by_name.clone(),
+        photo_id,
     }
 }
 
@@ -2685,12 +2688,12 @@ mod tests {
             label: Some("First smile".to_string()),
             ..Default::default()
         };
-        let view = event_view(&event, 0, now, false, Some("2026-01-01"));
+        let view = event_view(&event, 0, now, false, Some("2026-01-01"), None);
         assert_eq!(view.age_at, "2 wk old");
         assert_eq!(view.title, "Milestone");
         assert_eq!(view.summary, "First smile");
 
-        let no_birth = event_view(&event, 0, now, false, None);
+        let no_birth = event_view(&event, 0, now, false, None, None);
         assert_eq!(no_birth.age_at, "");
     }
 

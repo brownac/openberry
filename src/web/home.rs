@@ -478,9 +478,22 @@ pub(crate) async fn build_home_view(
         0,
     )
     .await?;
+    let recent_ids: Vec<i64> = recent_events.iter().map(|e| e.id).collect();
+    let photo_map = db::attachment_photo_ids_for_events(conn, user.family_id, &recent_ids)
+        .await
+        .unwrap_or_default();
     let recent = recent_events
         .iter()
-        .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
+        .map(|event| {
+            event_view(
+                event,
+                offset,
+                now,
+                metric,
+                Some(&child.birth_date),
+                photo_map.get(&event.id).copied(),
+            )
+        })
         .collect();
 
     let (feed_reminder_line, feed_reminder_due) = if (tracking.nursing || tracking.bottle)

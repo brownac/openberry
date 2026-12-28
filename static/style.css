@@ -4503,3 +4503,21 @@ button.tile .tile-plus {
 .passkey-rename-form input{max-width:14rem}
 .passkey-add{margin-top:.75rem;display:grid;gap:.5rem}
 .passkey-row .member-info small{display:block}
+
+/* Photo attachments */
+.attachment-link { display: inline-block; margin-top: 0.5rem; }
+.attachment-thumb {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(0,0,0,0.08);
+  background: #f6f3ef;
+}
+.photo-preview { margin: 0.5rem 0; }
+.photo-preview .attachment-thumb { width: 140px; height: 140px; margin-bottom: 0.5rem; }
+.field-block { margin: 0.75rem 0; }
+.field-block .field-label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+.file-field { display: block; margin-top: 0.5rem; }
+.checkbox-row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; font-size: 0.95rem; }

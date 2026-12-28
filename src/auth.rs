@@ -733,6 +733,7 @@ pub async fn delete_account(
                 "DELETE FROM jobs WHERE family_id = ?1",
                 "DELETE FROM reminder_settings WHERE family_id = ?1",
                 "DELETE FROM nursing_sessions WHERE family_id = ?1",
+                "DELETE FROM event_attachments WHERE family_id = ?1",
                 "DELETE FROM events WHERE family_id = ?1",
                 "DELETE FROM children WHERE family_id = ?1",
                 "DELETE FROM users WHERE family_id = ?1",
