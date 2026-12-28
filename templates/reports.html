@@ -13,6 +13,7 @@
       <summary class="btn btn-secondary btn-small">Export &amp; share</summary>
       <div class="export-actions">
         <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+        <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
         <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
         <button type="button" class="btn btn-secondary btn-small" data-print>Print day</button>
         <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary (.txt)</a>
