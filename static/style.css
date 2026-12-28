@@ -247,6 +247,8 @@
   --checkbox-mark-size: 10px;
   --layout-aside: 330px;
   --select-max-width: 320px;
+  --select-max-width-sm: 190px;
+  --export-menu-max-width-sm: 16rem;
   --ring-size: 150px;
   --ring-inset: 22px;
   --bar-chart-height: 190px;
@@ -264,6 +266,10 @@
   --tile-blob-size: 120px;
   --tile-blob-offset: var(--space-2xl);
   --field-min-compact: 200px;
+  --grid-min-stat: 170px;
+  --grid-min-panel: 220px;
+  --bottom-link-max-width: 120px;
+  --search-input-min-width: 160px;
   --content-max-copy: 760px;
   --content-max-text: 640px;
   --content-max-narrow: 480px;
@@ -2296,7 +2302,7 @@ button.tile .tile-plus {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
   gap: var(--gap-stack);
   margin-bottom: var(--gap-section);
 }
@@ -2610,7 +2616,7 @@ button.tile .tile-plus {
 /* ------------------------------------------------------------------ Insights */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
   gap: var(--gap-stack);
   margin-bottom: var(--gap-section);
 }
@@ -2634,7 +2640,7 @@ button.tile .tile-plus {
 
 .growth-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-panel), 1fr));
   gap: var(--gap-stack);
   margin-top: var(--space-md);
 }
@@ -3181,7 +3187,7 @@ button.tile .tile-plus {
 .tracking-list {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-panel), 1fr));
   gap: var(--space-xs) var(--space-md);
 }
 
@@ -3761,7 +3767,7 @@ button.tile .tile-plus {
 
   .bottom-link {
     flex: 1 1 0;
-    max-width: 120px;
+    max-width: var(--bottom-link-max-width);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -3814,6 +3820,9 @@ button.tile .tile-plus {
 @media (max-width: 760px) {
   :root {
     --text-hero: clamp(1.7rem, 7vw, 2.4rem);
+    --tile-min-height: 120px;
+    --tile-min-height-wide: 158px;
+    --bar-chart-height: 160px;
   }
 
   .home-side {
@@ -3863,13 +3872,13 @@ button.tile .tile-plus {
   }
 
   .tile {
-    min-height: 120px;
+    min-height: var(--tile-min-height);
     padding: var(--space-md);
     border-radius: var(--radius-lg);
   }
 
   .tile-wide {
-    min-height: 158px;
+    min-height: var(--tile-min-height-wide);
   }
 
   .sleep-headline {
@@ -3882,7 +3891,7 @@ button.tile .tile-plus {
   }
 
   .bars {
-    height: 160px;
+    height: var(--bar-chart-height);
   }
 
   .tl-name {
@@ -3904,7 +3913,7 @@ button.tile .tile-plus {
     left: 0;
     right: auto;
     width: 100%;
-    max-width: 16rem;
+    max-width: min(100%, var(--export-menu-max-width-sm));
   }
 
 
@@ -3913,7 +3922,7 @@ button.tile .tile-plus {
   }
 
   .child-switch select {
-    max-width: 190px;
+    max-width: min(100%, var(--select-max-width-sm));
     padding: var(--space-xs) var(--space-sm);
     font-size: var(--text-sm);
   }
@@ -3923,6 +3932,7 @@ button.tile .tile-plus {
   :root {
     --card-pad: 20px;
     --panel-pad: 12px;
+    --tile-min-height: 112px;
   }
 
   .tracking-list {
@@ -4080,7 +4090,7 @@ button.tile .tile-plus {
   }
 
   .tile {
-    min-height: 112px;
+    min-height: var(--tile-min-height);
     padding: var(--space-sm);
   }
 
@@ -4163,7 +4173,7 @@ button.tile .tile-plus {
 }
 
 .log-search input[type="search"] {
-  flex: 1 1 160px;
+  flex: 1 1 var(--search-input-min-width);
   width: auto;
   min-width: 0;
   min-height: var(--touch-target);

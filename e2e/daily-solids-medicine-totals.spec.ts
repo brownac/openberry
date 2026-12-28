@@ -44,6 +44,8 @@ test('home and reports show solids and medicine day totals', async ({ page }) =>
   await expect(summaryGrid).toContainText('1 meal');
   await expect(summaryGrid).toContainText('1 dose');
 
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
   const summaryText = await page.locator('#report-summary-text').inputValue();
   // Summary text format includes solids and medicine totals with " · last Xm ago"
   expect(summaryText).toContain('Solids: 1 (1 meal · last');
