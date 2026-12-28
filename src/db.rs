@@ -268,6 +268,7 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
     feeding_enabled INTEGER NOT NULL DEFAULT 0,
     feeding_interval_minutes INTEGER NOT NULL DEFAULT 180,
     sleep_enabled INTEGER NOT NULL DEFAULT 0,
+    delay_minutes INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
 );
 

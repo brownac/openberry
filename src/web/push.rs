@@ -168,6 +168,7 @@ pub(super) struct ReminderForm {
     feeding_enabled: Option<String>,
     feeding_interval_minutes: Option<String>,
     sleep_enabled: Option<String>,
+    delay_minutes: Option<String>,
 }
 
 pub(super) async fn update_reminders(
@@ -186,6 +187,7 @@ pub(super) async fn update_reminders(
         feeding_enabled: form.feeding_enabled.is_some(),
         feeding_interval_minutes: minutes,
         sleep_enabled: form.sleep_enabled.is_some(),
+        delay_minutes: form.delay_minutes.as_deref().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0),
     };
     let conn = state.db.conn()?;
     crate::reminders::save_settings(&conn, user.family_id, &settings, auth::now_ts())
