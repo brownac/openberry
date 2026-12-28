@@ -28,10 +28,14 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. **Copy summary** copies a plain-text day summary (and you can download it as a `.txt` file), **Share summary** uses the device share sheet when available (with a copy fallback), **Copy link** copies a direct link to the selected day, **Print day** opens a print-friendly view of the report, and **Export** downloads the selected day's logs or all of the selected child's logs as CSV or JSON.
 - **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
-- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, Huckleberry CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out, delete account). Changing your password signs out your other devices. Deleting your account asks for your password; if you are the last caregiver, it also deletes your family, children and logs.
+- **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out, delete account). Changing your password signs out your other devices. Deleting your account asks for your password; if you are the last caregiver, it also deletes your family, children and logs.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.
 - **Local time display:** timestamps are stored in UTC. A `tz_offset` cookie set by the browser renders them in the caregiver's local time.
-- **Import from Huckleberry:** in Settings, upload the CSV that Huckleberry emails you ("Export tracking data as CSV" from a child's profile). OpenBerry stages a preview (in your browser's time zone) for review before anything is saved, then imports it in the background.
+- **Import logs from CSV:** in Settings, upload a CSV export and pick a format (or Auto-detect). OpenBerry stages a preview (in your browser's time zone) for review before anything is saved, then imports it in the background. Uploading the same file again skips entries that are already logged. Unsupported/unknown rows are reported in the preview (never silently dropped).
+
+  Supported formats:
+  - **Huckleberry** — "Export tracking data as CSV" from a child's profile. Expected columns: `Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes`.
+  - **Baby Tracker / Nara (CSV)** — a tolerant parser for common Baby Tracker-style exports. Expected columns (names are flexible): `Type`/`Activity`/`RecordCategory`, a start time (`Start Time`/`Start` or `Date` + `Time`/`StartDate` + `StartTime`), and optionally `End Time`/`EndDate`+`EndTime`, `Duration` (minutes or `HH:MM:SS`), `Amount`/`Quantity`, `Unit`, `Side`/`Subtype`/`RecordSubCategory`, `Notes`. Recognized types include sleep, nursing/breastfeeding, bottle/feed, diaper/potty, pumping, solids/food, growth/weight/height/head, medicine, temperature, milestone, and general activities.
 - **MCP for AI assistants:** a remote Model Context Protocol server at `/mcp` lets Claude, ChatGPT and other MCP clients log and query everything above (OAuth 2.1 sign-in, read/write scopes). See [MCP / AI assistants](#mcp--ai-assistants).
 
 ## Quick start
@@ -124,7 +128,7 @@ OpenBerry exposes a remote [Model Context Protocol](https://modelcontextprotocol
 - **Tokens:** access tokens live 1 hour and are silently refreshed; refresh tokens rotate and last ~1 year of activity (`MCP_*_TTL_SECS` above), so re-authentication is rare. Revoke any app instantly in **Settings → Connected AI apps**.
 - **Tools (36):** family profile and children (`create_child`, `update_child`), dashboard / SweetSpot prediction / day report / insights, event search and CRUD (`log_sleep`, `log_nursing`, `log_bottle`, `log_diaper`, `log_pumping`, `log_solids`, `log_growth`, `log_medicine`, `log_temperature`, `log_milestone`, `update_event`, `delete_event`), the live sleep/nursing timers, and settings (name, family name, units, tracked kinds). **New:** `list_family_caregivers` lists all family caregivers with their names, roles and emails. Times are RFC 3339 with a UTC offset; amounts are canonical metric (ml, g, mm, °C).
 - The public origin for discovery is derived from each request (`X-Forwarded-Proto`/`Host`), so no MCP configuration is needed behind a reverse proxy. Hosted Claude/ChatGPT connectors still need the app to be reachable at a stable public HTTPS URL.
-- The Huckleberry CSV import stays web-only (Settings), and joining a family by invite code is not exposed over MCP.
+- CSV import stays web-only (Settings), and joining a family by invite code is not exposed over MCP.
 
 ## Using Turso
 
@@ -315,7 +319,7 @@ src/
   auth.rs       password hashing, sessions, families, invite codes
   domain.rs     time/unit formatting, SweetSpot logic, reports, timelines, insights
   web.rs        axum routes, handlers, validation, view models
-  importer.rs   Huckleberry CSV import parsing
+  importer.rs   CSV import parsing (Huckleberry, Baby Tracker/Nara)
   jobs.rs       background import job worker
   oauth.rs      OAuth 2.1 authorization server for MCP (discovery, DCR, PKCE, tokens)
   mcp.rs        MCP Streamable HTTP endpoint (auth, JSON-RPC dispatch)

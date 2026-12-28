@@ -10,7 +10,9 @@
   </div>
   <div class="page-actions">
     <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
     <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Pediatrician summary</a>
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
   </div>
 </div>
@@ -200,9 +202,17 @@
           <span>{{ event.summary }}</span>
           <small>{{ event.when_label }}{% if event.age_at and event.kind == 'milestone' %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
           {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+          {% if event.photo_id %}
+          <a class="attachment-link" href="/attachments/{{ event.photo_id }}/photo" target="_blank" rel="noopener">
+            <img src="/attachments/{{ event.photo_id }}/photo" alt="Photo attachment" class="attachment-thumb" loading="lazy">
+          </a>
+          {% endif %}
         </div>
         {% if can_write %}
         <div class="log-actions">
+          <form method="post" action="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}">
+            <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+          </form>
           <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next={{ reports.return_path_encoded }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
           <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
             <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
@@ -220,6 +230,7 @@
   </section>
 </div>
 <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
+<span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 {% elif selected_child %}
 <div class="empty-card card">
   <h2>Couldn't load this day</h2>

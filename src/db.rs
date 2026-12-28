@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS children (
     wake_window_override_minutes INTEGER,
     sex TEXT,
     avatar_data_url TEXT,
+    feed_interval_minutes INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -101,6 +102,7 @@ CREATE TABLE IF NOT EXISTS import_previews (
     child_id INTEGER NOT NULL REFERENCES children(id),
     csv_text TEXT NOT NULL,
     tz_offset INTEGER NOT NULL,
+    format TEXT NOT NULL DEFAULT 'huckleberry',
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
@@ -263,6 +265,28 @@ CREATE TABLE IF NOT EXISTS backup_previews (
 );
 CREATE INDEX IF NOT EXISTS idx_backup_previews_expires ON backup_previews(expires_at);
 
+CREATE TABLE IF NOT EXISTS passkeys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    credential_id BLOB NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    passkey_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id, id);
+
+CREATE TABLE IF NOT EXISTS passkey_challenges (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_passkey_challenges_expires ON passkey_challenges(expires_at);
+
 CREATE TABLE IF NOT EXISTS reminder_settings (
     family_id INTEGER PRIMARY KEY REFERENCES families(id),
     feeding_enabled INTEGER NOT NULL DEFAULT 0,
@@ -271,6 +295,19 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
     delay_minutes INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS event_attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    kind TEXT NOT NULL DEFAULT 'photo',
+    stored_name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_event_attachments_event_kind ON event_attachments(event_id, kind);
+CREATE INDEX IF NOT EXISTS idx_event_attachments_family ON event_attachments(family_id);
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
@@ -474,6 +511,28 @@ impl Db {
                 .await
                 .map_err(|err| format!("could not add role column: {err}"))?;
         }
+
+        // Import previews created before multi-format support gain a format column.
+        let mut has_import_format = false;
+        let mut columns = conn
+            .query("PRAGMA table_info(import_previews)", ())
+            .await
+            .map_err(|err| format!("could not inspect import_previews table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect import_previews table: {err}"))?
+        {
+            let name: String = row.get(1).unwrap_or_default();
+            if name == "format" {
+                has_import_format = true;
+            }
+        }
+        if !has_import_format {
+            conn.execute_batch("ALTER TABLE import_previews ADD COLUMN format TEXT NOT NULL DEFAULT 'huckleberry'")
+                .await
+                .map_err(|err| format!("could not add import_previews.format column: {err}"))?;
+        }
         // Children created before sleep goals existed gain optional columns;
         // NULL means the age-based default is used.
         let mut child_columns: Vec<String> = Vec::new();
@@ -510,6 +569,32 @@ impl Db {
             conn.execute_batch("ALTER TABLE children ADD COLUMN avatar_data_url TEXT")
                 .await
                 .map_err(|err| format!("could not add avatar_data_url column: {err}"))?;
+        }
+        if !child_columns
+            .iter()
+            .any(|name| name == "feed_interval_minutes")
+        {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN feed_interval_minutes INTEGER")
+                .await
+                .map_err(|err| format!("could not add feed_interval_minutes column: {err}"))?;
+            // Preserve existing family-level feeding reminders by copying the
+            // interval to each child when the family had feeding reminders on.
+            conn.execute_batch(
+                "UPDATE children SET feed_interval_minutes = (
+                    SELECT rs.feeding_interval_minutes
+                    FROM reminder_settings rs
+                    WHERE rs.family_id = children.family_id
+                      AND rs.feeding_enabled = 1
+                )
+                WHERE feed_interval_minutes IS NULL
+                  AND EXISTS (
+                    SELECT 1 FROM reminder_settings rs
+                    WHERE rs.family_id = children.family_id
+                      AND rs.feeding_enabled = 1
+                  )",
+            )
+            .await
+            .map_err(|err| format!("could not migrate feeding reminder settings: {err}"))?;
         }
         // Offline queue idempotency: a client-supplied key per logged event.
         let mut event_columns: Vec<String> = Vec::new();
@@ -669,6 +754,9 @@ pub struct Child {
     pub wake_window_override_minutes: Option<i64>,
     pub sex: Option<String>,
     pub avatar_data_url: Option<String>,
+    /// Minutes between feeds for the optional next-feed reminder. NULL/0 = off.
+    /// Nursing and bottle events count as feeds; solids do not.
+    pub feed_interval_minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -771,7 +859,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url
+    sex, avatar_data_url, feed_interval_minutes
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -785,6 +873,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         wake_window_override_minutes: row.get(6)?,
         sex: row.get(7)?,
         avatar_data_url: row.get(8)?,
+        feed_interval_minutes: row.get(9)?,
     })
 }
 
@@ -905,6 +994,22 @@ pub async fn update_child_sleep_plan(
     Ok(changed > 0)
 }
 
+pub async fn update_child_feed_interval(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    feed_interval_minutes: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET feed_interval_minutes = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
 /// Deletes a child profile and all child-owned rows. Scoped to the family;
 /// returns `Ok(false)` when the child does not belong to the family.
 pub async fn delete_child(
@@ -919,6 +1024,11 @@ pub async fn delete_child(
 
     conn.execute("BEGIN IMMEDIATE", ()).await?;
     let result: libsql::Result<()> = async {
+        conn.execute(
+            "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id IN (SELECT id FROM events WHERE family_id = ?1 AND child_id = ?2)",
+            params![family_id, child_id],
+        )
+        .await?;
         conn.execute(
             "DELETE FROM events WHERE family_id = ?1 AND child_id = ?2",
             params![family_id, child_id],
@@ -1532,7 +1642,7 @@ pub async fn list_events_filtered(
     collect_events(rows).await
 }
 
-/// A staged Huckleberry import awaiting review by the user who uploaded it.
+/// A staged tracker import awaiting review by the user who uploaded it.
 /// The CSV text is held only until the preview expires or is confirmed.
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
@@ -1543,6 +1653,7 @@ pub struct ImportPreview {
     pub child_id: i64,
     pub csv_text: String,
     pub tz_offset: i32,
+    pub format: String,
     pub created_at: i64,
     pub expires_at: i64,
 }
@@ -1554,6 +1665,7 @@ pub async fn create_import_preview(
     child_id: i64,
     csv_text: &str,
     tz_offset: i32,
+    format: &str,
     now: i64,
     expires_at: i64,
 ) -> libsql::Result<String> {
@@ -1567,8 +1679,8 @@ pub async fn create_import_preview(
     );
     conn.execute(
         "INSERT INTO import_previews (
-            token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             token.as_str(),
             family_id,
@@ -1576,6 +1688,7 @@ pub async fn create_import_preview(
             child_id,
             csv_text,
             tz_offset,
+            format,
             now,
             expires_at,
         ],
@@ -1593,7 +1706,7 @@ pub async fn get_import_preview(
 ) -> libsql::Result<Option<ImportPreview>> {
     let mut rows = conn
         .query(
-            "SELECT token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at
+            "SELECT token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at
              FROM import_previews
              WHERE token = ?1 AND family_id = ?2 AND user_id = ?3 AND expires_at > ?4
              LIMIT 1",
@@ -1608,8 +1721,9 @@ pub async fn get_import_preview(
             child_id: row.get(3)?,
             csv_text: row.get(4)?,
             tz_offset: row.get(5)?,
-            created_at: row.get(6)?,
-            expires_at: row.get(7)?,
+            format: row.get::<String>(6).unwrap_or_else(|_| "huckleberry".to_string()),
+            created_at: row.get(7)?,
+            expires_at: row.get(8)?,
         })),
         None => Ok(None),
     }
@@ -1912,6 +2026,188 @@ pub async fn delete_event(
     Ok(changed > 0)
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct EventAttachment {
+    pub id: i64,
+    pub family_id: i64,
+    pub event_id: i64,
+    pub kind: String,
+    pub stored_name: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub created_at: i64,
+}
+
+fn attachment_from_row(row: &Row) -> libsql::Result<EventAttachment> {
+    Ok(EventAttachment {
+        id: row.get(0)?,
+        family_id: row.get(1)?,
+        event_id: row.get(2)?,
+        kind: row.get(3)?,
+        stored_name: row.get(4)?,
+        content_type: row.get(5)?,
+        size_bytes: row.get(6)?,
+        created_at: row.get(7)?,
+    })
+}
+
+pub async fn get_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<Option<EventAttachment>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, event_id, kind, stored_name, content_type, size_bytes, created_at
+             FROM event_attachments
+             WHERE family_id = ?1 AND event_id = ?2 AND kind = 'photo'
+             LIMIT 1",
+            params![family_id, event_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(attachment_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn get_attachment_by_id(
+    conn: &Connection,
+    family_id: i64,
+    attachment_id: i64,
+) -> libsql::Result<Option<EventAttachment>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, family_id, event_id, kind, stored_name, content_type, size_bytes, created_at
+             FROM event_attachments
+             WHERE family_id = ?1 AND id = ?2
+             LIMIT 1",
+            params![family_id, attachment_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(attachment_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn upsert_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+    stored_name: &str,
+    content_type: &str,
+    size_bytes: i64,
+    created_at: i64,
+) -> libsql::Result<Option<String>> {
+    // Return previous stored_name if replacing, so caller can delete the old file.
+    let previous = get_event_photo(conn, family_id, event_id).await?;
+    if let Some(prev) = previous.as_ref() {
+        conn.execute(
+            "UPDATE event_attachments
+             SET stored_name = ?1, content_type = ?2, size_bytes = ?3, created_at = ?4
+             WHERE family_id = ?5 AND event_id = ?6 AND kind = 'photo'",
+            params![stored_name, content_type, size_bytes, created_at, family_id, event_id],
+        )
+        .await?;
+        return Ok(Some(prev.stored_name.clone()));
+    }
+    conn.execute(
+        "INSERT INTO event_attachments (family_id, event_id, kind, stored_name, content_type, size_bytes, created_at)
+         VALUES (?1, ?2, 'photo', ?3, ?4, ?5, ?6)",
+        params![family_id, event_id, stored_name, content_type, size_bytes, created_at],
+    )
+    .await?;
+    Ok(None)
+}
+
+pub async fn delete_event_photo(
+    conn: &Connection,
+    family_id: i64,
+    event_id: i64,
+) -> libsql::Result<Option<String>> {
+    let previous = get_event_photo(conn, family_id, event_id).await?;
+    let Some(prev) = previous else { return Ok(None); };
+    conn.execute(
+        "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id = ?2 AND kind = 'photo'",
+        params![family_id, event_id],
+    )
+    .await?;
+    Ok(Some(prev.stored_name))
+}
+
+pub async fn list_family_attachment_names(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT stored_name FROM event_attachments WHERE family_id = ?1",
+            [family_id],
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        out.push(row.get::<String>(0)?);
+    }
+    Ok(out)
+}
+
+pub async fn list_child_attachment_names(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Vec<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT a.stored_name
+             FROM event_attachments a
+             JOIN events e ON e.id = a.event_id
+             WHERE a.family_id = ?1 AND e.child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        out.push(row.get::<String>(0)?);
+    }
+    Ok(out)
+}
+
+pub async fn attachment_photo_ids_for_events(
+    conn: &Connection,
+    family_id: i64,
+    event_ids: &[i64],
+) -> libsql::Result<std::collections::HashMap<i64, i64>> {
+    use std::collections::HashMap;
+    let mut map = HashMap::new();
+    if event_ids.is_empty() {
+        return Ok(map);
+    }
+    // Simple chunked IN query.
+    for chunk in event_ids.chunks(100) {
+        let placeholders = (0..chunk.len())
+            .map(|i| format!("?{}", i + 2))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT event_id, id FROM event_attachments
+             WHERE family_id = ?1 AND kind = 'photo' AND event_id IN ({placeholders})"
+        );
+        let mut params_vec: Vec<libsql::Value> = vec![libsql::Value::Integer(family_id)];
+        for id in chunk {
+            params_vec.push(libsql::Value::Integer(*id));
+        }
+        let mut rows = conn.query(&sql, libsql::params_from_iter(params_vec)).await?;
+        while let Some(row) = rows.next().await? {
+            let event_id: i64 = row.get(0)?;
+            let att_id: i64 = row.get(1)?;
+            map.insert(event_id, att_id);
+        }
+    }
+    Ok(map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2000,7 +2296,7 @@ mod tests {
         .await
         .unwrap();
         conn.execute(
-            "INSERT INTO import_previews (token, family_id, user_id, child_id, csv_text, tz_offset, created_at, expires_at) VALUES ('t1', 1, 1, 10, 'csv', 0, ?1, ?2)",
+            "INSERT INTO import_previews (token, family_id, user_id, child_id, csv_text, tz_offset, format, created_at, expires_at) VALUES ('t1', 1, 1, 10, 'csv', 0, 'huckleberry', ?1, ?2)",
             params![now, now + 3600],
         )
         .await

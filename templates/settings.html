@@ -100,6 +100,7 @@
             <strong>{{ child.name }}</strong>
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
+            <small class="sleep-plan-status">{{ child.feed_interval_label }}</small>
             {% if settings.can_manage_family %}
             <details class="child-edit-details">
               <summary>Edit {{ child.name }}</summary>
@@ -119,6 +120,20 @@
                   <label>Wake window override (minutes) <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="Default ({{ child.sleep_plan.default_wake_window }})"></label>
                 </div>
                 <p class="field-hint">{{ child.sleep_plan.summary }} Leave a field blank to use the age-based default.</p>
+                <label>Next feed reminder
+                  <select name="feed_interval_hours">
+                    <option value="" {% if not child.feed_interval_hours %}selected{% endif %}>Off</option>
+                    <option value="2" {% if child.feed_interval_hours == "2" %}selected{% endif %}>Every 2 hours</option>
+                    <option value="2.5" {% if child.feed_interval_hours == "2.5" %}selected{% endif %}>Every 2½ hours</option>
+                    <option value="3" {% if child.feed_interval_hours == "3" %}selected{% endif %}>Every 3 hours</option>
+                    <option value="3.5" {% if child.feed_interval_hours == "3.5" %}selected{% endif %}>Every 3½ hours</option>
+                    <option value="4" {% if child.feed_interval_hours == "4" %}selected{% endif %}>Every 4 hours</option>
+                    {% if child.feed_interval_hours and child.feed_interval_hours != "2" and child.feed_interval_hours != "2.5" and child.feed_interval_hours != "3" and child.feed_interval_hours != "3.5" and child.feed_interval_hours != "4" %}
+                    <option value="{{ child.feed_interval_hours }}" selected>Every {{ child.feed_interval_hours }} hours (custom)</option>
+                    {% endif %}
+                  </select>
+                </label>
+                <p class="field-hint">Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device.</p>
                 <div class="avatar-field">
                   <label>Photo (optional)
                     <input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-input>
@@ -217,13 +232,13 @@
 
     <section class="card import-card card-wide">
       <div class="card-head">
-        <h2>Import from Huckleberry</h2>
+        <h2>Import logs</h2>
         <span>CSV export</span>
       </div>
       {% if settings.can_write %}
-      <p>Moving from Huckleberry? In Huckleberry, open the child's profile and choose <strong>Export tracking data as CSV</strong>. Huckleberry emails you one file per child.</p>
-      <p>Upload a file here and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm. Confirmed entries &mdash; sleep, nursing by side, bottles, diapers, pumping, solids, growth, medicine, temperature, and activities &mdash; are added to that child's log.</p>
-      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged.</p>
+      <p>Bring logs over from another tracker. Upload a CSV export and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm.</p>
+      <p>Supported formats: <strong>Huckleberry</strong> (child profile &rarr; <em>Export tracking data as CSV</em>; columns <code>Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes</code>) and <strong>Baby Tracker / Nara</strong> (CSV with columns like <code>Type/Activity</code>, <code>Start Time</code> or <code>Date</code>+<code>Time</code>, optional <code>End Time</code>, <code>Duration</code>, <code>Amount</code>, <code>Unit</code>, <code>Side/Subtype</code>, <code>Notes</code>).</p>
+      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged (safe to re-run).</p>
       {% if settings.children %}
       <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
         <div class="field-row">
@@ -234,13 +249,21 @@
               {% endfor %}
             </select>
           </label>
-          <label>Huckleberry CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
+          <label>Export format
+            <select name="format">
+              <option value="auto" selected>Auto-detect (recommended)</option>
+              <option value="huckleberry">Huckleberry CSV</option>
+              <option value="baby_tracker">Baby Tracker / Nara CSV</option>
+            </select>
+          </label>
+          <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
         </div>
+        <p class="field-hint">Unknown or unsupported rows are reported in the preview and skipped &mdash; they are never silently dropped.</p>
         <button type="submit" class="btn btn-secondary">Review import</button>
       </form>
       {% include "import_jobs.html" %}
       {% else %}
-      <p class="field-hint">Add a child on the Family tab first — Huckleberry exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      <p class="field-hint">Add a child on the Family tab first &mdash; CSV exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
       {% endif %}
       {% else %}
       <p class="field-hint">View-only caregivers cannot import logs.</p>
@@ -359,6 +382,45 @@
           <button type="submit" class="btn btn-secondary">Change password</button>
         </form>
         <p class="field-hint">Changing your password signs out your other devices.</p>
+      </div>
+
+      <div class="invite-box" id="passkeys">
+        <span class="eyebrow">Passkeys</span>
+        <p class="field-hint">Passkeys let you sign in with Face ID, Touch ID, Windows Hello or a device PIN. Your password still works as a fallback.</p>
+        {% if settings.passkeys %}
+        <ul class="member-list passkey-list">
+          {% for pk in settings.passkeys %}
+          <li class="passkey-row">
+            <div class="member-info">
+              <strong>{{ pk.name }}</strong>
+              <small>Added {{ pk.created_at_label }} · Last used {{ pk.last_used_label }}</small>
+            </div>
+            <div class="passkey-actions">
+              <details class="passkey-rename">
+                <summary class="btn btn-ghost btn-small">Rename</summary>
+                <form method="post" action="/settings/passkeys/{{ pk.id }}/rename" class="inline-form passkey-rename-form">
+                  <label class="sr-only" for="passkey-name-{{ pk.id }}">Passkey name</label>
+                  <input id="passkey-name-{{ pk.id }}" type="text" name="name" value="{{ pk.name }}" maxlength="60" required>
+                  <button type="submit" class="btn btn-secondary btn-small">Save</button>
+                </form>
+              </details>
+              <form method="post" action="/settings/passkeys/{{ pk.id }}/delete" onsubmit="return confirm('Remove this passkey? You can still sign in with your password.')">
+                <button type="submit" class="btn btn-ghost btn-small">Remove</button>
+              </form>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="field-hint">No passkeys registered yet.</p>
+        {% endif %}
+        <div class="passkey-add">
+          <label for="passkey-new-name">Passkey name (optional)
+            <input type="text" id="passkey-new-name" maxlength="60" placeholder="e.g. iPhone">
+          </label>
+          <button type="button" class="btn btn-secondary" id="passkey-register-btn">Add a passkey</button>
+          <p class="field-hint" id="passkey-register-status" role="status" aria-live="polite"></p>
+        </div>
       </div>
       <form method="post" action="/logout" class="account-signout">
         <button type="submit" class="btn btn-ghost">Sign out</button>

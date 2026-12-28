@@ -7,6 +7,7 @@ pub(crate) mod helpers;
 pub(crate) mod home;
 mod import;
 pub(crate) mod insights;
+pub(crate) mod passkeys;
 pub(crate) mod push;
 pub(crate) mod reports;
 pub(crate) mod settings;
@@ -38,12 +39,14 @@ use assets::{
 use auth_pages::{login_page, login_submit, logout, root, signup_page, signup_submit};
 use backup::{export_backup, preview_backup, restore_backup};
 use error::AppError;
-use events::{create_event, delete_event, edit_event_page, update_event};
+use events::{create_event, delete_event, edit_event_page, serve_attachment_photo, update_event , duplicate_event};
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::insights_page;
-use reports::{export_csv, export_json, export_summary_txt, reports_export_page, reports_page};
+use reports::{
+    export_csv, export_json, export_summary_txt, reports_export_page, reports_page, reports_visit_page,
+};
 use settings::{
     change_password, delete_account, delete_child, join_family, remove_member, settings_page,
     update_child, update_family_name, update_member_role, update_tracking, update_units,
@@ -112,7 +115,7 @@ pub fn router(state: AppState) -> Router {
 
     // Owner and editor: logs, timers and imports.
     let writer_only = Router::new()
-        .route("/events", post(create_event))
+        .route("/events", post(create_event).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
         .route("/events/sleep/commit", post(sleep_commit))
         .route("/nursing/save", post(nursing_save))
         .route("/nursing/discard", post(nursing_discard))
@@ -123,7 +126,8 @@ pub fn router(state: AppState) -> Router {
         .route("/timers/nursing/save", post(nursing_timer_save))
         .route("/timers/nursing/discard", post(nursing_timer_discard))
         .route("/events/{id}/edit", get(edit_event_page))
-        .route("/events/{id}", post(update_event))
+        .route("/events/{id}", post(update_event).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
+        .route("/events/{id}/duplicate", post(duplicate_event))
         .route("/events/{id}/delete", post(delete_event))
         .route(
             "/settings/import",
@@ -140,15 +144,21 @@ pub fn router(state: AppState) -> Router {
         .route("/timers/state", get(timer_state))
         .route("/reports", get(reports_page))
         .route("/reports/export", get(reports_export_page))
+        .route("/reports/visit", get(reports_visit_page))
         .route("/reports/summary.txt", get(export_summary_txt))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
         .route("/backup.json", get(export_backup))
         .route("/insights", get(insights_page))
+        .route("/attachments/{id}/photo", get(serve_attachment_photo))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
         .route("/settings/name", post(update_user_name))
         .route("/settings/password", post(change_password))
+        .route("/settings/passkeys/register/start", post(passkeys::register_start))
+        .route("/settings/passkeys/register/finish", post(passkeys::register_finish))
+        .route("/settings/passkeys/{id}/rename", post(passkeys::rename))
+        .route("/settings/passkeys/{id}/delete", post(passkeys::delete))
         .route("/settings/account/delete", post(delete_account))
         .route("/settings/join", post(join_family))
         .route("/settings/import/jobs", get(import_jobs_partial))
@@ -171,6 +181,8 @@ pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/", get(root))
         .route("/login", get(login_page).post(login_submit))
+        .route("/login/passkey/start", post(passkeys::login_start))
+        .route("/login/passkey/finish", post(passkeys::login_finish))
         .route("/signup", get(signup_page).post(signup_submit))
         .route("/offline", get(offline_page))
         .route("/healthz", get(health))

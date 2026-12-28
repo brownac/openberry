@@ -5,8 +5,52 @@ use chrono::NaiveDateTime;
 use crate::db::{Event, NewEvent};
 use crate::domain::local_date;
 
-/// Maximum accepted upload size for a Huckleberry CSV export.
+/// Maximum accepted upload size for a tracker CSV export.
 pub const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportFormat {
+    /// Auto-detect from the CSV header. Falls back to Huckleberry for the
+    /// legacy Huckleberry shape, or Baby Tracker for recognized Baby Tracker
+    /// headers.
+    Auto,
+    /// Huckleberry "Export tracking data as CSV" (Type, Start, End, Duration,
+    /// Start Condition, Start Location, End Condition, Notes).
+    Huckleberry,
+    /// Baby Tracker / Nara-style CSV. A tolerant parser that accepts common
+    /// column names (see README). Unknown rows are reported, not dropped
+    /// silently.
+    BabyTracker,
+}
+
+impl ImportFormat {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_lowercase().as_str() {
+            "" | "auto" => Ok(Self::Auto),
+            "huckleberry" | "huckleberry_csv" => Ok(Self::Huckleberry),
+            "baby_tracker" | "babytracker" | "nara" | "baby_tracker_nara" => Ok(Self::BabyTracker),
+            other => Err(format!(
+                "Unknown import format '{other}'. Supported: auto, huckleberry, baby_tracker."
+            )),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto-detect",
+            Self::Huckleberry => "Huckleberry",
+            Self::BabyTracker => "Baby Tracker (Nara CSV)",
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Huckleberry => "huckleberry",
+            Self::BabyTracker => "baby_tracker",
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct ImportContext {
@@ -161,32 +205,73 @@ impl Row {
     }
 }
 
-/// Parse a Huckleberry CSV export into events for one child.
+/// Parse a tracker CSV export into events for one child.
 ///
-/// The export has one row per entry and the columns `Type, Start, End,
-/// Duration, Start Condition, Start Location, End Condition, Notes`
-/// (sometimes a trailing `Logged By`). The detail columns mean different
-/// things depending on `Type`, so each type is decoded separately below.
+/// Supported formats:
+/// - Huckleberry "Export tracking data as CSV" (Type, Start, End, Duration,
+///   Start Condition, Start Location, End Condition, Notes).
+/// - Baby Tracker (Nara-style CSV) with common column names such as
+///   `Type`/`Activity`, `Start Time`/`Date`+`Time`, `End Time`, `Duration`,
+///   `Amount`/`Quantity`, `Unit`, `Notes`, `Side`/`Subtype`.
+///
 /// Times in the file are naive local wall-clock times; they are read in the
 /// offset supplied in the context. Rows that are already present in the
 /// database (by an exact fingerprint match, counted as a multiset) are
 /// reported as duplicates and left out, so re-importing a file is safe.
+#[allow(dead_code)]
 pub fn prepare_import(
     text: &str,
     ctx: &ImportContext,
     existing: &[Event],
 ) -> Result<PreparedImport, String> {
+    prepare_import_with_format(text, ImportFormat::Auto, ctx, existing)
+}
+
+pub fn prepare_import_with_format(
+    text: &str,
+    format: ImportFormat,
+    ctx: &ImportContext,
+    existing: &[Event],
+) -> Result<PreparedImport, String> {
     let records = parse_csv(text);
     let Some(header) = records.first() else {
-        return Err("That file is empty. Choose the CSV exported from Huckleberry.".to_string());
+        return Err("That file is empty. Choose a CSV export from a supported tracker.".to_string());
     };
-    let columns = header_columns(header);
-    if !columns.contains_key("type") || !columns.contains_key("start") {
-        return Err(
-            "This does not look like a Huckleberry CSV export. Expected columns: \
-             Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes."
-                .to_string(),
-        );
+    let resolved = match format {
+        ImportFormat::Auto => detect_format(header)?,
+        other => other,
+    };
+    let columns = match resolved {
+        ImportFormat::Huckleberry => header_columns(header),
+        ImportFormat::BabyTracker => baby_tracker_header_columns(header),
+        ImportFormat::Auto => unreachable!(),
+    };
+
+    // Basic header validation.
+    match resolved {
+        ImportFormat::Huckleberry => {
+            if !columns.contains_key("type") || !columns.contains_key("start") {
+                return Err(
+                    "This does not look like a Huckleberry CSV export. Expected columns: \
+                     Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes."
+                        .to_string(),
+                );
+            }
+        }
+        ImportFormat::BabyTracker => {
+            let has_type = columns.contains_key("type");
+            let has_start = columns.contains_key("start")
+                || (columns.contains_key("date") && columns.contains_key("time"));
+            if !has_type || !has_start {
+                return Err(
+                    "This does not look like a supported Baby Tracker CSV export. Expected columns include \
+                     Type/Activity, a start time (Start Time/Start or Date + Time), and optionally End Time, \
+                     Duration, Amount/Quantity, Unit, Side/Subtype, Notes."
+                        .to_string(),
+                );
+            }
+        }
+        ImportFormat::Auto => {}
     }
     if records.len() < 2 {
         return Err("This CSV has a header but no entries to import.".to_string());
@@ -200,8 +285,18 @@ pub fn prepare_import(
             continue;
         }
         report.total_rows += 1;
-        let row = row_from_record(record, &columns);
-        match convert_row(&row, ctx) {
+        let converted = match resolved {
+            ImportFormat::Huckleberry => {
+                let row = row_from_record(record, &columns);
+                convert_row(&row, ctx)
+            }
+            ImportFormat::BabyTracker => {
+                let row = baby_tracker_row_from_record(record, &columns);
+                convert_baby_tracker_row(&row, ctx)
+            }
+            ImportFormat::Auto => unreachable!(),
+        };
+        match converted {
             Ok(events) => {
                 for event in events {
                     // Imported activities predate tracker choices; keep them
@@ -262,6 +357,171 @@ pub fn prepare_import(
     }
 
     Ok(PreparedImport { events, report })
+}
+
+pub fn detect_format(header: &[String]) -> Result<ImportFormat, String> {
+    let huck = header_columns(header);
+    let looks_huckleberry = huck.contains_key("type")
+        && huck.contains_key("start")
+        && (huck.contains_key("start_condition")
+            || huck.contains_key("start_location")
+            || huck.contains_key("end_condition"));
+    if looks_huckleberry {
+        return Ok(ImportFormat::Huckleberry);
+    }
+
+    let bt = baby_tracker_header_columns(header);
+    let has_type = bt.contains_key("type");
+    let has_start = bt.contains_key("start") || (bt.contains_key("date") && bt.contains_key("time"));
+    let has_bt_signal = bt.contains_key("record_category")
+        || bt.contains_key("activity")
+        || bt.contains_key("amount")
+        || bt.contains_key("quantity")
+        || bt.contains_key("side")
+        || bt.contains_key("subtype")
+        || bt.contains_key("start_time")
+        || (bt.contains_key("date") && bt.contains_key("time"));
+    if has_type && has_start && has_bt_signal {
+        return Ok(ImportFormat::BabyTracker);
+    }
+
+    // Fallback: Huckleberry-like minimal shape.
+    if huck.contains_key("type") && huck.contains_key("start") {
+        return Ok(ImportFormat::Huckleberry);
+    }
+
+    Err(
+        "Could not recognize this CSV format. Supported formats: Huckleberry (Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes) and Baby Tracker/Nara CSV (Type/Activity, Start Time or Date+Time, optional End Time, Duration, Amount, Unit, Side, Notes). Select a format or export a supported CSV."
+            .to_string(),
+    )
+}
+
+#[derive(Default, Clone, Debug)]
+struct BabyTrackerRow {
+    typ: String,
+    subtype: String,
+    start: String,
+    end: String,
+    date: String,
+    time: String,
+    end_date: String,
+    duration: String,
+    amount: String,
+    unit: String,
+    notes: String,
+    side: String,
+    label: String,
+}
+
+fn baby_tracker_header_columns(header: &[String]) -> HashMap<String, usize> {
+    let mut columns = HashMap::new();
+    for (index, name) in header.iter().enumerate() {
+        let normalized: String = name
+            .trim()
+            .trim_start_matches('\u{feff}')
+            .to_lowercase()
+            .chars()
+            .filter(|ch| ch.is_alphanumeric())
+            .collect();
+        let key = match normalized.as_str() {
+            "type" | "recordcategory" | "activity" | "event" | "eventtype" => "type",
+            "subtype" | "recordsubcategory" | "category" | "detail" | "details" => "subtype",
+            "start" | "startdatetime" | "startdatetimelocal" | "startedat" | "begintime" | "starttime" => "start",
+            "startdate" => "start_date",
+            "end" | "enddatetime" | "enddatetimelocal" | "endedat" | "endtime" => "end",
+            "enddate" => "end_date",
+            "date" | "day" => "date",
+            "time" => "time",
+            "duration" | "durationmin" | "durationmins" | "durationminutes" | "durationminute" => "duration",
+            "durationsec" | "durationsecs" | "durationseconds" | "durationsecond" => "duration_seconds",
+            "amount" | "quantity" | "value" | "qty" => "amount",
+            "unit" | "units" => "unit",
+            "notes" | "note" | "description" | "memo" | "comment" | "comments" => "notes",
+            "side" | "breastside" | "breast" | "feedingside" => "side",
+            "label" | "name" | "food" | "medicine" | "medication" | "medicinename" => "label",
+            _ => continue,
+        };
+        // Don't let a generic "name" column override an explicit type column.
+        if key == "label" && columns.contains_key("type") && normalized == "name" {
+            // keep as label only (baby name is not useful) - skip
+            continue;
+        }
+        columns.entry(key.to_string()).or_insert(index);
+    }
+    // Some exports use "Start Date"/"Start Time" separately; normalize to date/time keys.
+    if !columns.contains_key("date") {
+        if let Some(i) = columns.get("start_date").copied() {
+            columns.insert("date".to_string(), i);
+        }
+    }
+    columns
+}
+
+fn baby_tracker_row_from_record(record: &[String], columns: &HashMap<String, usize>) -> BabyTrackerRow {
+    let get = |key: &str| -> String {
+        columns
+            .get(key)
+            .and_then(|index| record.get(*index))
+            .map(|value| value.trim().to_string())
+            .unwrap_or_default()
+    };
+    let mut start = get("start");
+    let date = get("date");
+    let time = get("time");
+    // Nighp-style exports: StartDate + StartTime as separate columns.
+    // Our header mapping may have mapped StartTime -> start (time only) and StartDate -> date.
+    if !date.is_empty() {
+        if start.is_empty() {
+            start = if time.is_empty() { date.clone() } else { format!("{} {}", date, time) };
+        } else if looks_like_time_only(&start) {
+            start = format!("{} {}", date, start);
+        }
+    } else if start.is_empty() && !time.is_empty() {
+        start = time.clone();
+    }
+
+    let mut end = get("end");
+    let end_date = get("end_date");
+    if !end_date.is_empty() {
+        if end.is_empty() {
+            end = end_date.clone();
+        } else if looks_like_time_only(&end) {
+            end = format!("{} {}", end_date, end);
+        }
+    }
+
+    // Duration seconds column mapped as duration_seconds
+    let duration = {
+        let d = get("duration");
+        if !d.is_empty() { d } else {
+            let secs = get("duration_seconds");
+            if secs.is_empty() { String::new() } else { format!("{secs} sec") }
+        }
+    };
+
+    BabyTrackerRow {
+        typ: get("type"),
+        subtype: get("subtype"),
+        start,
+        end,
+        date,
+        time,
+        end_date,
+        duration,
+        amount: get("amount"),
+        unit: get("unit"),
+        notes: get("notes"),
+        side: get("side"),
+        label: get("label"),
+    }
+}
+
+fn looks_like_time_only(value: &str) -> bool {
+    let v = value.trim();
+    // "HH:MM", "H:MM", "HH:MM:SS", "H:MM AM"
+    let has_colon = v.contains(':');
+    let has_date_sep = v.contains('-') || v.contains('/');
+    has_colon && !has_date_sep
 }
 
 fn header_columns(header: &[String]) -> HashMap<String, usize> {
@@ -422,6 +682,493 @@ fn convert_row(row: &Row, ctx: &ImportContext) -> Result<Vec<NewEvent>, String> 
 
     // Anything else (tummy time, bath, play, ...) is kept as an activity.
     Ok(convert_activity(row, ctx, start, end, duration_secs))
+}
+
+fn convert_baby_tracker_row(row: &BabyTrackerRow, ctx: &ImportContext) -> Result<Vec<NewEvent>, String> {
+    let typ = normalize_type(&row.typ);
+    if typ.is_empty() {
+        return Err("missing type".to_string());
+    }
+    // Build start datetime.
+    let start_raw = if !row.start.is_empty() {
+        row.start.clone()
+    } else if !row.date.is_empty() && !row.time.is_empty() {
+        format!("{} {}", row.date, row.time)
+    } else if !row.date.is_empty() {
+        row.date.clone()
+    } else {
+        String::new()
+    };
+    if start_raw.trim().is_empty() {
+        return Err("missing start time".to_string());
+    }
+    let Some(start) = parse_csv_datetime(&start_raw, ctx.offset) else {
+        return Err("invalid start time".to_string());
+    };
+    if start < ctx.earliest_ts {
+        return Err("before birth date".to_string());
+    }
+    if start > ctx.now + 300 {
+        return Err("in the future".to_string());
+    }
+
+    let end_raw = if !row.end.is_empty() {
+        row.end.clone()
+    } else if !row.end_date.is_empty() && !row.time.is_empty() && row.end_date != row.date {
+        // rare; not enough info
+        String::new()
+    } else {
+        String::new()
+    };
+    let end = parse_csv_datetime(&end_raw, ctx.offset);
+    let duration_secs = parse_duration_secs_bt(row);
+
+    // Normalize type names from common Baby Tracker exports.
+    let kind_hint = normalize_bt_type(&typ, &row.subtype);
+
+    match kind_hint.as_str() {
+        "sleep" => return convert_sleep_bt(row, ctx, start, end, duration_secs),
+        "nursing" => return convert_nursing_bt(row, ctx, start, end, duration_secs),
+        "bottle" => return convert_bottle_bt(row, ctx, start),
+        "diaper" => return Ok(vec![convert_diaper_bt(row, ctx, start)]),
+        "pumping" => return convert_pump_bt(row, ctx, start, end, duration_secs),
+        "solids" => return convert_solids_bt(row, ctx, start),
+        "growth" => return convert_growth_bt(row, ctx, start),
+        "medicine" => return convert_medicine_bt(row, ctx, start),
+        "temperature" => return convert_temperature_bt(row, ctx, start),
+        "milestone" => return convert_milestone_bt(row, ctx, start),
+        "activity" => return Ok(convert_activity_bt(row, ctx, start, end, duration_secs)),
+        _ => {}
+    }
+
+    // Fallback heuristics.
+    if typ.contains("sleep") || typ.contains("nap") {
+        return convert_sleep_bt(row, ctx, start, end, duration_secs);
+    }
+    if typ.contains("pump") || typ.contains("express") {
+        return convert_pump_bt(row, ctx, start, end, duration_secs);
+    }
+    if typ.contains("diaper") || typ.contains("nappy") || typ.contains("potty") {
+        return Ok(vec![convert_diaper_bt(row, ctx, start)]);
+    }
+    if typ.contains("growth") || typ.contains("measurement") || typ.contains("weight") || typ.contains("height") || typ.contains("head") {
+        return convert_growth_bt(row, ctx, start);
+    }
+    if typ.contains("med") {
+        return convert_medicine_bt(row, ctx, start);
+    }
+    if typ.contains("temp") || typ.contains("fever") {
+        return convert_temperature_bt(row, ctx, start);
+    }
+    if typ.contains("solid") || typ.contains("food") {
+        return convert_solids_bt(row, ctx, start);
+    }
+    if typ.contains("milestone") {
+        return convert_milestone_bt(row, ctx, start);
+    }
+    if typ.contains("nurs") || typ.contains("breast") {
+        return convert_nursing_bt(row, ctx, start, end, duration_secs);
+    }
+    if typ.contains("bottle") || typ.contains("formula") || typ.contains("feed") {
+        // If it looks like a feeding with amount, treat as bottle; if it has side, nursing.
+        let has_amount = parse_amount_with_unit(&row.amount, &row.unit).is_some();
+        let has_side = !row.side.trim().is_empty();
+        if has_side && !has_amount {
+            return convert_nursing_bt(row, ctx, start, end, duration_secs);
+        }
+        if has_amount {
+            return convert_bottle_bt(row, ctx, start);
+        }
+        if has_side {
+            return convert_nursing_bt(row, ctx, start, end, duration_secs);
+        }
+        return Err("feed without breast or bottle details".to_string());
+    }
+
+    // Unknown-but-present rows become activities, but we report the type as info in note.
+    Ok(convert_activity_bt(row, ctx, start, end, duration_secs))
+}
+
+fn normalize_bt_type(typ: &str, subtype: &str) -> String {
+    let t = typ.trim().to_lowercase();
+    let s = subtype.trim().to_lowercase();
+    // Direct kinds
+    for (needle, kind) in [
+        ("sleep", "sleep"), ("nap", "sleep"),
+        ("nursing", "nursing"), ("breastfeeding", "nursing"), ("breast feeding", "nursing"),
+        ("bottle", "bottle"), ("formula", "bottle"),
+        ("diaper", "diaper"), ("nappy", "diaper"), ("potty", "diaper"),
+        ("pumping", "pumping"), ("pump", "pumping"), ("express", "pumping"),
+        ("solid", "solids"), ("food", "solids"),
+        ("growth", "growth"), ("measurement", "growth"), ("weight", "growth"), ("height", "growth"), ("head", "growth"),
+        ("medicine", "medicine"), ("medication", "medicine"), ("meds", "medicine"),
+        ("temperature", "temperature"), ("temp", "temperature"),
+        ("milestone", "milestone"),
+        ("activity", "activity"), ("tummy time", "activity"), ("bath", "activity"),
+    ] {
+        if t == needle || t.contains(needle) {
+            // "breast milk" bottle subtype should still be bottle if type says bottle/feed.
+            if needle == "food" && t.contains("baby food") {
+                return "solids".to_string();
+            }
+            return kind.to_string();
+        }
+    }
+    // Some exports use generic "Feeding" with subtype.
+    if t.contains("feed") {
+        if s.contains("breast") || s.contains("nurs") {
+            return "nursing".to_string();
+        }
+        if s.contains("bottle") || s.contains("formula") || s.contains("expressed") || s.contains("milk") {
+            return "bottle".to_string();
+        }
+        if s.contains("solid") || s.contains("food") {
+            return "solids".to_string();
+        }
+        return "feeding".to_string();
+    }
+    // subtype can disambiguate
+    if s.contains("wet") || s.contains("dirty") || s.contains("poo") || s.contains("pee") || s.contains("both") {
+        return "diaper".to_string();
+    }
+    String::new()
+}
+
+fn parse_duration_secs_bt(row: &BabyTrackerRow) -> Option<i64> {
+    // Duration in seconds column?
+    // (handled via header mapping into duration for common case; but support seconds too)
+    if let Some(secs) = parse_duration_secs(&row.duration) {
+        return Some(secs);
+    }
+    // Sometimes duration is a plain number meaning minutes.
+    if let Some(n) = pure_number(&row.duration) {
+        if n > 0.0 && n <= 24.0 * 60.0 {
+            return Some((n * 60.0).round() as i64);
+        }
+    }
+    None
+}
+
+fn parse_amount_with_unit(amount: &str, unit: &str) -> Option<(f64, String)> {
+    let amount = amount.trim().replace(',', ".");
+    if amount.is_empty() {
+        return None;
+    }
+    let value: f64 = amount.parse().ok()?;
+    let unit = unit.trim().to_lowercase();
+    Some((value, unit))
+}
+
+fn bt_amount_ml(row: &BabyTrackerRow) -> Option<i64> {
+    let (value, unit) = parse_amount_with_unit(&row.amount, &row.unit)?;
+    if value <= 0.0 { return None; }
+    match unit.as_str() {
+        "ml" | "milliliter" | "milliliters" | "millilitre" | "millilitres" => Some(value.round() as i64),
+        "oz" | "fl oz" | "floz" | "ounce" | "ounces" => Some((value * 29.5735).round() as i64),
+        "l" | "liter" | "liters" | "litre" | "litres" => Some((value * 1000.0).round() as i64),
+        "" => {
+            // No unit: guess ml if it looks like ml, oz if small? safer to assume ml for >= 10, oz for small.
+            // Better: treat as ml when >= 20, else ambiguous - but be conservative.
+            // Most tracker exports include units; if missing, assume ml.
+            Some(value.round() as i64)
+        }
+        _ => None,
+    }
+}
+
+fn convert_sleep_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64, end: Option<i64>, duration_secs: Option<i64>) -> Result<Vec<NewEvent>, String> {
+    // Reuse existing sleep logic by synthesizing a Row-like path.
+    let ended = end
+        .filter(|value| *value > start)
+        .or_else(|| duration_secs.filter(|secs| *secs > 0).map(|secs| start + secs));
+    let Some(ended) = ended else {
+        if end.is_some() {
+            return Err("end not after start".to_string());
+        }
+        return Err("sleep without an end time".to_string());
+    };
+    if ended - start > 24 * 3600 {
+        return Err("sleep longer than 24 hours".to_string());
+    }
+    if ended > ctx.now + 300 {
+        return Err("in the future".to_string());
+    }
+    let mut event = base_event(ctx, "sleep", start);
+    event.ended_at = Some(ended);
+    let mut extras: Vec<String> = Vec::new();
+    if !row.subtype.trim().is_empty() { extras.push(format!("Type: {}", collapse(&row.subtype))); }
+    if !row.side.trim().is_empty() && row.side.trim().to_lowercase() != row.subtype.trim().to_lowercase() {
+        extras.push(format!("Location: {}", collapse(&row.side)));
+    }
+    event.note = make_note(&row.notes, &extras.iter().map(String::as_str).collect::<Vec<_>>());
+    Ok(vec![event])
+}
+
+fn convert_nursing_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64, end: Option<i64>, duration_secs: Option<i64>) -> Result<Vec<NewEvent>, String> {
+    // Side / duration can be encoded in side, subtype, amount, duration.
+    let side_text = format!("{} {} {}", row.side, row.subtype, row.label);
+    let lower = side_text.to_lowercase();
+    let (mut left, mut right, found) = parse_side_durations(&[&side_text, &row.duration, &row.notes]);
+    if !found {
+        // If side is just "left"/"right"/"both", use duration.
+        let dur_min = duration_secs.map(|s| (s + 59) / 60).unwrap_or(0);
+        if lower.contains("both") {
+            let half = dur_min / 2;
+            left = half;
+            right = dur_min - half;
+        } else if lower.contains("left") || lower.contains('l') && !lower.contains("right") {
+            left = dur_min;
+        } else if lower.contains("right") || lower.contains('r') && !lower.contains("left") {
+            right = dur_min;
+        } else if dur_min > 0 {
+            // Unknown side: put total in left as a conservative fallback? Better split unknown.
+            left = dur_min;
+        }
+    }
+    if left > 600 || right > 600 {
+        return Err("nursing side over 600 minutes".to_string());
+    }
+    let side_secs = (left + right) * 60;
+    let ended = end.filter(|v| *v > start)
+        .or_else(|| if side_secs > 0 { Some(start + side_secs) } else { duration_secs.filter(|s| *s > 0).map(|s| start + s) });
+    if let Some(value) = ended {
+        if value > ctx.now + 300 {
+            return Err("in the future".to_string());
+        }
+    }
+    let mut event = base_event(ctx, "nursing", start);
+    event.ended_at = ended;
+    event.left_minutes = Some(left);
+    event.right_minutes = Some(right);
+    event.note = make_note(&row.notes, &[]);
+    Ok(vec![event])
+}
+
+fn convert_bottle_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let amount_ml = bt_amount_ml(row).or_else(|| first_volume(&[&row.notes, &row.subtype]));
+    let Some(amount_ml) = amount_ml else {
+        return Err("bottle without an amount".to_string());
+    };
+    if amount_ml <= 0 || amount_ml > 2000 {
+        return Err("bottle amount out of range".to_string());
+    }
+    let hint = format!("{} {} {}", row.subtype, row.typ, row.notes).to_lowercase();
+    let subtype = if hint.contains("formula") {
+        Some("formula".to_string())
+    } else if hint.contains("breast") || hint.contains("expressed") || hint.contains("pumped") {
+        Some("breast_milk".to_string())
+    } else if hint.contains("mixed") {
+        Some("mixed".to_string())
+    } else {
+        None
+    };
+    let mut event = base_event(ctx, "bottle", start);
+    event.amount_ml = Some(amount_ml);
+    event.subtype = subtype;
+    event.note = make_note(&row.notes, &[]);
+    Ok(vec![event])
+}
+
+fn convert_diaper_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> NewEvent {
+    let hay = format!("{} {} {} {}", row.subtype, row.typ, row.side, row.notes).to_lowercase();
+    let has_pee = hay.contains("pee") || hay.contains("wet");
+    let has_poo = hay.contains("poo") || hay.contains("dirty") || hay.contains("stool") || hay.contains("poop");
+    let subtype = if hay.contains("both") || (has_pee && has_poo) {
+        Some("both")
+    } else if has_pee {
+        Some("wet")
+    } else if has_poo {
+        Some("dirty")
+    } else {
+        None
+    };
+    let mut extras: Vec<String> = Vec::new();
+    if hay.contains("potty") { extras.push("Potty".to_string()); }
+    let mut event = base_event(ctx, "diaper", start);
+    event.subtype = subtype.map(str::to_string);
+    let note = if row.notes.trim().is_empty() && !row.subtype.trim().is_empty() && subtype.is_none() {
+        // preserve unknown subtype as note
+        extras.push(collapse(&row.subtype));
+        make_note("", &extras.iter().map(String::as_str).collect::<Vec<_>>())
+    } else {
+        make_note(&row.notes, &extras.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    event.note = note;
+    event
+}
+
+fn convert_pump_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64, end: Option<i64>, duration_secs: Option<i64>) -> Result<Vec<NewEvent>, String> {
+    let amount_ml = bt_amount_ml(row).or_else(|| first_volume(&[&row.notes]));
+    let duration_minutes = duration_secs.filter(|s| *s > 0)
+        .or_else(|| end.filter(|v| *v > start).map(|v| v - start))
+        .map(|secs| (secs + 59) / 60)
+        .filter(|m| (1..=240).contains(m));
+    if amount_ml.is_none() && duration_minutes.is_none() {
+        return Err("pump without an amount or duration".to_string());
+    }
+    if let Some(amount) = amount_ml {
+        if amount <= 0 || amount > 2000 { return Err("pump amount out of range".to_string()); }
+    }
+    let mut event = base_event(ctx, "pumping", start);
+    event.amount_ml = amount_ml;
+    event.duration_minutes = duration_minutes;
+    event.note = make_note(&row.notes, &[]);
+    Ok(vec![event])
+}
+
+fn convert_solids_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let label = [row.label.as_str(), row.subtype.as_str(), row.notes.as_str()]
+        .iter().find(|v| !v.trim().is_empty()).map(|v| collapse(v)).unwrap_or_default();
+    if label.is_empty() {
+        return Err("solids without a food".to_string());
+    }
+    let mut event = base_event(ctx, "solids", start);
+    event.label = Some(truncate_chars(&label, 120));
+    // if label came from notes, don't duplicate
+    let note = if collapse(&row.notes) == label { String::new() } else { row.notes.clone() };
+    event.note = make_note(&note, &[]);
+    Ok(vec![event])
+}
+
+fn convert_growth_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let (value, unit) = parse_amount_with_unit(&row.amount, &row.unit).unwrap_or((0.0, String::new()));
+    let kind = format!("{} {}", row.subtype, row.typ).to_lowercase();
+    let mut weight_g = None;
+    let mut height_mm = None;
+    let mut head_mm = None;
+    if value > 0.0 {
+        match unit.as_str() {
+            "kg" | "kilogram" | "kilograms" => weight_g = Some((value * 1000.0).round() as i64),
+            "g" | "gram" | "grams" => weight_g = Some(value.round() as i64),
+            "lb" | "lbs" | "pound" | "pounds" => weight_g = Some((value * 453.592).round() as i64),
+            "oz" => if kind.contains("weight") { weight_g = Some((value * 28.3495).round() as i64); },
+            "cm" | "centimeter" | "centimeters" => {
+                let mm = (value * 10.0).round() as i64;
+                if kind.contains("head") { head_mm = Some(mm); } else { height_mm = Some(mm); }
+            }
+            "mm" | "millimeter" | "millimeters" => {
+                let mm = value.round() as i64;
+                if kind.contains("head") { head_mm = Some(mm); } else { height_mm = Some(mm); }
+            }
+            "in" | "inch" | "inches" => {
+                let mm = (value * 25.4).round() as i64;
+                if kind.contains("head") { head_mm = Some(mm); } else { height_mm = Some(mm); }
+            }
+            "ft" | "foot" | "feet" => {
+                height_mm = Some((value * 304.8).round() as i64);
+            }
+            _ => {}
+        }
+    }
+    // Also try to parse from notes/label if amount didn't map.
+    if weight_g.is_none() && height_mm.is_none() && head_mm.is_none() {
+        for field in [&row.notes, &row.label, &row.subtype] {
+            if weight_g.is_none() { weight_g = weight_in_field(field, false).filter(|g| (500..=60_000).contains(g)); }
+            if height_mm.is_none() {
+                let mm = length_in_field(field, false).filter(|mm| (200..=1500).contains(mm));
+                if mm.is_some() && !kind.contains("head") { height_mm = mm; }
+            }
+            if head_mm.is_none() && kind.contains("head") {
+                head_mm = length_in_field(field, false).filter(|mm| (200..=700).contains(mm));
+            }
+        }
+    }
+    // fallback: if value given but unit unknown, guess by kind
+    if weight_g.is_none() && height_mm.is_none() && head_mm.is_none() && value > 0.0 {
+        if kind.contains("weight") {
+            // assume kg if small, grams if large
+            weight_g = Some(if value < 30.0 { (value * 1000.0).round() as i64 } else { value.round() as i64 });
+        } else if kind.contains("head") {
+            head_mm = Some(if value < 100.0 { (value * 10.0).round() as i64 } else { value.round() as i64 });
+        } else if kind.contains("height") || kind.contains("length") {
+            height_mm = Some(if value < 150.0 { (value * 10.0).round() as i64 } else { value.round() as i64 });
+        }
+    }
+    if weight_g.is_none() && height_mm.is_none() && head_mm.is_none() {
+        return Err("growth without a valid measurement".to_string());
+    }
+    let mut event = base_event(ctx, "growth", start);
+    event.weight_g = weight_g;
+    event.height_mm = height_mm;
+    event.head_mm = head_mm;
+    event.note = make_note(&row.notes, &[]);
+    Ok(vec![event])
+}
+
+fn convert_medicine_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let label = [row.label.as_str(), row.subtype.as_str(), row.notes.as_str()]
+        .iter().find(|v| !v.trim().is_empty()).map(|v| collapse(v)).unwrap_or_default();
+    if label.is_empty() {
+        return Err("medicine without a name".to_string());
+    }
+    let (value, unit) = parse_amount_with_unit(&row.amount, &row.unit).unwrap_or((0.0, String::new()));
+    let dose = if value > 0.0 {
+        let u = if unit.is_empty() { "".to_string() } else { unit };
+        Some(truncate_chars(&format!("{}{}", format_amount(value), if u.is_empty() { String::new() } else { format!(" {u}") }), 80))
+    } else {
+        None
+    };
+    let mut event = base_event(ctx, "medicine", start);
+    event.label = Some(truncate_chars(&label, 80));
+    event.dose = dose;
+    let note = if collapse(&row.notes) == label { String::new() } else { row.notes.clone() };
+    event.note = make_note(&note, &[]);
+    Ok(vec![event])
+}
+
+fn format_amount(value: f64) -> String {
+    if (value - value.round()).abs() < 0.0001 {
+        format!("{}", value.round() as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+fn convert_temperature_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let (value, unit) = parse_amount_with_unit(&row.amount, &row.unit).unwrap_or((0.0, String::new()));
+    let celsius = if value > 0.0 {
+        match unit.as_str() {
+            "f" | "fahrenheit" | "°f" => Some((value - 32.0) * 5.0 / 9.0),
+            "c" | "celsius" | "°c" | "" => Some(if value > 45.0 { (value - 32.0) * 5.0 / 9.0 } else { value }),
+            _ => Some(value),
+        }
+    } else {
+        parse_temperature(&[&row.notes, &row.label, &row.subtype])
+    };
+    let Some(celsius) = celsius else {
+        return Err("temperature without a reading".to_string());
+    };
+    if !(30.0..=45.0).contains(&celsius) {
+        return Err("temperature out of range".to_string());
+    }
+    let mut event = base_event(ctx, "temperature", start);
+    event.temperature_c = Some(celsius);
+    event.note = make_note(&row.notes, &[]);
+    Ok(vec![event])
+}
+
+fn convert_milestone_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64) -> Result<Vec<NewEvent>, String> {
+    let label = [row.label.as_str(), row.subtype.as_str(), row.notes.as_str()]
+        .iter().find(|v| !v.trim().is_empty()).map(|v| collapse(v)).unwrap_or_default();
+    if label.is_empty() {
+        return Err("milestone without a title".to_string());
+    }
+    let mut event = base_event(ctx, "milestone", start);
+    event.label = Some(truncate_chars(&label, 100));
+    let note = if collapse(&row.notes) == label { String::new() } else { row.notes.clone() };
+    event.note = make_note(&note, &[]);
+    Ok(vec![event])
+}
+
+fn convert_activity_bt(row: &BabyTrackerRow, ctx: &ImportContext, start: i64, end: Option<i64>, duration_secs: Option<i64>) -> Vec<NewEvent> {
+    let label = [row.subtype.as_str(), row.label.as_str(), row.typ.as_str()]
+        .iter().find(|v| !v.trim().is_empty()).map(|v| collapse(v)).unwrap_or_else(|| "Activity".to_string());
+    let ended = end.filter(|v| *v > start).or_else(|| duration_secs.filter(|s| *s > 0).map(|s| start + s));
+    let mut event = base_event(ctx, "activity", start);
+    event.label = Some(truncate_chars(&label, 120));
+    event.ended_at = ended.filter(|v| *v <= ctx.now + 300);
+    event.note = make_note(&row.notes, &[]);
+    vec![event]
 }
 
 fn convert_sleep(
@@ -1834,5 +2581,109 @@ mod tests {
         let prepared = prepare_import(&csv, &context, &[]).expect("parse");
         assert_eq!(prepared.report.imported, 1);
         assert_eq!(prepared.events[0].kind, "activity");
+    }
+    const BABY_TRACKER_HEADER: &str =
+        "Type,Start Time,End Time,Duration (min),Amount,Unit,Side,Subtype,Notes\n";
+
+    fn import_bt(csv: &str) -> PreparedImport {
+        prepare_import_with_format(csv, ImportFormat::BabyTracker, &ctx(300), &[]).unwrap()
+    }
+
+    #[test]
+    fn baby_tracker_csv_imports_common_types() {
+        let csv = format!(
+            "{BABY_TRACKER_HEADER}\
+Sleep,2026-01-05 19:32,2026-01-06 06:12,640,,,,,dim room\n\
+Nursing,2026-01-05 08:00,2026-01-05 08:13,13,,,both,,\n\
+Bottle,2026-01-05 12:00,, ,4.5,oz,,formula,\n\
+Diaper,2026-01-05 09:15,,,,,,Pee,yellow\n\
+Pumping,2026-01-05 10:00,2026-01-05 10:15,15,220,ml,,,\n\
+Solids,2026-01-05 18:00,,,,,,Avocado,\n\
+Medicine,2026-01-05 07:00,,,2.5,ml,,Tylenol,\n\
+Temperature,2026-01-05 20:00,,,99.1,F,,,\n\
+Tummy Time,2026-01-05 15:00,2026-01-05 15:10,10,,,,,\n"
+        );
+        let prepared = import_bt(&csv);
+        assert_eq!(prepared.report.imported, 9, "{:?}", prepared.report.skip_reasons);
+        let by_kind = |kind: &str| prepared.events.iter().find(|e| e.kind == kind).unwrap().clone();
+
+        let sleep = by_kind("sleep");
+        assert_eq!(sleep.ended_at.unwrap() - sleep.started_at, 10 * 3600 + 40 * 60);
+        let nursing = by_kind("nursing");
+        assert_eq!(nursing.left_minutes.unwrap() + nursing.right_minutes.unwrap(), 13);
+        let bottle = by_kind("bottle");
+        assert_eq!(bottle.amount_ml, Some(133));
+        assert_eq!(bottle.subtype.as_deref(), Some("formula"));
+        let diaper = by_kind("diaper");
+        assert_eq!(diaper.subtype.as_deref(), Some("wet"));
+        let pump = by_kind("pumping");
+        assert_eq!(pump.amount_ml, Some(220));
+        assert_eq!(pump.duration_minutes, Some(15));
+        let medicine = by_kind("medicine");
+        assert_eq!(medicine.label.as_deref(), Some("Tylenol"));
+        assert_eq!(by_kind("solids").label.as_deref(), Some("Avocado"));
+        let temp = by_kind("temperature").temperature_c.unwrap();
+        assert!((temp - 37.28).abs() < 0.1, "{temp}");
+        assert_eq!(by_kind("activity").label.as_deref(), Some("Tummy Time"));
+    }
+
+    #[test]
+    fn baby_tracker_nighp_date_time_columns_are_supported() {
+        let csv = "\
+RecordCategory,RecordSubCategory,StartDate,StartTime,EndDate,EndTime,Duration,Quantity,Unit,Notes
+Sleep,,2026-01-05,19:32,2026-01-06,06:12,10:40:00,,,
+Diaper,Wet,2026-01-05,09:15,2026-01-05,09:15,0:00:00,,,yellow
+Bottle,Formula,2026-01-05,12:00,2026-01-05,12:10,0:10:00,4.5,oz,
+";
+        let prepared = prepare_import_with_format(csv, ImportFormat::BabyTracker, &ctx(300), &[]).unwrap();
+        assert_eq!(prepared.report.imported, 3, "{:?}", prepared.report.skip_reasons);
+        let bottle = prepared.events.iter().find(|e| e.kind == "bottle").unwrap();
+        assert_eq!(bottle.amount_ml, Some(133));
+        assert_eq!(bottle.subtype.as_deref(), Some("formula"));
+    }
+
+    #[test]
+    fn auto_detects_baby_tracker_format() {
+        let csv = format!("{BABY_TRACKER_HEADER}Diaper,2026-01-05 09:15,,,,,,Wet,\n");
+        let prepared = prepare_import(&csv, &ctx(300), &[]).unwrap();
+        assert_eq!(prepared.report.imported, 1, "{:?}", prepared.report.skip_reasons);
+        assert_eq!(prepared.events[0].kind, "diaper");
+    }
+
+    #[test]
+    fn baby_tracker_duplicate_rows_are_skipped_on_rerun() {
+        let csv = format!("{BABY_TRACKER_HEADER}Diaper,2026-01-05 09:15,,,,,,Wet,\nDiaper,2026-01-05 09:15,,,,,,Wet,\n");
+        let first = import_bt(&csv);
+        assert_eq!(first.report.imported, 2);
+        let existing: Vec<Event> = first.events.iter().cloned().map(|new| Event {
+            id: 0, family_id: new.family_id, child_id: new.child_id, kind: new.kind,
+            started_at: new.started_at, ended_at: new.ended_at, amount_ml: new.amount_ml,
+            duration_minutes: new.duration_minutes, left_minutes: new.left_minutes,
+            right_minutes: new.right_minutes, label: new.label, dose: new.dose,
+            subtype: new.subtype, note: new.note, weight_g: new.weight_g,
+            height_mm: new.height_mm, head_mm: new.head_mm, temperature_c: new.temperature_c,
+            created_by: new.created_by, created_at: new.created_at, created_by_name: String::new(),
+        }).collect();
+        let second = prepare_import_with_format(&csv, ImportFormat::BabyTracker, &ctx(300), &existing).unwrap();
+        assert_eq!(second.report.imported, 0);
+        assert_eq!(second.report.duplicates, 2);
+    }
+
+    #[test]
+    fn baby_tracker_unknown_rows_are_reported_as_activities() {
+        let csv = format!("{BABY_TRACKER_HEADER}Mystery,2026-01-05 09:15,,,,,,,\n");
+        let prepared = import_bt(&csv);
+        assert_eq!(prepared.report.imported, 1);
+        assert_eq!(prepared.events[0].kind, "activity");
+        assert_eq!(prepared.events[0].label.as_deref(), Some("Mystery"));
+    }
+
+    #[test]
+    fn baby_tracker_missing_amount_is_reported_not_silent() {
+        let csv = format!("{BABY_TRACKER_HEADER}Bottle,2026-01-05 12:00,,,,,,formula,\n");
+        let prepared = import_bt(&csv);
+        assert_eq!(prepared.report.imported, 0);
+        assert_eq!(prepared.report.skipped, 1);
+        assert_eq!(prepared.report.skip_reasons.get("bottle without an amount"), Some(&1));
     }
 }

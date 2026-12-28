@@ -17,6 +17,7 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db;
 use crate::domain::{self, child_views, local_date, tz_offset};
+use crate::passkeys;
 use crate::push;
 
 #[derive(Clone, Debug, Serialize)]
@@ -56,6 +57,7 @@ struct SettingsView {
     my_role_label: String,
     tracking_options: Vec<TrackingOptionView>,
     connections: Vec<ConnectionView>,
+    passkeys: Vec<passkeys::PasskeyView>,
     error: String,
     notice: String,
 }
@@ -155,6 +157,9 @@ pub(super) async fn render_settings_page(
         .await
         .map_err(AppError::Internal)?;
     let connections = connection_views(grants, now);
+    let passkeys = passkeys::list_passkeys_for_user(&conn, user.id)
+        .await
+        .map_err(AppError::Internal)?;
     let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
         title => "Settings",
@@ -171,6 +176,7 @@ pub(super) async fn render_settings_page(
             my_role_label: user.role_label().to_string(),
             tracking_options: tracking_option_views(user),
             connections,
+            passkeys,
             error: error.to_string(),
             notice: notice.to_string(),
         }),
@@ -301,6 +307,7 @@ pub(super) struct ChildEditForm {
     sleep_goal_day_hours: Option<String>,
     sleep_goal_night_hours: Option<String>,
     wake_window_override_minutes: Option<String>,
+    feed_interval_hours: Option<String>,
     sex: Option<String>,
     avatar_data_url: Option<String>,
     remove_avatar: Option<String>,
@@ -366,6 +373,32 @@ pub(super) async fn update_child(
     });
     let sleep_plan = match domain::parse_sleep_plan(&day_hours, &night_hours, &wake_minutes) {
         Ok(plan) => plan,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+    };
+    // A missing field keeps the saved value; an empty field clears it.
+    let feed_interval_hours = form.feed_interval_hours.unwrap_or_else(|| {
+        existing
+            .feed_interval_minutes
+            .filter(|m| *m > 0)
+            .map(domain::feed_interval_hours_input)
+            .unwrap_or_default()
+    });
+    let feed_interval_minutes = match domain::parse_feed_interval_hours(&feed_interval_hours) {
+        Ok(value) => value,
         Err(message) => {
             return match render_settings_page(
                 &state,
@@ -449,6 +482,11 @@ pub(super) async fn update_child(
         Err(err) => return AppError::from(err).into_response(),
         Ok(true) => {}
     }
+    match db::update_child_feed_interval(&conn, user.family_id, child_id, feed_interval_minutes).await {
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+        Ok(true) => {}
+    }
     if let Some(sex) = sex_change {
         match db::update_child_sex(&conn, user.family_id, child_id, sex.as_deref()).await {
             Ok(true) => {}
@@ -481,12 +519,18 @@ pub(super) async fn delete_child(
         Err(err) => return AppError::from(err).into_response(),
     };
     let selected = pick_selected_child(&children, &headers);
+    let attachment_names = db::list_child_attachment_names(&conn, user.family_id, child_id)
+        .await
+        .unwrap_or_default();
     let deleted = match db::delete_child(&conn, user.family_id, child_id).await {
         Ok(deleted) => deleted,
         Err(err) => return AppError::from(err).into_response(),
     };
     if !deleted {
         return AppError::NotFound.into_response();
+    }
+    for name in attachment_names {
+        crate::storage::delete_photo_file(&name);
     }
 
     let mut response = Redirect::to("/settings#family").into_response();
@@ -687,8 +731,37 @@ pub(super) async fn delete_account(
     Form(form): Form<DeleteAccountForm>,
 ) -> Response {
     let password = form.password.unwrap_or_default();
+    // If deleting the whole family, capture photo files to remove after DB deletion.
+    let family_photo_files = match state.db.conn() {
+        Ok(conn) => {
+            let remaining = match conn
+                .query(
+                    "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2",
+                    libsql::params![user.family_id, user.id],
+                )
+                .await
+            {
+                Ok(mut rows) => match rows.next().await {
+                    Ok(Some(row)) => row.get::<i64>(0).unwrap_or(0),
+                    _ => 0,
+                },
+                Err(_) => 0,
+            };
+            if auth::deletion_scope(remaining) == auth::DeletionScope::Family {
+                db::list_family_attachment_names(&conn, user.family_id)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        }
+        Err(_) => Vec::new(),
+    };
     match auth::delete_account(&state.db, &user, &password).await {
         Ok(()) => {
+            for name in family_photo_files {
+                crate::storage::delete_photo_file(&name);
+            }
             let mut response = Redirect::to("/login").into_response();
             append_header(
                 &mut response,

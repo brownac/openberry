@@ -1,4 +1,4 @@
-<form class="dialog-card" hx-post="/events/{{ edit.id }}" hx-target="#edit-error" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+<form class="dialog-card" hx-post="/events/{{ edit.id }}" hx-target="#edit-error" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
   <input type="hidden" name="next" value="{{ edit.next }}">
   <div class="dialog-head">
     <div><span class="eyebrow">{{ edit.eyebrow }}</span><h2 id="edit-event-title">Edit {{ edit.title }}</h2></div>
@@ -118,8 +118,23 @@
 
   {% else %}
   <div class="field-row">
-    <label>Activity <input type="text" name="label" value="{{ edit.label }}" maxlength="120" placeholder="Activity"></label>
+    <label>Activity <input type="text" name="label" value="{{ edit.label }}" required maxlength="120" placeholder="Tummy time"></label>
     <label>When <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+  </div>
+  <label>Subtype <input type="text" name="subtype" value="{{ edit.subtype }}" maxlength="60" placeholder="e.g. tummy_time, bathtime"></label>
+  {% endif %}
+
+  {% if edit.supports_photo %}
+  <div class="field-block">
+    <span class="field-label">Photo (optional)</span>
+    {% if edit.photo_id %}
+    <div class="photo-preview">
+      <img src="/attachments/{{ edit.photo_id }}/photo" alt="Attached photo" class="attachment-thumb" loading="lazy">
+      <label class="checkbox-row"><input type="checkbox" name="remove_photo" value="1"> Remove photo</label>
+    </div>
+    {% endif %}
+    <label class="file-field">Add or replace photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+    <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB. One photo per log.</p>
   </div>
   {% endif %}
 

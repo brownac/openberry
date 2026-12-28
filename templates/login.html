@@ -22,6 +22,11 @@
       </label>
       <button type="submit" class="btn btn-primary btn-block">Sign in</button>
     </form>
+    <div class="auth-divider"><span>or</span></div>
+    <div class="passkey-login">
+      <button type="button" class="btn btn-secondary btn-block" id="passkey-login-btn">Sign in with a passkey</button>
+      <p class="field-hint" id="passkey-login-status" role="status" aria-live="polite"></p>
+    </div>
     <p class="auth-switch">New to OpenBerry? <a href="/signup">Create an account</a></p>
   </section>
   <p class="fine auth-fine">Independent clone built with Rust, htmx and Turso.</p>

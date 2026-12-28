@@ -342,6 +342,8 @@ pub struct ChildView {
     pub sleep_plan: SleepPlanForm,
     pub sex: Option<String>,
     pub avatar_url: Option<String>,
+    pub feed_interval_hours: String,
+    pub feed_interval_label: String,
 }
 
 /// Validates the optional sex field stored on a child profile.
@@ -478,12 +480,49 @@ pub fn child_views(
             sleep_plan: sleep_plan_form(child, today),
             sex: child.sex.clone(),
             avatar_url: child.avatar_data_url.clone(),
+            feed_interval_hours: child
+                .feed_interval_minutes
+                .filter(|m| *m > 0)
+                .map(feed_interval_hours_input)
+                .unwrap_or_default(),
+            feed_interval_label: feed_interval_label(child.feed_interval_minutes),
         })
         .collect()
 }
 
 pub fn minutes_to_hours_input(minutes: i64) -> String {
     trim_decimal(minutes as f64 / 60.0, 2)
+}
+
+pub fn parse_feed_interval_hours(raw: &str) -> Result<Option<i64>, String> {
+    let value = raw.trim();
+    if value.is_empty() || value == "0" || value.eq_ignore_ascii_case("off") {
+        return Ok(None);
+    }
+    let hours: f64 = value.parse().map_err(|_| {
+        "Feed reminder interval must be a number of hours (for example 2.5).".to_string()
+    })?;
+    if !hours.is_finite() || hours <= 0.0 {
+        return Ok(None);
+    }
+    let minutes = (hours * 60.0).round() as i64;
+    if !(60..=720).contains(&minutes) {
+        return Err(
+            "Choose a feed reminder interval between 1 and 12 hours, or leave it off.".to_string(),
+        );
+    }
+    Ok(Some(minutes))
+}
+
+pub fn feed_interval_hours_input(minutes: i64) -> String {
+    trim_decimal(minutes as f64 / 60.0, 2)
+}
+
+pub fn feed_interval_label(minutes: Option<i64>) -> String {
+    match minutes.filter(|m| *m > 0) {
+        Some(m) => format!("Next-feed reminder every {}", format_minutes_short(m)),
+        None => "Next-feed reminder off".to_string(),
+    }
 }
 
 /// Builds the settings form values and status label for a child.
@@ -1008,13 +1047,22 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
                 .filter(|label| !label.trim().is_empty())
                 .unwrap_or_else(|| "A new milestone".to_string()),
         },
-        "activity" => EventText {
-            title: "Activity".to_string(),
-            summary: event
+        "activity" => {
+            let label = event
                 .label
-                .clone()
-                .filter(|label| !label.trim().is_empty())
-                .unwrap_or_else(|| "Activity".to_string()),
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Activity");
+            let subtype = event.subtype.as_deref().unwrap_or("").trim();
+            let summary = if subtype.is_empty() {
+                label.to_string()
+            } else {
+                format!("{label} · {subtype}")
+            };
+            EventText {
+                title: "Activity".to_string(),
+                summary,
+            }
         },
         _ => EventText {
             title: "Log".to_string(),
@@ -1046,6 +1094,7 @@ pub struct EventView {
     pub age_at: String,
     pub note: String,
     pub caregiver: String,
+    pub photo_id: Option<i64>,
 }
 
 fn csv_field(value: &str) -> String {
@@ -1138,6 +1187,7 @@ pub fn event_view(
     now: i64,
     metric: bool,
     birth_date: Option<&str>,
+    photo_id: Option<i64>,
 ) -> EventView {
     let text = describe_event(event, metric, offset);
     let age_at = birth_date
@@ -1152,6 +1202,7 @@ pub fn event_view(
         age_at,
         note: event.note.clone().unwrap_or_default(),
         caregiver: event.created_by_name.clone(),
+        photo_id,
     }
 }
 
@@ -2646,13 +2697,32 @@ mod tests {
             label: Some("First smile".to_string()),
             ..Default::default()
         };
-        let view = event_view(&event, 0, now, false, Some("2026-01-01"));
+        let view = event_view(&event, 0, now, false, Some("2026-01-01"), None);
         assert_eq!(view.age_at, "2 wk old");
         assert_eq!(view.title, "Milestone");
         assert_eq!(view.summary, "First smile");
 
-        let no_birth = event_view(&event, 0, now, false, None);
+        let no_birth = event_view(&event, 0, now, false, None, None);
         assert_eq!(no_birth.age_at, "");
+    }
+
+    #[test]
+    fn activity_event_includes_subtype_in_summary() {
+        let now = parse_local_datetime("2026-03-01T10:00", 0).unwrap();
+        let event = Event {
+            id: 8,
+            kind: "activity".to_string(),
+            started_at: parse_local_datetime("2026-03-01T09:00", 0).unwrap(),
+            label: Some("Tummy time".to_string()),
+            subtype: Some("tummy_time".to_string()),
+            ..Default::default()
+        };
+        let text = describe_event(&event, true, 0);
+        assert_eq!(text.title, "Activity");
+        assert_eq!(text.summary, "Tummy time · tummy_time");
+
+        let view = event_view(&event, 0, now, true, None, None);
+        assert_eq!(view.summary, "Tummy time · tummy_time");
     }
 
     #[test]
@@ -2771,6 +2841,7 @@ mod tests {
             wake_window_override_minutes: None,
             sex: None,
             avatar_data_url: None,
+            feed_interval_minutes: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -2817,6 +2888,7 @@ mod tests {
             wake_window_override_minutes: None,
             sex: None,
             avatar_data_url: None,
+            feed_interval_minutes: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),

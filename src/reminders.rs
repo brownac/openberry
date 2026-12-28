@@ -193,43 +193,57 @@ async fn check_family(
     let children = db::list_children(conn, family_id)
         .await
         .map_err(|err| format!("database: {err}"))?;
-    let interval_seconds = settings.feeding_interval_minutes * 60;
     let mut enqueued = 0;
 
     for child in &children {
-        if settings.feeding_enabled && tracks_feeding {
-            let active_nursing = db::active_nursing(conn, family_id, child.id)
-                .await
-                .map_err(|err| format!("database: {err}"))?
-                .is_some();
-            if !active_nursing {
-                if let Some(feed) = last_feed(conn, family_id, child.id, now).await? {
-                    let elapsed = now - feed.at;
-                    if elapsed >= interval_seconds {
-                        let message = format!(
-                            "It's been {} since the last feed.",
-                            elapsed_label(elapsed)
-                        );
-                        let dedupe = format!(
-                            "remind-feed-{}-{}-{}",
-                            child.id, feed.event_id, settings.feeding_interval_minutes
-                        );
-                        match push::enqueue_reminder(
-                            conn,
-                            family_id,
-                            child.id,
-                            &child.name,
-                            push::ACTION_REMINDER_FEED,
-                            &message,
-                            &dedupe,
-                            now,
-                            settings.delay_minutes,
-                        )
-                        .await
-                        {
-                            Ok(count) => enqueued += count,
-                            Err(err) => {
-                                tracing::warn!(error = %err, child = child.id, "feeding reminder failed")
+        // Per-child next-feed reminder (preferred). Falls back to the legacy
+        // family-level setting when a child has no per-child value.
+        let feed_interval_minutes = child
+            .feed_interval_minutes
+            .filter(|m| *m > 0)
+            .or_else(|| {
+                if settings.feeding_enabled {
+                    Some(settings.feeding_interval_minutes)
+                } else {
+                    None
+                }
+            });
+        if tracks_feeding {
+            if let Some(feed_interval_minutes) = feed_interval_minutes {
+                let interval_seconds = feed_interval_minutes * 60;
+                let active_nursing = db::active_nursing(conn, family_id, child.id)
+                    .await
+                    .map_err(|err| format!("database: {err}"))?
+                    .is_some();
+                if !active_nursing {
+                    if let Some(feed) = last_feed(conn, family_id, child.id, now).await? {
+                        let elapsed = now - feed.at;
+                        if elapsed >= interval_seconds {
+                            let message = format!(
+                                "It's been {} since the last feed.",
+                                elapsed_label(elapsed)
+                            );
+                            let dedupe = format!(
+                                "remind-feed-{}-{}-{}",
+                                child.id, feed.event_id, feed_interval_minutes
+                            );
+                            match push::enqueue_reminder(
+                                conn,
+                                family_id,
+                                child.id,
+                                &child.name,
+                                push::ACTION_REMINDER_FEED,
+                                &message,
+                                &dedupe,
+                                now,
+                                settings.delay_minutes,
+                            )
+                            .await
+                            {
+                                Ok(count) => enqueued += count,
+                                Err(err) => {
+                                    tracing::warn!(error = %err, child = child.id, "feeding reminder failed")
+                                }
                             }
                         }
                     }
@@ -289,6 +303,8 @@ async fn check_family(
 /// repeat reminders for the same feeding gap or wake window.
 pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
     let conn = db.conn().map_err(|err| err.to_string())?;
+
+    // Families with family-level sleep/feeding settings.
     let mut rows = conn
         .query(
             "SELECT family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes
@@ -298,9 +314,10 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
         )
         .await
         .map_err(|err| format!("database: {err}"))?;
-    let mut settings_list = Vec::new();
+    let mut settings_map: std::collections::BTreeMap<i64, ReminderSettings> =
+        std::collections::BTreeMap::new();
     while let Some(row) = rows.next().await.map_err(|err| format!("database: {err}"))? {
-        settings_list.push((
+        settings_map.insert(
             row.get::<i64>(0).map_err(|err| format!("database: {err}"))?,
             ReminderSettings {
                 feeding_enabled: row.get::<i64>(1).unwrap_or(0) != 0,
@@ -310,11 +327,28 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
                 sleep_enabled: row.get::<i64>(3).unwrap_or(0) != 0,
                 delay_minutes: row.get::<i64>(4).unwrap_or(0),
             },
-        ));
+        );
     }
     drop(rows);
+
+    // Families with per-child next-feed reminders configured.
+    let mut rows = conn
+        .query(
+            "SELECT DISTINCT family_id FROM children WHERE feed_interval_minutes > 0",
+            (),
+        )
+        .await
+        .map_err(|err| format!("database: {err}"))?;
+    while let Some(row) = rows.next().await.map_err(|err| format!("database: {err}"))? {
+        let family_id: i64 = row.get(0).map_err(|err| format!("database: {err}"))?;
+        settings_map
+            .entry(family_id)
+            .or_insert_with(ReminderSettings::default);
+    }
+    drop(rows);
+
     let mut total = 0;
-    for (family_id, settings) in settings_list {
+    for (family_id, settings) in settings_map {
         total += check_family(&conn, family_id, &settings, now).await?;
     }
     Ok(total)

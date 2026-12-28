@@ -5,7 +5,7 @@
   <div>
     <span class="eyebrow">Import review</span>
     <h1>Review this import</h1>
-    <p class="page-sub">{{ review.child_name }}{% if review.date_range %} · {{ review.date_range }}{% endif %}</p>
+    <p class="page-sub">{{ review.child_name }}{% if review.date_range %} · {{ review.date_range }}{% endif %}{% if review.format_label %} · {{ review.format_label }}{% endif %}</p>
   </div>
 </div>
 
@@ -117,6 +117,6 @@
     </form>
     {% endif %}
   </div>
-  <p class="field-hint">Times were read in this browser&rsquo;s time zone, as logged in Huckleberry. After confirming, spot-check a day in Reports against the original app.</p>
+  <p class="field-hint">Times were read in this browser&rsquo;s time zone, as logged in the source app. After confirming, spot-check a day in Reports against the original app.</p>
 </section>
 {% endblock %}

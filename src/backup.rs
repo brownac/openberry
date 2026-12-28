@@ -11,7 +11,7 @@ use crate::db::{self, Event, NewEvent};
 
 pub const BACKUP_FORMAT: &str = "openberry-backup";
 pub const BACKUP_VERSION: u32 = 1;
-pub const BACKUP_MAX_BYTES: usize = 5 * 1024 * 1024;
+pub const BACKUP_MAX_BYTES: usize = 50 * 1024 * 1024;
 const PREVIEW_TTL_SECS: i64 = 60 * 60;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -80,6 +80,10 @@ pub struct BackupEvent {
     pub temperature_c: Option<f64>,
     #[serde(default)]
     pub created_at: i64,
+    #[serde(default)]
+    pub photo_base64: Option<String>,
+    #[serde(default)]
+    pub photo_content_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -95,7 +99,11 @@ pub struct BackupPreviewChild {
     pub event_count: usize,
 }
 
-fn event_to_backup(event: &Event) -> BackupEvent {
+fn event_to_backup(event: &Event, photo: Option<(String, String)>) -> BackupEvent {
+    let (photo_base64, photo_content_type) = match photo {
+        Some((b64, ct)) => (Some(b64), Some(ct)),
+        None => (None, None),
+    };
     BackupEvent {
         kind: event.kind.clone(),
         started_at: event.started_at,
@@ -113,10 +121,13 @@ fn event_to_backup(event: &Event) -> BackupEvent {
         head_mm: event.head_mm,
         temperature_c: event.temperature_c,
         created_at: event.created_at,
+        photo_base64,
+        photo_content_type,
     }
 }
 
 pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<BackupSnapshot, String> {
+    use base64::Engine as _;
     let children = db::list_children(conn, user.family_id)
         .await
         .map_err(|err| format!("database: {err}"))?;
@@ -125,6 +136,28 @@ pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<Bac
         let events = db::events_for_child(conn, user.family_id, child.id)
             .await
             .map_err(|err| format!("database: {err}"))?;
+        let event_ids: Vec<i64> = events.iter().map(|e| e.id).collect();
+        let photo_map = db::attachment_photo_ids_for_events(conn, user.family_id, &event_ids)
+            .await
+            .map_err(|err| format!("database: {err}"))?;
+        let mut backup_events = Vec::with_capacity(events.len());
+        for event in &events {
+            let photo = if let Some(att_id) = photo_map.get(&event.id).copied() {
+                match db::get_attachment_by_id(conn, user.family_id, att_id).await {
+                    Ok(Some(att)) => {
+                        let path = crate::storage::photo_path(&att.stored_name);
+                        match std::fs::read(&path) {
+                            Ok(bytes) => Some((base64::engine::general_purpose::STANDARD.encode(bytes), att.content_type)),
+                            Err(_) => None,
+                        }
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            backup_events.push(event_to_backup(event, photo));
+        }
         out_children.push(BackupChild {
             name: child.name.clone(),
             birth_date: child.birth_date.clone(),
@@ -133,7 +166,7 @@ pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<Bac
             wake_window_override_minutes: child.wake_window_override_minutes,
             sex: child.sex.clone(),
             avatar_data_url: child.avatar_data_url.clone(),
-            events: events.iter().map(event_to_backup).collect(),
+            events: backup_events,
         });
     }
     Ok(BackupSnapshot {
@@ -268,6 +301,7 @@ pub async fn restore_snapshot(
         .map_err(|err| format!("database: {err}"))?;
     let result: Result<RestoreSummary, String> = async {
         for table in [
+            "event_attachments",
             "events",
             "nursing_sessions",
             "import_previews",
@@ -350,7 +384,7 @@ pub async fn restore_snapshot(
             }
             summary.children += 1;
             for event in &child.events {
-                db::insert_event(
+                let event_id = db::insert_event(
                     conn,
                     &NewEvent {
                         family_id,
@@ -377,6 +411,27 @@ pub async fn restore_snapshot(
                 )
                 .await
                 .map_err(|err| format!("database: {err}"))?;
+                if let (Some(b64), Some(ct)) = (&event.photo_base64, &event.photo_content_type) {
+                    if let Some(ext) = crate::storage::allowed_content_type(ct) {
+                        use base64::Engine as _;
+                        if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                            if bytes.len() <= crate::storage::MAX_PHOTO_BYTES {
+                                if let Ok(stored_name) = crate::storage::save_photo_bytes(&bytes, ext) {
+                                    let _ = db::upsert_event_photo(
+                                        conn,
+                                        family_id,
+                                        event_id,
+                                        &stored_name,
+                                        crate::storage::content_type_for_name(&stored_name),
+                                        bytes.len() as i64,
+                                        now,
+                                    )
+                                    .await;
+                                }
+                            }
+                        }
+                    }
+                }
                 summary.events += 1;
             }
         }
@@ -521,6 +576,8 @@ mod tests {
                     head_mm: None,
                     temperature_c: None,
                     created_at: 1_700_000_200,
+                    photo_base64: None,
+                    photo_content_type: None,
                 }],
             }],
         }
