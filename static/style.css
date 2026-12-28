@@ -4493,3 +4493,13 @@ button.tile .tile-plus {
     content: none !important;
   }
 }
+
+/* Passkeys */
+.auth-divider{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted,#6b7280);font-size:.9rem}
+.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:currentColor;opacity:.25}
+.passkey-login{margin-bottom:.5rem}
+.passkey-actions{display:flex;gap:.5rem;align-items:flex-start;flex-wrap:wrap}
+.passkey-rename-form{display:flex;gap:.5rem;align-items:end;margin-top:.5rem}
+.passkey-rename-form input{max-width:14rem}
+.passkey-add{margin-top:.75rem;display:grid;gap:.5rem}
+.passkey-row .member-info small{display:block}

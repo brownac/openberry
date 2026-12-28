@@ -7,6 +7,7 @@ pub(crate) mod helpers;
 pub(crate) mod home;
 mod import;
 pub(crate) mod insights;
+pub(crate) mod passkeys;
 pub(crate) mod push;
 pub(crate) mod reports;
 pub(crate) mod settings;
@@ -152,6 +153,10 @@ pub fn router(state: AppState) -> Router {
         .route("/settings", get(settings_page))
         .route("/settings/name", post(update_user_name))
         .route("/settings/password", post(change_password))
+        .route("/settings/passkeys/register/start", post(passkeys::register_start))
+        .route("/settings/passkeys/register/finish", post(passkeys::register_finish))
+        .route("/settings/passkeys/{id}/rename", post(passkeys::rename))
+        .route("/settings/passkeys/{id}/delete", post(passkeys::delete))
         .route("/settings/account/delete", post(delete_account))
         .route("/settings/join", post(join_family))
         .route("/settings/import/jobs", get(import_jobs_partial))
@@ -174,6 +179,8 @@ pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/", get(root))
         .route("/login", get(login_page).post(login_submit))
+        .route("/login/passkey/start", post(passkeys::login_start))
+        .route("/login/passkey/finish", post(passkeys::login_finish))
         .route("/signup", get(signup_page).post(signup_submit))
         .route("/offline", get(offline_page))
         .route("/healthz", get(health))

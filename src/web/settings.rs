@@ -17,6 +17,7 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db;
 use crate::domain::{self, child_views, local_date, tz_offset};
+use crate::passkeys;
 use crate::push;
 
 #[derive(Clone, Debug, Serialize)]
@@ -56,6 +57,7 @@ struct SettingsView {
     my_role_label: String,
     tracking_options: Vec<TrackingOptionView>,
     connections: Vec<ConnectionView>,
+    passkeys: Vec<passkeys::PasskeyView>,
     error: String,
     notice: String,
 }
@@ -155,6 +157,9 @@ pub(super) async fn render_settings_page(
         .await
         .map_err(AppError::Internal)?;
     let connections = connection_views(grants, now);
+    let passkeys = passkeys::list_passkeys_for_user(&conn, user.id)
+        .await
+        .map_err(AppError::Internal)?;
     let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
         title => "Settings",
@@ -171,6 +176,7 @@ pub(super) async fn render_settings_page(
             my_role_label: user.role_label().to_string(),
             tracking_options: tracking_option_views(user),
             connections,
+            passkeys,
             error: error.to_string(),
             notice: notice.to_string(),
         }),

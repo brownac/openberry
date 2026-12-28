@@ -265,6 +265,28 @@ CREATE TABLE IF NOT EXISTS backup_previews (
 );
 CREATE INDEX IF NOT EXISTS idx_backup_previews_expires ON backup_previews(expires_at);
 
+CREATE TABLE IF NOT EXISTS passkeys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    credential_id BLOB NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    passkey_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id, id);
+
+CREATE TABLE IF NOT EXISTS passkey_challenges (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_passkey_challenges_expires ON passkey_challenges(expires_at);
+
 CREATE TABLE IF NOT EXISTS reminder_settings (
     family_id INTEGER PRIMARY KEY REFERENCES families(id),
     feeding_enabled INTEGER NOT NULL DEFAULT 0,
