@@ -1855,7 +1855,7 @@ pub fn today_summary_text(
             summary.temperature, summary.temperature_hint
         ));
     }
-    if lines.len() == 1 {
+    if lines.len() == 1 && !tracking.any {
         lines.push("No trackers enabled.".to_string());
     }
     lines.join("\n")
@@ -3302,6 +3302,15 @@ mod tests {
         assert!(!text.contains("Pumping"));
         assert!(!text.contains("Medicine"));
         assert!(!text.contains("Temperature"));
+    }
+
+    #[test]
+    fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
+        let summary = TodaySummary::default();
+        let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        assert!(text.contains("Berry — Today so far (Friday, December 25)"));
+        assert!(!text.contains("No trackers enabled."));
     }
 
     #[test]
