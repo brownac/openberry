@@ -2505,7 +2505,7 @@ button.tile .tile-plus {
 
 .bar-fill {
   width: 100%;
-  min-height: var(--bar-fill-min);
+  height: var(--bar-height, var(--bar-fill-min));
   border-radius: var(--radius-pill);
   background: var(--bar-fill);
   transition: height var(--duration-slow) var(--ease-standard);
