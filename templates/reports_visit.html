@@ -1,0 +1,225 @@
+{% extends "app.html" %}
+
+{% block app_content %}
+{% if selected_child and visit %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Reports</span>
+    <h1>Pediatrician visit summary</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ visit.range_label }}</p>
+  </div>
+  <div class="page-actions no-print">
+    <button type="button" class="btn btn-secondary btn-small" data-print>Print / Save PDF</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-summary-text" data-copy-message="Summary copied.">Copy summary</button>
+    <a class="btn btn-secondary btn-small" href="/reports?date={{ visit.end_date }}">Back to day</a>
+  </div>
+</div>
+
+<section class="card visit-controls no-print" aria-label="Date range">
+  <div class="card-head">
+    <h2>Date range</h2>
+    <span>Choose a period to summarize</span>
+  </div>
+  <div class="visit-range-presets">
+    <a class="btn btn-small {% if visit.preset_3 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=3">Last 3 days</a>
+    <a class="btn btn-small {% if visit.preset_7 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=7">Last 7 days</a>
+    <a class="btn btn-small {% if visit.preset_14 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=14">Last 14 days</a>
+    <a class="btn btn-small {% if visit.preset_30 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=30">Last 30 days</a>
+  </div>
+  <form class="visit-range-form" method="get" action="/reports/visit">
+    <label class="visit-range-field">
+      <span>Start</span>
+      <input class="date-input" type="date" name="start" value="{{ visit.start_date }}" max="{{ today_date }}">
+    </label>
+    <label class="visit-range-field">
+      <span>End</span>
+      <input class="date-input" type="date" name="end" value="{{ visit.end_date }}" max="{{ today_date }}">
+    </label>
+    <button type="submit" class="btn btn-secondary btn-small">Apply</button>
+  </form>
+</section>
+
+<section class="card visit-summary-card">
+  <div class="card-head">
+    <div>
+      <h2>{{ selected_child.name }}</h2>
+      <span>{{ visit.range_label }} · Generated {{ visit.generated_at }}</span>
+    </div>
+  </div>
+
+  {% if not visit.tracking.any %}
+  <p class="empty-note">{% if can_write %}All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.{% else %}All trackers are turned off.{% endif %}</p>
+  {% else %}
+  <div class="summary-grid visit-totals" aria-label="Range totals">
+    {% if visit.tracking.sleep %}
+    <div class="summary-card">
+      <span class="today-label">Sleep</span>
+      <strong>{{ visit.sleep_total }}</strong>
+      <small>{{ visit.sleep_avg }} avg/day</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.feeds %}
+    <div class="summary-card">
+      <span class="today-label">Feeds</span>
+      <strong>{{ visit.feed_total }}</strong>
+      <small>{{ visit.feed_avg }} · {{ visit.nursing_total }} nursing · {{ visit.bottle_total }} bottle</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.diaper %}
+    <div class="summary-card">
+      <span class="today-label">Diapers</span>
+      <strong>{{ visit.diaper_total }}</strong>
+      <small>{{ visit.diaper_avg }}</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.pumping %}
+    <div class="summary-card">
+      <span class="today-label">Pumping</span>
+      <strong>{{ visit.pumping_total }}</strong>
+      <small>{% if visit.pumping_volume %}{{ visit.pumping_volume }} total{% else %}sessions{% endif %}</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.solids %}
+    <div class="summary-card">
+      <span class="today-label">Solids</span>
+      <strong>{{ visit.solids_total }}</strong>
+      <small>meals logged</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.medicine %}
+    <div class="summary-card">
+      <span class="today-label">Medicines</span>
+      <strong>{{ visit.medicine_total }}</strong>
+      <small>{% if visit.medicine_names %}{{ visit.medicine_names }}{% else %}doses logged{% endif %}</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.temperature %}
+    <div class="summary-card">
+      <span class="today-label">Temperature</span>
+      <strong>{{ visit.temp_count }}</strong>
+      <small>{{ visit.temp_summary }}</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.growth %}
+    <div class="summary-card">
+      <span class="today-label">Growth</span>
+      <strong>{{ visit.growth_count }}</strong>
+      <small>measurements logged</small>
+    </div>
+    {% endif %}
+    {% if visit.tracking.milestone %}
+    <div class="summary-card">
+      <span class="today-label">Milestones</span>
+      <strong>{{ visit.milestone_count }}</strong>
+      <small>logged in range</small>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% if visit.tracking.any %}
+<section class="card">
+  <div class="card-head">
+    <h2>Daily breakdown</h2>
+    <span>{{ visit.range_days }} day{{ "s" if visit.range_days != 1 else "" }}</span>
+  </div>
+  <div class="visit-table-wrap">
+    <table class="visit-table">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          {% if visit.tracking.sleep %}<th scope="col">Sleep</th>{% endif %}
+          {% if visit.tracking.feeds %}<th scope="col">Feeds</th>{% endif %}
+          {% if visit.tracking.diaper %}<th scope="col">Diapers</th>{% endif %}
+          {% if visit.tracking.pumping %}<th scope="col">Pumping</th>{% endif %}
+          {% if visit.tracking.solids %}<th scope="col">Solids</th>{% endif %}
+          {% if visit.tracking.medicine %}<th scope="col">Medicine</th>{% endif %}
+          {% if visit.tracking.temperature %}<th scope="col">Temp</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in visit.days %}
+        <tr class="{% if day.is_today %}is-today{% endif %}">
+          <th scope="row">{{ day.date_label }}{% if day.is_today %} <span class="visit-today-tag">(today)</span>{% endif %}</th>
+          {% if visit.tracking.sleep %}<td data-label="Sleep">{{ day.sleep }}</td>{% endif %}
+          {% if visit.tracking.feeds %}<td data-label="Feeds">{{ day.feeds }}</td>{% endif %}
+          {% if visit.tracking.diaper %}<td data-label="Diapers">{{ day.diapers }}</td>{% endif %}
+          {% if visit.tracking.pumping %}<td data-label="Pumping">{{ day.pumping }}</td>{% endif %}
+          {% if visit.tracking.solids %}<td data-label="Solids">{{ day.solids }}</td>{% endif %}
+          {% if visit.tracking.medicine %}<td data-label="Medicine">{{ day.medicines }}</td>{% endif %}
+          {% if visit.tracking.temperature %}<td data-label="Temp">{{ day.temperature }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not visit.has_any_data %}
+  <p class="empty-note">No logs in this date range.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if visit.tracking.growth and visit.growth_items %}
+<section class="card">
+  <div class="card-head">
+    <h2>Growth measurements</h2>
+    <span>{{ visit.growth_count }} in range</span>
+  </div>
+  <ul class="log-list">
+    {% for event in visit.growth_items %}
+    <li class="log-row">
+      <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
+      <div class="log-copy">
+        <strong>{{ event.title }}</strong>
+        <span>{{ event.summary }}</span>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %}</small>
+        {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if visit.tracking.milestone and visit.milestones %}
+<section class="card">
+  <div class="card-head">
+    <h2>Milestones</h2>
+    <span>{{ visit.milestone_count }} in range</span>
+  </div>
+  <ul class="log-list">
+    {% for event in visit.milestones %}
+    <li class="log-row">
+      <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
+      <div class="log-copy">
+        <strong>{{ event.title }}</strong>
+        <span>{{ event.summary }}</span>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %}</small>
+        {% if event.note %}<p>{{ event.note }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
+{% if print_requested %}
+<script>window.addEventListener('load', function () { window.print(); });</script>
+{% endif %}
+
+{% elif selected_child %}
+<div class="empty-card card">
+  <h2>Couldn't load this summary</h2>
+  <p>Try refreshing the page.</p>
+</div>
+{% else %}
+<div class="empty-card card">
+  <span class="eyebrow">No child profile yet</span>
+  <h2>Add a child to see a visit summary</h2>
+  <p>Once you have logs, you can generate a pediatrician-ready summary for a date range.</p>
+  {% if can_write %}<a class="btn btn-primary" href="/app">Add a child</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

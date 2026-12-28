@@ -5,7 +5,7 @@ use minijinja::{AutoEscape, Environment, UndefinedBehavior};
 
 use crate::dev;
 
-pub(super) const TEMPLATE_NAMES: [&str; 17] = [
+pub(super) const TEMPLATE_NAMES: [&str; 18] = [
     "base.html",
     "login.html",
     "signup.html",
@@ -15,6 +15,7 @@ pub(super) const TEMPLATE_NAMES: [&str; 17] = [
     "edit_event.html",
     "reports.html",
     "reports_export.html",
+    "reports_visit.html",
     "insights.html",
     "notifications.html",
     "settings.html",
@@ -122,6 +123,7 @@ fn load_templates() -> Result<Environment<'static>, String> {
     add!("edit_event.html");
     add!("reports.html");
     add!("reports_export.html");
+    add!("reports_visit.html");
     add!("insights.html");
     add!("notifications.html");
     add!("settings.html");
