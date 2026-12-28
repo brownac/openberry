@@ -1896,10 +1896,8 @@ pub fn today_summary(
             .iter()
             .filter(|event| event.kind == "sleep")
             .filter_map(|event| {
-                let end = match event.ended_at {
-                    Some(ts) => ts.min(day_end),
-                    None => return None,
-                };
+                let end = event.ended_at?;
+                let end = end.min(day_end);
                 let start = event.started_at.max(day_start);
                 if end > start {
                     Some(end)
@@ -3234,6 +3232,39 @@ mod tests {
         let none = today_summary(&[], day_start, day_end, now, true);
         assert_eq!(none.sleep, "0m");
         assert_eq!(none.sleep_hint, "no sleeps yet");
+    }
+
+    #[test]
+    fn today_summary_sleep_hint_ignores_active_sleep_for_last_wake() {
+        let day_start = 1_700_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_start + 20_000;
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day_start + 3_600,
+                ended_at: Some(day_start + 7_200), // ended 3h 33m before now
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day_start + 18_000,
+                ended_at: None, // active sleep
+                ..Default::default()
+            },
+        ];
+
+        let summary = today_summary(&events, day_start, day_end, now, true);
+        assert!(summary.sleep_hint.starts_with("2 sleeps"));
+        assert!(summary.sleep_hint.contains("last 3h 33m ago"));
+        assert!(!summary.sleep_hint.contains("just now"));
+
+        // Only an active sleep: no completed wake to report.
+        let only_active = today_summary(&events[1..], day_start, day_end, now, true);
+        assert!(only_active.sleep_hint.starts_with("1 sleep"));
+        assert!(!only_active.sleep_hint.contains("last "));
     }
 
     #[test]
