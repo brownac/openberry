@@ -82,12 +82,14 @@ pub(crate) struct HomeView {
 /// Kinds visible on the home page: the family's enabled trackers plus
 /// imported activities, matching `TrackingFlags::contains`.
 fn tracked_event_kinds(tracking: &TrackingFlags) -> Vec<String> {
-    db::TRACKABLE_KINDS
+    let mut kinds: Vec<String> = db::TRACKABLE_KINDS
         .iter()
-        .filter(|kind| tracking.contains(kind))
+        .filter(|kind| **kind != "activity" && tracking.contains(kind))
         .map(|kind| (*kind).to_string())
-        .chain(std::iter::once("activity".to_string()))
-        .collect()
+        .collect();
+    // Imported activities predate tracker choices; always show them.
+    kinds.push("activity".to_string());
+    kinds
 }
 
 pub(super) fn seconds_to_minutes(seconds: i64) -> i64 {
