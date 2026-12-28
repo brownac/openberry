@@ -1872,7 +1872,7 @@ pub fn today_summary(
             .filter(|event| event.kind == "sleep")
             .filter_map(|event| {
                 let end = match event.ended_at {
-                    Some(ts) => Some(ts.min(day_end)),
+                    Some(ts) => ts.min(day_end),
                     None => return None,
                 };
                 let start = event.started_at.max(day_start);
