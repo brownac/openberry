@@ -50,9 +50,11 @@ pub(crate) struct ReportsView {
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
     pub(crate) week_feeds_total: i64,
+    pub(crate) week_feeds_avg: String,
     pub(crate) week_nursing_total: String,
     pub(crate) week_bottle_total: String,
     pub(crate) week_diapers_total: i64,
+    pub(crate) week_diapers_avg: String,
     pub(crate) week_pumping_total: i64,
     pub(crate) week_pumping_volume: String,
     pub(crate) week_solids_total: i64,
@@ -132,6 +134,18 @@ fn build_summary_text(
     }
 
     lines.join("\n")
+}
+
+fn format_avg_per_day(total: i64, days: i64) -> String {
+    if days <= 0 {
+        return "0/day".to_string();
+    }
+    let avg = total as f64 / days as f64;
+    if (avg - avg.round()).abs() < 0.05 {
+        format!("{:.0}/day", avg)
+    } else {
+        format!("{:.1}/day", avg)
+    }
 }
 
 fn week_feed_totals(
@@ -400,9 +414,11 @@ pub(crate) async fn build_reports_view(
         week_sleep_total,
         week_sleep_avg,
         week_feeds_total,
+        week_feeds_avg: format_avg_per_day(week_feeds_total, 7),
         week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
         week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
         week_diapers_total,
+        week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
         week_pumping_total,
         week_pumping_volume,
         week_solids_total,
