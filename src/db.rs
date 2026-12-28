@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS children (
     wake_window_override_minutes INTEGER,
     sex TEXT,
     avatar_data_url TEXT,
+    feed_interval_minutes INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -511,6 +512,32 @@ impl Db {
                 .await
                 .map_err(|err| format!("could not add avatar_data_url column: {err}"))?;
         }
+        if !child_columns
+            .iter()
+            .any(|name| name == "feed_interval_minutes")
+        {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN feed_interval_minutes INTEGER")
+                .await
+                .map_err(|err| format!("could not add feed_interval_minutes column: {err}"))?;
+            // Preserve existing family-level feeding reminders by copying the
+            // interval to each child when the family had feeding reminders on.
+            conn.execute_batch(
+                "UPDATE children SET feed_interval_minutes = (
+                    SELECT rs.feeding_interval_minutes
+                    FROM reminder_settings rs
+                    WHERE rs.family_id = children.family_id
+                      AND rs.feeding_enabled = 1
+                )
+                WHERE feed_interval_minutes IS NULL
+                  AND EXISTS (
+                    SELECT 1 FROM reminder_settings rs
+                    WHERE rs.family_id = children.family_id
+                      AND rs.feeding_enabled = 1
+                  )",
+            )
+            .await
+            .map_err(|err| format!("could not migrate feeding reminder settings: {err}"))?;
+        }
         // Offline queue idempotency: a client-supplied key per logged event.
         let mut event_columns: Vec<String> = Vec::new();
         let mut columns = conn
@@ -669,6 +696,9 @@ pub struct Child {
     pub wake_window_override_minutes: Option<i64>,
     pub sex: Option<String>,
     pub avatar_data_url: Option<String>,
+    /// Minutes between feeds for the optional next-feed reminder. NULL/0 = off.
+    /// Nursing and bottle events count as feeds; solids do not.
+    pub feed_interval_minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -771,7 +801,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url
+    sex, avatar_data_url, feed_interval_minutes
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -785,6 +815,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         wake_window_override_minutes: row.get(6)?,
         sex: row.get(7)?,
         avatar_data_url: row.get(8)?,
+        feed_interval_minutes: row.get(9)?,
     })
 }
 
@@ -900,6 +931,22 @@ pub async fn update_child_sleep_plan(
                 child_id,
                 family_id
             ],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_feed_interval(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    feed_interval_minutes: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET feed_interval_minutes = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![feed_interval_minutes, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)

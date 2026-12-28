@@ -77,6 +77,8 @@ pub(crate) struct HomeView {
     pub(crate) diaper_last_subtype: String,
     pub(crate) solids_last_foods: String,
     pub(crate) temperature_last_value: String,
+    pub(crate) feed_reminder_line: String,
+    pub(crate) feed_reminder_due: bool,
 }
 
 /// Kinds visible on the home page: the family's enabled trackers plus
@@ -194,6 +196,7 @@ pub(crate) async fn build_home_view(
     let mut tiles = Vec::new();
     let mut bottle_last_amount = String::new();
     let mut bottle_last_subtype = String::new();
+    let mut last_bottle_at: Option<i64> = None;
     let mut pumping_last_amount = String::new();
     let mut pumping_last_duration = String::new();
     let mut medicine_last_name = String::new();
@@ -218,6 +221,7 @@ pub(crate) async fn build_home_view(
         let latest = db::latest_by_kind(conn, user.family_id, child.id, kind).await?;
         if kind == "bottle" {
             if let Some(event) = latest.as_ref() {
+                last_bottle_at = Some(event.started_at);
                 if let Some(ml) = event.amount_ml {
                     bottle_last_amount = input_volume_from_ml(ml, metric);
                 }
@@ -479,6 +483,57 @@ pub(crate) async fn build_home_view(
         .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date)))
         .collect();
 
+    let (feed_reminder_line, feed_reminder_due) = if (tracking.nursing || tracking.bottle)
+        && child.feed_interval_minutes.unwrap_or(0) > 0
+    {
+        let interval_minutes = child.feed_interval_minutes.unwrap_or(0);
+        let last_nursing_at = latest_nursing
+            .as_ref()
+            .map(|event| event.ended_at.unwrap_or(event.started_at));
+        // Bottle latest may not have been fetched above when bottle tracking is off.
+        let last_bottle_at = if last_bottle_at.is_some() || !tracking.bottle {
+            if last_bottle_at.is_some() {
+                last_bottle_at
+            } else {
+                db::latest_by_kind(conn, user.family_id, child.id, "bottle")
+                    .await?
+                    .map(|event| event.started_at)
+            }
+        } else {
+            last_bottle_at
+        };
+        let last_feed_at = [last_nursing_at, last_bottle_at].into_iter().flatten().max();
+        if active_nursing.is_some() {
+            (
+                format!(
+                    "Feeding now · next due {} after this feed",
+                    format_duration_short(interval_minutes * 60)
+                ),
+                false,
+            )
+        } else if let Some(last_feed_at) = last_feed_at {
+            let due_at = last_feed_at + interval_minutes * 60;
+            if now >= due_at {
+                let overdue = domain::time_ago(due_at, now);
+                let line = if overdue == "just now" {
+                    "Feed due now".to_string()
+                } else {
+                    format!("Feed due {overdue}")
+                };
+                (line, true)
+            } else {
+                (
+                    format!("Next feed around {}", domain::format_time(due_at, offset)),
+                    false,
+                )
+            }
+        } else {
+            ("Next feed reminder on · log a feed to start".to_string(), false)
+        }
+    } else {
+        (String::new(), false)
+    };
+
     let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
@@ -512,6 +567,8 @@ pub(crate) async fn build_home_view(
         diaper_last_subtype,
         solids_last_foods,
         temperature_last_value,
+        feed_reminder_line,
+        feed_reminder_due,
     })
 }
 
