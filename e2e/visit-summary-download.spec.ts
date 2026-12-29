@@ -22,18 +22,21 @@ test('visit summary supports download txt and copy link', async ({ page }) => {
   await page.locator('#log-bottle').getByRole('button', { name: 'Save bottle' }).click();
   await expect(page.locator('.recent-list')).toContainText('Bottle');
 
-  await page.goto('/reports/visit?range=7');
-  await expect(page.getByRole('heading', { name: 'Pediatrician visit summary' })).toBeVisible();
+  // Visit export/share actions live on the Export & share page.
+  await page.goto('/reports/export?range=7');
+  await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
+
+  const visitCard = page.locator('section.card', { has: page.getByRole('heading', { name: 'Pediatrician visit summary' }) });
 
   // Copy link
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const copyLink = page.getByRole('button', { name: 'Copy link' });
+  const copyLink = visitCard.getByRole('button', { name: 'Copy link' });
   await expect(copyLink).toBeVisible();
   await copyLink.click();
   await expect(page.locator('#toast')).toContainText('Visit link copied.');
 
   // Download summary
-  const downloadLink = page.getByRole('link', { name: 'Download summary' });
+  const downloadLink = visitCard.getByRole('link', { name: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
 
   const [download] = await Promise.all([

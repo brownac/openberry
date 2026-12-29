@@ -9,8 +9,7 @@
     <p class="page-sub">{{ selected_child.name }} · {{ visit.range_label }}</p>
   </div>
   <div class="page-actions no-print">
-    <button type="button" class="btn btn-secondary btn-small" data-print>Print / Save PDF</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-message="Summary copied." data-share-title="{{ selected_child.name }} · Visit summary" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">Share summary</button>
+    <a class="btn btn-secondary btn-small" href="/reports/export?date={{ visit.end_date }}&start={{ visit.start_date }}&end={{ visit.end_date }}">Export &amp; share</a>
     <a class="btn btn-secondary btn-small" href="/reports?date={{ visit.end_date }}">Back to day</a>
   </div>
 </div>
@@ -204,8 +203,6 @@
 </section>
 {% endif %}
 
-<textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
-<span id="visit-link" data-origin-path="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}" hidden></span>
 {% if print_requested %}
 <script>window.addEventListener('load', function () { window.print(); });</script>
 {% endif %}
