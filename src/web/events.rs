@@ -819,6 +819,7 @@ fn safe_local_path(raw: &str) -> Option<String> {
         && !path.starts_with("//")
         && !path.contains('\\')
         && !path.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        && !path.contains("..")
     {
         Some(path.to_string())
     } else {
