@@ -663,10 +663,20 @@ pub(super) async fn create_event(
                     .await
                     {
                         crate::storage::delete_photo_file(&stored_name);
+                        // Keep create atomic: don't leave an orphan event when the
+                        // photo step fails. Replays can still attach a missing photo.
+                        if inserted {
+                            let _ = db::delete_event(&conn, user.family_id, event_id).await;
+                        }
                         return AppError::from(err).into_response();
                     }
                 }
-                Err(message) => return AppError::Internal(message).into_response(),
+                Err(message) => {
+                    if inserted {
+                        let _ = db::delete_event(&conn, user.family_id, event_id).await;
+                    }
+                    return AppError::Internal(message).into_response();
+                }
             }
         }
     }
