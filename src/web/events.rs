@@ -1093,8 +1093,9 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
             let left = existing.left_minutes.unwrap_or(0).max(0);
             let right = existing.right_minutes.unwrap_or(0).max(0);
             let total = (left + right).max(0);
-            out.started_at = now;
-            out.ended_at = Some(now + total * 60);
+            let duration = (total * 60).max(0);
+            out.started_at = now - duration;
+            out.ended_at = Some(now);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -1400,6 +1401,22 @@ mod tests {
         let dup = duplicated_event(&existing, &user, now).expect("duplicate");
         assert_eq!(dup.ended_at, Some(now));
         assert_eq!(dup.started_at, now - 3600);
+    }
+
+    #[test]
+    fn duplicate_nursing_preserves_duration_ending_now() {
+        let mut existing = test_event("nursing");
+        existing.started_at = 1_700_000_000;
+        existing.ended_at = Some(1_700_000_900); // original ended 15 min later
+        existing.left_minutes = Some(10);
+        existing.right_minutes = Some(5);
+        let user = test_user();
+        let now = 1_800_000_000;
+        let dup = duplicated_event(&existing, &user, now).expect("duplicate");
+        assert_eq!(dup.ended_at, Some(now));
+        assert_eq!(dup.started_at, now - 15 * 60);
+        assert_eq!(dup.left_minutes, Some(10));
+        assert_eq!(dup.right_minutes, Some(5));
     }
 
     #[test]
