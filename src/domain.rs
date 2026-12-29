@@ -190,7 +190,7 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
 }
 
 fn trim_decimal(value: f64, digits: usize) -> String {
-    let mut text = format!("{value:.digits$}");
+    let mut text = format!("{value:.precision$}", precision = digits);
     if text.contains('.') {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
@@ -2592,6 +2592,19 @@ mod tests {
             ended_at: end,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn decimal_formatting_uses_requested_precision() {
+        // Regression: format string must compile and produce clean decimals (no double dots / noise).
+        assert_eq!(input_volume_from_ml(100, false), "3.4");
+        assert_eq!(input_volume_from_ml(30, true), "30");
+        assert_eq!(input_weight_from_g(3200, false), "7.1");
+        assert_eq!(input_weight_from_g(3200, true), "3.2");
+        assert_eq!(input_length_from_mm(254, false), "10");
+        assert_eq!(input_length_from_mm(255, true), "25.5");
+        assert_eq!(input_temperature_from_c(37.0, false), "98.6");
+        assert_eq!(input_temperature_from_c(37.0, true), "37");
     }
 
     #[test]
