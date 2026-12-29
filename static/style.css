@@ -3076,6 +3076,7 @@ button.tile .tile-plus {
 }
 
 .member-list .member-actions {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -3135,10 +3136,12 @@ button.tile .tile-plus {
 }
 
 .avatar-preview {
-  width: var(--child-avatar-size);
-  height: var(--child-avatar-size);
+  width: var(--attachment-thumb-size);
+  height: var(--attachment-thumb-size);
   object-fit: cover;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-faint);
+  background: var(--color-field);
 }
 
 .backup-restore-details,
@@ -3539,7 +3542,7 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   text-align: center;
 }
 
@@ -3576,7 +3579,7 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   text-align: center;
 }
 
