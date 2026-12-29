@@ -18,15 +18,19 @@ test('settings offers export of all logs for selected child', async ({ page }) =
   await page.goto('/settings');
   await page.getByRole('tab', { name: 'Tracking' }).click();
 
-  const csvLink = page.getByRole('link', { name: 'Export all logs (CSV)' });
+  await page.getByRole('link', { name: 'Open Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export$/);
+
+  const csvLink = page.getByRole('link', { name: 'All logs CSV' });
   await expect(csvLink).toBeVisible();
+  await expect(csvLink).toHaveAttribute('href', '/export.csv');
   const [csvDownload] = await Promise.all([
     page.waitForEvent('download'),
     csvLink.click(),
   ]);
   expect(csvDownload.suggestedFilename()).toMatch(/^openberry-.*logs\.csv$/);
 
-  const jsonLink = page.getByRole('link', { name: 'Export all logs (JSON)' });
+  const jsonLink = page.getByRole('link', { name: 'All logs JSON' });
   await expect(jsonLink).toBeVisible();
   await expect(jsonLink).toHaveAttribute('href', '/export.json');
   const [jsonDownload] = await Promise.all([

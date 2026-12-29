@@ -4,12 +4,15 @@
   "scripts": {
     "build:js": "esbuild static/src/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/app.js --log-level=warning --banner:js=\"/* Generated from static/src/*.ts by npm run build:js. Do not edit directly. */\"",
     "watch:js": "esbuild static/src/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/app.js --watch --banner:js=\"/* Generated from static/src/*.ts by npm run build:js. Do not edit directly. */\"",
+    "build:css": "sass --no-source-map --style=expanded static/src/styles/index.scss static/style.css",
+    "watch:css": "sass --no-source-map --style=expanded --watch static/src/styles/index.scss static/style.css",
     "check:js": "tsc --noEmit",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "esbuild": "^0.28.2",
+    "sass": "^2.3.0",
     "typescript": "^7.1.2"
   }
 }

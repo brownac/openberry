@@ -1,0 +1,124 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Page heads */
+
+.page-head {
+  position: relative;
+  /* The page-in animation creates a stacking context on every direct child of
+     .content, so the header needs its own z-index to keep the export menu
+     above the cards that follow it. */
+  z-index: var(--z-local);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin: 0 0 var(--gap-section);
+}
+
+.page-head h1 {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-page);
+  letter-spacing: var(--tracking-tighter);
+}
+
+.page-head h1:first-child {
+  margin-top: 0;
+}
+
+.page-sub {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.page-head + .page-sub {
+  margin: 0 0 var(--gap-section);
+}
+
+/* Page-head copy (child name, email) must shrink and wrap within the
+   viewport rather than widening the flex row. */
+
+.page-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.date-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--gap-section);
+}
+
+/* Back arrow, date label and forward arrow span the content width:
+   the label stays centered and the arrows sit at both ends. */
+
+.date-nav-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  white-space: nowrap;
+}
+
+.date-nav-controls > :first-child {
+  justify-self: start;
+}
+
+.date-nav-controls > :last-child {
+  justify-self: end;
+}
+
+.date-jump {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.date-input {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-field-border);
+  background: var(--color-field);
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  min-height: var(--touch-target);
+  min-width: var(--date-input-min-width);
+}
+
+.date-pill {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-weight: var(--weight-heavy);
+  font-size: var(--text-md);
+  box-shadow: var(--shadow-xs);
+  white-space: nowrap;
+  justify-self: center;
+}
+
+@include m.down(m.$small) {
+  .page-head {
+    align-items: flex-start;
+  }
+}
+
+@include m.down(m.$tiny) {
+  .page-head h1 {
+    font-size: var(--text-page);
+  }
+}

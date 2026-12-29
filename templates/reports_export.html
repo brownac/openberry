@@ -20,14 +20,27 @@
   </div>
   <p class="field-hint">Copy a summary or link to share with a partner, caregiver, or pediatrician.</p>
   <div class="export-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-message="Day summary copied." data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
     <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">Print day</button>
   </div>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
   <span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 </section>
+
+{% if insights %}
+<section class="card" id="insights-share">
+  <div class="card-head">
+    <h2>Share insights</h2>
+    <span>Last 7 days</span>
+  </div>
+  <p class="field-hint">Share a short summary of the last 7 days.</p>
+  <div class="export-actions">
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-message="Insights summary copied." data-share-title="{{ selected_child.name }} · Insights" data-share-url-origin="/insights">Share insights summary</button>
+  </div>
+  <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
+</section>
+{% endif %}
 
 <section class="card">
   <div class="card-head">

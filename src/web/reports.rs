@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
+use super::insights::build_insights_view;
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
@@ -583,6 +584,10 @@ async fn render_reports_export_page(
         Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
         None => None,
     };
+    let insights = match selected.as_ref() {
+        Some(child) => Some(build_insights_view(&conn, user, child, offset, now).await?),
+        None => None,
+    };
     let ctx = context! {
         title => "Export & share",
         active_nav => "reports",
@@ -590,6 +595,7 @@ async fn render_reports_export_page(
         children => Serde(views),
         selected_child => Serde(selected_view),
         reports => Serde(reports),
+        insights => Serde(insights),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };

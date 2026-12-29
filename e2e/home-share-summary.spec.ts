@@ -22,10 +22,12 @@ test('home share summary falls back to copy when Web Share is unavailable', asyn
   await expect(page.locator('.recent-list')).toContainText('Bottle');
 
   const todayCard = page.locator('.today-card');
-  const shareButton = todayCard.getByRole('button', { name: 'Share summary' });
+  await todayCard.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export/);
+  const shareButton = page.getByRole('button', { name: 'Share summary' });
   await expect(shareButton).toBeVisible();
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await shareButton.click();
-  await expect(page.locator('#toast')).toContainText("Today's summary copied.");
+  await expect(page.locator('#toast')).toContainText('Day summary copied.');
 });
