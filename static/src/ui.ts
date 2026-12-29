@@ -266,10 +266,14 @@ document.addEventListener("click", (event) => {
           copyBtn.click();
           return;
         }
+        const message = "Summary copied.";
+        const notify = (): void => { showToast(message); };
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => {
-            showToast("Day summary copied.");
-          }).catch(() => {});
+          navigator.clipboard.writeText(text).then(notify).catch(() => {
+            fallbackCopy(text, notify);
+          });
+        } else {
+          fallbackCopy(text, notify);
         }
       };
       const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };

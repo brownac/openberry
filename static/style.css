@@ -4341,7 +4341,7 @@ button.tile .tile-plus {
 
 .offline-row-marker {
   display: inline-block;
-  margin-top: 2px;
+  margin-top: var(--space-3xs);
 }
 
 /* Pediatrician visit summary */
@@ -4362,7 +4362,7 @@ button.tile .tile-plus {
 .visit-range-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2xs);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
@@ -4395,7 +4395,7 @@ button.tile .tile-plus {
   font-weight: var(--weight-semibold);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-wide);
 }
 
 .visit-table tbody th {
