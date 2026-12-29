@@ -1880,11 +1880,15 @@ pub fn today_summary_text(
     date_label: &str,
     summary: &TodaySummary,
     tracking: &TrackingFlags,
+    sleep_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
     if tracking.sleep {
         lines.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        if !sleep_goal_line.is_empty() {
+            lines.push(format!("🌙 Goal: {sleep_goal_line}"));
+        }
     }
     if tracking.feeds {
         lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -3453,9 +3457,10 @@ mod tests {
             "diaper".to_string(),
             "solids".to_string(),
         ]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "Day goal 12h · 2h done");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
+        assert!(text.contains("🌙 Goal: Day goal 12h · 2h done"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(text.contains("Solids: 2 (2 meals)"));
@@ -3468,7 +3473,7 @@ mod tests {
     fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
         let summary = TodaySummary::default();
         let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(!text.contains("No trackers enabled."));
     }

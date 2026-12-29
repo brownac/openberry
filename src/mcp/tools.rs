@@ -1139,6 +1139,18 @@ fn build_validated(
             check_at(input.started_at)?;
             out.started_at = input.started_at;
             out.label = clean_label(input.label.as_deref(), "Activity", 120)?;
+            let subtype = input
+                .subtype
+                .as_deref()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ' ' || *c == '-')
+                .collect::<String>()
+                .trim()
+                .to_string();
+            if !subtype.is_empty() {
+                out.subtype = Some(subtype);
+            }
         }
         _ => return Err("Unknown log type.".to_string()),
     }
@@ -2212,5 +2224,100 @@ mod tests {
             assert!(tool_scope(name).is_some(), "{name} missing a scope");
             assert_eq!(definition["inputSchema"]["type"], "object");
         }
+    }
+
+    #[test]
+    fn activity_subtype_is_preserved() {
+        let user = CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            role: crate::auth::ROLE_OWNER.to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: crate::db::default_tracked_kinds(),
+            initial: "A".to_string(),
+        };
+        let child = Child {
+            id: 10,
+            family_id: 2,
+            name: "B".to_string(),
+            birth_date: "2025-01-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+        };
+        let input = EventInput {
+            kind: "activity".to_string(),
+            started_at: 1_767_312_000,
+            ended_at: None,
+            amount_ml: None,
+            duration_minutes: None,
+            left_minutes: None,
+            right_minutes: None,
+            label: Some("Floor play".to_string()),
+            subtype: Some("tummy_time".to_string()),
+            dose: None,
+            note: None,
+            weight_g: None,
+            height_mm: None,
+            head_mm: None,
+            temperature_c: None,
+        };
+        let out = build_validated(input, &user, &child, 1_767_312_100, 0, false).unwrap();
+        assert_eq!(out.subtype.as_deref(), Some("tummy_time"));
+        assert_eq!(out.label.as_deref(), Some("Floor play"));
+    }
+
+    #[test]
+    fn activity_empty_subtype_is_not_stored() {
+        let user = CurrentUser {
+            id: 1,
+            family_id: 2,
+            name: "A".to_string(),
+            email: "a@example.com".to_string(),
+            role: crate::auth::ROLE_OWNER.to_string(),
+            family_name: "F".to_string(),
+            invite_code: "ABCD-EFGH".to_string(),
+            units: "metric".to_string(),
+            tracked_kinds: crate::db::default_tracked_kinds(),
+            initial: "A".to_string(),
+        };
+        let child = Child {
+            id: 10,
+            family_id: 2,
+            name: "B".to_string(),
+            birth_date: "2025-01-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+        };
+        let input = EventInput {
+            kind: "activity".to_string(),
+            started_at: 1_767_312_000,
+            ended_at: None,
+            amount_ml: None,
+            duration_minutes: None,
+            left_minutes: None,
+            right_minutes: None,
+            label: Some("Bath".to_string()),
+            subtype: Some("   ".to_string()),
+            dose: None,
+            note: None,
+            weight_g: None,
+            height_mm: None,
+            head_mm: None,
+            temperature_c: None,
+        };
+        let out = build_validated(input, &user, &child, 1_767_312_100, 0, false).unwrap();
+        assert_eq!(out.subtype, None);
     }
 }

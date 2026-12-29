@@ -255,6 +255,7 @@
   --offline-banner-height: 36px;
   --topbar-height: 66px;
   --topbar-height-sm: 58px;
+  --bottom-nav-clearance: 96px;
   --art-size: 104px;
   --art-size-sm: 88px;
   --dot-size: 8px;
@@ -3783,7 +3784,7 @@ button.tile .tile-plus {
   :root {
     --page-pad-x: 20px;
     --page-pad-top: 16px;
-    --page-pad-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    --page-pad-bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
     --gap-section: 16px;
   }
 
@@ -3854,12 +3855,12 @@ button.tile .tile-plus {
   }
 
   .toast {
-    bottom: calc(var(--space-5xl) + var(--space-lg) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
   }
 
   .floating-save {
     right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--space-5xl) + var(--space-lg) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
   }
 
   .settings-grid,
