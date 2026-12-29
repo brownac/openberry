@@ -18,4 +18,5 @@ test('settings page shows app version in account panel', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('tab', { name: 'Account' }).click();
   await expect(page.getByText(/Version \d+\.\d+\.\d+/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Report an issue' })).toHaveAttribute('href', 'https://github.com/brownac/openberry/issues');
 });

@@ -632,9 +632,19 @@ pub(super) async fn create_event(
         }
     };
 
-    // Save photo if provided (only for supported kinds). On idempotent replay we don't re-save.
-    if inserted {
-        if let Some((bytes, ext)) = input.photo {
+    // Save photo if provided (only for supported kinds). On an idempotent replay,
+    // attach the photo only when the original event has no photo so a partial
+    // failure (event inserted, photo save failed) can be retried safely.
+    if let Some((bytes, ext)) = input.photo {
+        let should_save = if inserted {
+            true
+        } else {
+            match db::get_event_photo(&conn, user.family_id, event_id).await {
+                Ok(existing_photo) => existing_photo.is_none(),
+                Err(err) => return AppError::from(err).into_response(),
+            }
+        };
+        if should_save {
             match crate::storage::save_photo_bytes(&bytes, &ext) {
                 Ok(stored_name) => {
                     let ct = crate::storage::content_type_for_name(&stored_name).to_string();
@@ -1211,9 +1221,14 @@ pub(super) async fn delete_event(
         .ok()
         .flatten()
         .map(|a| a.stored_name);
-    // Remove the attachment row before the event so foreign-key enforcement
-    // cannot block the event delete. The file is removed only after the event
-    // row is successfully deleted.
+    match db::delete_event(&conn, user.family_id, id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+    // Remove the attachment row after the event row is gone so a failed event
+    // delete cannot orphan the photo record. The file is removed only after the
+    // DB rows are successfully deleted.
     let removed_photo = if photo_name.is_some() {
         db::delete_event_photo(&conn, user.family_id, id)
             .await
@@ -1222,11 +1237,6 @@ pub(super) async fn delete_event(
     } else {
         None
     };
-    match db::delete_event(&conn, user.family_id, id).await {
-        Ok(true) => {}
-        Ok(false) => return AppError::NotFound.into_response(),
-        Err(err) => return AppError::from(err).into_response(),
-    }
     if let Some(name) = removed_photo.or(photo_name) {
         crate::storage::delete_photo_file(&name);
     }

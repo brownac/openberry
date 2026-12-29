@@ -11,10 +11,13 @@
   <div class="page-actions">
     <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-summary-text" data-copy-message="Insights summary copied.">Copy summary</button>
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-title="{{ selected_child.name }} · Insights" data-share-url-origin="/insights">Share summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-link" data-copy-message="Insights link copied.">Copy link</button>
     <a class="btn btn-secondary btn-small" href="/insights/summary.txt" download>Download summary</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Pediatrician summary</a>
   </div>
 </div>
 <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
+<span id="insights-link" data-origin-path="/insights" hidden></span>
 
 {% if insights.cards %}
 <section class="stat-grid" aria-label="Weekly averages">
