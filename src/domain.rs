@@ -2538,13 +2538,22 @@ pub fn build_insight_cards(
         (avg, hint)
     };
 
-    let diapers_week = events
+    let week_diapers: Vec<&Event> = events
         .iter()
         .filter(|event| {
             event.kind == "diaper" && event.started_at >= week_start && event.started_at < week_end
         })
-        .count() as f64;
+        .collect();
+    let diapers_week = week_diapers.len() as f64;
     let avg_diapers = diapers_week / days as f64;
+    let week_diapers_wet = week_diapers
+        .iter()
+        .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+        .count();
+    let week_diapers_dirty = week_diapers
+        .iter()
+        .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+        .count();
 
     let total_logs = events
         .iter()
@@ -2591,10 +2600,21 @@ pub fn build_insight_cards(
         });
     }
     if tracking.diaper {
+        let diaper_hint = if week_diapers.is_empty() {
+            "No diaper changes".to_string()
+        } else {
+            format!(
+                "{} change{} · {} wet · {} dirty",
+                week_diapers.len(),
+                if week_diapers.len() == 1 { "" } else { "s" },
+                week_diapers_wet,
+                week_diapers_dirty
+            )
+        };
         cards.push(InsightCard {
             label: "Diapers / day".to_string(),
             value: format!("{avg_diapers:.1}"),
-            hint: "Last 7 days".to_string(),
+            hint: diaper_hint,
         });
     }
     cards.push(InsightCard {
@@ -3013,6 +3033,22 @@ mod tests {
         let cards = build_insight_cards(&[], today, 0, now, false, &flags);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
         assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
+    }
+
+    #[test]
+    fn insight_cards_show_diaper_breakdown() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        let events = vec![
+            Event { id: 1, kind: "diaper".to_string(), started_at: start + 3600, subtype: Some("wet".to_string()), ..Default::default() },
+            Event { id: 2, kind: "diaper".to_string(), started_at: start + 7200, subtype: Some("dirty".to_string()), ..Default::default() },
+            Event { id: 3, kind: "diaper".to_string(), started_at: start + 10800, subtype: Some("both".to_string()), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let diaper = cards.iter().find(|card| card.label == "Diapers / day").unwrap();
+        assert_eq!(diaper.hint, "3 changes · 2 wet · 2 dirty");
     }
 
     #[test]
