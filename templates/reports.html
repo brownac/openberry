@@ -9,12 +9,6 @@
     <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
   </div>
   <div class="page-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
-    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
-    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">Print day</button>
-    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Pediatrician summary</a>
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
   </div>
 </div>
@@ -161,7 +155,7 @@
     <p class="week-totals">
       This week:
       {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }} ({{ reports.week_feeds_avg }})</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
-      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }})</span>{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }}{% if reports.week_diapers_total > 0 %} · {{ reports.week_diapers_wet }} wet · {{ reports.week_diapers_dirty }} dirty{% endif %})</span>{% endif %}
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}{% if reports.week_pumping_volume %} ({{ reports.week_pumping_volume }}){% endif %}</span>{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
@@ -176,7 +170,7 @@
     </div>
     <p class="week-totals week-totals-standalone">
       {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }} ({{ reports.week_feeds_avg }})</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
-      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }})</span>{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }}{% if reports.week_diapers_total > 0 %} · {{ reports.week_diapers_wet }} wet · {{ reports.week_diapers_dirty }} dirty{% endif %})</span>{% endif %}
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}{% if reports.week_pumping_volume %} ({{ reports.week_pumping_volume }}){% endif %}</span>{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
@@ -233,8 +227,6 @@
     {% endif %}
   </section>
 </div>
-<textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
-<span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 {% elif selected_child %}
 <div class="empty-card card">
   <h2>Couldn't load this day</h2>

@@ -82,6 +82,7 @@
               <span class="tile-title">Nursing</span>
             </div>
             <span class="tile-sub" data-nursing-summary hidden></span>
+            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-nursing" aria-label="Log a past nursing">+</button>{% endif %}
           </div>
           {% if not can_write %}
           <div class="nursing-body">
@@ -164,14 +165,9 @@
             <span>{{ home.age_label }}</span>
           </div>
           <div class="card-head-actions">
-            <button type="button" class="btn btn-small btn-secondary" data-copy="#today-summary-text" data-copy-message="Today's summary copied.">Copy summary</button>
-            <button type="button" class="btn btn-small btn-secondary" data-share-summary="#today-summary-text" data-share-title="Today's summary" data-share-url-origin="/reports">Share summary</button>
-            <button type="button" class="btn btn-small btn-secondary" data-copy="#today-report-link" data-copy-message="Report link copied.">Copy link</button>
-            <a class="btn btn-small btn-secondary" href="/reports/summary.txt" download>Download summary</a>
+            <a class="btn btn-small btn-secondary" href="/reports/export">Export &amp; share</a>
           </div>
         </div>
-        <pre id="today-summary-text" hidden>{{ home.today_summary_text }}</pre>
-        <span id="today-report-link" data-origin-path="/reports" hidden></span>
         <div class="today-grid">
           {% if home.tracking.sleep %}
           <div class="today-item">
@@ -297,6 +293,29 @@
       <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">Save sleep</button>
       <p class="field-hint">Tracking a nap right now? Close this and tap <strong>Start sleep</strong> for a live timer.</p>
+    </form>
+  </dialog>
+  {% endif %}
+
+  {% if home.tracking.nursing %}
+  {# ---------------- Nursing dialog ---------------- #}
+  <dialog id="log-nursing" class="log-dialog" aria-labelledby="log-nursing-title">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+      <input type="hidden" name="kind" value="nursing">
+      <div class="dialog-head">
+        <div><span class="eyebrow">Nursing</span><h2 id="log-nursing-title">Log a past nursing</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+      </div>
+      <div class="form-error" id="error-nursing" aria-live="polite"></div>
+      <label>Started <input type="datetime-local" name="started_at" value="{{ home.now_local }}" data-now-input data-offset-minutes="-20" required></label>
+      <div class="field-row">
+        <label>Left (min) <input type="number" name="left_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>Right (min) <input type="number" name="right_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <p class="field-hint">Add minutes for at least one side.</p>
+      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">Save nursing</button>
+      <p class="field-hint">Nursing right now? Close this and tap <strong>Start left</strong> or <strong>Start right</strong> for a live timer.</p>
     </form>
   </dialog>
   {% endif %}

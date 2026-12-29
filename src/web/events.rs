@@ -506,6 +506,7 @@ fn build_event(
 fn logged_message(kind: &str) -> &'static str {
     match kind {
         "sleep" => "Sleep logged.",
+        "nursing" => "Nursing logged.",
         "bottle" => "Bottle logged.",
         "diaper" => "Diaper logged.",
         "pumping" => "Pumping logged.",

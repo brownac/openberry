@@ -1,0 +1,50 @@
+/* Passkeys */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: var(--opacity-faint);
+}
+
+.passkey-login {
+  margin-bottom: var(--space-xs);
+}
+
+.passkey-actions {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.passkey-rename-form {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-end;
+  margin-top: var(--space-xs);
+}
+
+.passkey-rename-form input {
+  max-width: var(--field-max-compact);
+}
+
+.passkey-add {
+  margin-top: var(--space-sm);
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.passkey-row .member-info small {
+  display: block;
+}

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
+use super::insights::build_insights_view;
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
@@ -26,6 +27,10 @@ pub(super) struct ReportQuery {
     q: Option<String>,
     print: Option<String>,
     days: Option<String>,
+    // Visit range params (used by the export page's visit section).
+    range: Option<String>,
+    start: Option<String>,
+    end: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -57,6 +62,8 @@ pub(crate) struct ReportsView {
     pub(crate) week_bottle_total: String,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_diapers_avg: String,
+    pub(crate) week_diapers_wet: i64,
+    pub(crate) week_diapers_dirty: i64,
     pub(crate) week_pumping_total: i64,
     pub(crate) week_pumping_volume: String,
     pub(crate) week_solids_total: i64,
@@ -276,17 +283,26 @@ pub(crate) async fn build_reports_view(
 
     let (week_feeds_total, week_nursing_minutes, week_bottle_ml) =
         week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
-    let week_diapers_total = if tracking.diaper {
-        sleep_raw
+    let (week_diapers_total, week_diapers_wet, week_diapers_dirty) = if tracking.diaper {
+        let week_diapers: Vec<&Event> = sleep_raw
             .iter()
             .filter(|event| {
                 event.kind == "diaper"
                     && event.started_at >= week_start
                     && event.started_at < day_end
             })
-            .count() as i64
+            .collect();
+        let wet = week_diapers
+            .iter()
+            .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+            .count() as i64;
+        let dirty = week_diapers
+            .iter()
+            .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+            .count() as i64;
+        (week_diapers.len() as i64, wet, dirty)
     } else {
-        0
+        (0, 0, 0)
     };
     let (week_pumping_total, week_pumping_volume) = if tracking.pumping {
         let events: Vec<&Event> = sleep_raw
@@ -440,6 +456,8 @@ pub(crate) async fn build_reports_view(
         week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
         week_diapers_total,
         week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
+        week_diapers_wet,
+        week_diapers_dirty,
         week_pumping_total,
         week_pumping_volume,
         week_solids_total,
@@ -476,7 +494,17 @@ pub(super) async fn reports_export_page(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_reports_export_page(&state, &user, &headers, query.date.as_deref()).await {
+    match render_reports_export_page(
+        &state,
+        &user,
+        &headers,
+        query.date.as_deref(),
+        query.range.as_deref(),
+        query.start.as_deref(),
+        query.end.as_deref(),
+    )
+    .await
+    {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -571,6 +599,9 @@ async fn render_reports_export_page(
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
+    visit_range_raw: Option<&str>,
+    visit_start_raw: Option<&str>,
+    visit_end_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
@@ -590,6 +621,19 @@ async fn render_reports_export_page(
         Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
         None => None,
     };
+    let insights = match selected.as_ref() {
+        Some(child) => Some(build_insights_view(&conn, user, child, offset, now).await?),
+        None => None,
+    };
+    let (visit_start, visit_end, _visit_days, _visit_custom) =
+        resolve_visit_range(today, visit_range_raw, visit_start_raw, visit_end_raw);
+    let visit = match selected.as_ref() {
+        Some(child) => Some(
+            build_visit_summary_view(&conn, user, child, visit_start, visit_end, offset, now)
+                .await?,
+        ),
+        None => None,
+    };
     let ctx = context! {
         title => "Export & share",
         active_nav => "reports",
@@ -597,6 +641,8 @@ async fn render_reports_export_page(
         children => Serde(views),
         selected_child => Serde(selected_view),
         reports => Serde(reports),
+        insights => Serde(insights),
+        visit => Serde(visit),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };

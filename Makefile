@@ -12,7 +12,12 @@ run: ## Run the app on BIND_ADDR (default 0.0.0.0:3000); loads .env if present
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cargo run
 
 dev: ## Run with hot reload (backend rebuilds and restarts, browser reloads on changes)
-	@set -a; [ ! -f .env ] || . ./.env; set +a; DEV_RELOAD=1 cargo run
+	@set -a; [ ! -f .env ] || . ./.env; set +a; \
+	WATCH_PIDS=; \
+	if [ -x node_modules/.bin/esbuild ]; then npm run watch:js & WATCH_PIDS="$$WATCH_PIDS $$!"; fi; \
+	if [ -x node_modules/.bin/sass ]; then npm run watch:css & WATCH_PIDS="$$WATCH_PIDS $$!"; fi; \
+	trap 'kill $$WATCH_PIDS 2>/dev/null || true' EXIT INT TERM; \
+	DEV_RELOAD=1 cargo run
 
 build: ## Build the release binary
 	cargo build --release

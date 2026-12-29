@@ -9,7 +9,7 @@ It is a responsive, installable baby tracker: log sleep, nursing, bottles, diape
 ## Stack
 
 - **Server:** Rust with [axum](https://github.com/tokio-rs/axum) 0.8
-- **Frontend:** server-rendered HTML with [minijinja](https://github.com/mitsuhiko/minijinja) templates and [htmx](https://htmx.org) 2 for partial updates
+- **Frontend:** server-rendered HTML with [minijinja](https://github.com/mitsuhiko/minijinja) templates and [htmx](https://htmx.org) 2 for partial updates; component and page styles live in SCSS files under `static/src/styles/`
 - **Database:** [Turso/libSQL](https://github.com/tursodatabase/libsql) through the `libsql` crate. Uses an embedded SQLite file by default and the same SQL against a remote Turso database when `TURSO_DATABASE_URL` is set
 - **PWA:** web app manifest, service worker, offline fallback page, install prompt, generated PNG icons, optional Web Push notifications
 - **Auth:** Argon2id password hashes and opaque session cookies (`HttpOnly`, `SameSite=Lax`, 30 days)
@@ -25,8 +25,8 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
-- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. **Copy summary** copies a plain-text day summary (and you can download it as a `.txt` file), **Share summary** uses the device share sheet when available (with a copy fallback), **Copy link** copies a direct link to the selected day, **Print day** opens a print-friendly view of the report, and **Export** downloads the selected day's logs or all of the selected child's logs as CSV or JSON.
-- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form. **Copy summary**, **Share summary**, **Copy link**, **Download summary**, and a **Pediatrician summary** shortcut make the weekly summary easy to share.
+- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. The **Export & share** sub-page (`/reports/export`) is the single place for export and share actions: **Share summary** shares a plain-text day summary through the device share sheet when available (and copies it when not; you can also download it as a `.txt` file), **Copy link** copies a direct link to the selected day, **Print day** opens a print-friendly view of the report, **Share insights** shares or copies the last 7 days, the pediatrician visit summary opens from there, and **Download** exports the selected day's logs or all of the selected child's logs as CSV or JSON. Today, Reports, Insights and Settings link to this sub-page instead of repeating these buttons.
+- **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
 - **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out, delete account). Changing your password signs out your other devices. Deleting your account asks for your password; if you are the last caregiver, it also deletes your family, children and logs.
 - **Units:** imperial (`oz`, `lb`, `in`, `°F`) or metric (`ml`, `kg`, `cm`, `°C`), stored per family.
@@ -245,7 +245,7 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/style.css`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`. Styles live in `static/src/styles/**/*.scss` and compile into `static/style.css` with `npm run build:css`. Both bundles are committed, so the server build needs no Node.js.
 
 ### Headless browser tests
 
@@ -283,6 +283,7 @@ jobs:
       - run: npm ci
       - run: npm run check:js
       - run: npm run build:js && git diff --exit-code static/app.js
+      - run: npm run build:css && git diff --exit-code static/style.css
       - run: node --check static/app.js && node --check static/sw.js
       - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8'))"
   docker:
@@ -326,9 +327,9 @@ src/
   mcp/tools.rs  MCP tool definitions and implementations
   dev.rs        DEV_RELOAD file watcher
 templates/      minijinja HTML templates (compiled into the binary)
-static/src/     TypeScript sources for the browser script
-static/         CSS, bundled app.js, htmx, SVG sprite, manifest, service worker, icons
-package.json    frontend dev tools (esbuild, TypeScript) and scripts
+static/src/     TypeScript sources and SCSS styles
+static/         Compiled CSS, bundled app.js, htmx, SVG sprite, manifest, service worker, icons
+package.json    frontend dev tools (esbuild, Sass, TypeScript) and scripts
 tsconfig.json   TypeScript configuration
 docker-compose.yml  local Docker hosting (SQLite volume)
 ```
