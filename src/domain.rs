@@ -2498,17 +2498,19 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let avg_bottle = if week_bottles.is_empty() {
-        "—".to_string()
+    let (avg_bottle, bottle_hint) = if week_bottles.is_empty() {
+        ("—".to_string(), "No bottle feeds".to_string())
     } else {
         let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
-        volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric)
+        let avg = volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric);
+        let hint = format!(
+            "{} bottle feed{} · {} total",
+            week_bottles.len(),
+            if week_bottles.len() == 1 { "" } else { "s" },
+            volume_ml_text(total_ml, metric)
+        );
+        (avg, hint)
     };
-    let bottle_hint = format!(
-        "{} bottle feed{}",
-        week_bottles.len(),
-        if week_bottles.len() == 1 { "" } else { "s" }
-    );
 
     let week_pumping: Vec<&Event> = events
         .iter()
@@ -2519,20 +2521,22 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let avg_pumping = if week_pumping.is_empty() {
-        "—".to_string()
+    let (avg_pumping, pumping_hint) = if week_pumping.is_empty() {
+        ("—".to_string(), "No pumping sessions".to_string())
     } else {
         let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
-        volume_ml_text(
+        let avg = volume_ml_text(
             (total_ml as f64 / week_pumping.len() as f64).round() as i64,
             metric,
-        )
+        );
+        let hint = format!(
+            "{} pumping session{} · {} total",
+            week_pumping.len(),
+            if week_pumping.len() == 1 { "" } else { "s" },
+            volume_ml_text(total_ml, metric)
+        );
+        (avg, hint)
     };
-    let pumping_hint = format!(
-        "{} pumping session{}",
-        week_pumping.len(),
-        if week_pumping.len() == 1 { "" } else { "s" }
-    );
 
     let diapers_week = events
         .iter()
@@ -3072,7 +3076,7 @@ mod tests {
             .find(|card| card.label == "Avg pumping")
             .expect("pumping card");
         assert_eq!(pumping.value, "105 ml");
-        assert_eq!(pumping.hint, "2 pumping sessions");
+        assert_eq!(pumping.hint, "2 pumping sessions · 210 ml total");
     }
 
     #[test]
