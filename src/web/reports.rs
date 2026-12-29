@@ -27,6 +27,10 @@ pub(super) struct ReportQuery {
     q: Option<String>,
     print: Option<String>,
     days: Option<String>,
+    // Visit range params (used by the export page's visit section).
+    range: Option<String>,
+    start: Option<String>,
+    end: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -477,7 +481,17 @@ pub(super) async fn reports_export_page(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_reports_export_page(&state, &user, &headers, query.date.as_deref()).await {
+    match render_reports_export_page(
+        &state,
+        &user,
+        &headers,
+        query.date.as_deref(),
+        query.range.as_deref(),
+        query.start.as_deref(),
+        query.end.as_deref(),
+    )
+    .await
+    {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -572,6 +586,9 @@ async fn render_reports_export_page(
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
+    visit_range_raw: Option<&str>,
+    visit_start_raw: Option<&str>,
+    visit_end_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
@@ -595,6 +612,15 @@ async fn render_reports_export_page(
         Some(child) => Some(build_insights_view(&conn, user, child, offset, now).await?),
         None => None,
     };
+    let (visit_start, visit_end, _visit_days, _visit_custom) =
+        resolve_visit_range(today, visit_range_raw, visit_start_raw, visit_end_raw);
+    let visit = match selected.as_ref() {
+        Some(child) => Some(
+            build_visit_summary_view(&conn, user, child, visit_start, visit_end, offset, now)
+                .await?,
+        ),
+        None => None,
+    };
     let ctx = context! {
         title => "Export & share",
         active_nav => "reports",
@@ -603,6 +629,7 @@ async fn render_reports_export_page(
         selected_child => Serde(selected_view),
         reports => Serde(reports),
         insights => Serde(insights),
+        visit => Serde(visit),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };

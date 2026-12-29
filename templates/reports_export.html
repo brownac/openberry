@@ -42,19 +42,26 @@
 </section>
 {% endif %}
 
+{% if visit %}
 <section class="card">
   <div class="card-head">
     <h2>Pediatrician visit summary</h2>
-    <span>{{ selected_child.name }}</span>
+    <span>{{ visit.range_label }}</span>
   </div>
-  <p class="field-hint">A print-friendly summary for a date range (last 3, 7, 14, or 30 days) to bring to a pediatrician visit.</p>
+  <p class="field-hint">A print-friendly summary for a date range to bring to a pediatrician visit.</p>
   <div class="export-actions">
-    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Open visit summary</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?range=7" download>Download last 7 days (.txt)</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?range=7" download>Download last 7 days (CSV)</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?range=7" download>Download last 7 days (JSON)</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">Open visit summary</a>
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-message="Summary copied." data-share-title="{{ selected_child.name }} · Visit summary" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">Share visit summary</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-link" data-copy-message="Visit link copied.">Copy link</button>
+    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}&amp;print=1">Print visit</button>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Download summary (.txt)</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Export range CSV</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Export range JSON</a>
   </div>
+  <textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
+  <span id="visit-link" data-origin-path="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}" hidden></span>
 </section>
+{% endif %}
 
 <section class="card">
   <div class="card-head">
