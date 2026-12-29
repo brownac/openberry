@@ -251,11 +251,16 @@
   margin: var(--space-md) 0 0;
 }
 
+.empty-note a {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
-  gap: var(--space-md);
-  margin-bottom: var(--space-2xl);
+  gap: var(--gap-stack);
+  margin-bottom: var(--gap-section);
 }
 
 .summary-card,

@@ -20,7 +20,7 @@
   content: "";
   position: absolute;
   right: 8%;
-  top: -120px;
+  top: var(--hero-glow-offset-top);
   width: var(--hero-glow-size);
   height: var(--hero-glow-size);
   border-radius: var(--radius-circle);
@@ -136,7 +136,7 @@
     font-size: var(--text-hero);
   }
   .ring {
-    --size: 108px;
+    --size: var(--ring-size-md);
   }
   .ring-inner {
     padding: var(--space-xs);
@@ -165,7 +165,7 @@
     padding: var(--space-lg) var(--space-md);
   }
   .sweetspot .ring {
-    --size: 92px;
+    --size: var(--ring-size-sm);
   }
   .ring-label {
     font-size: var(--text-md);

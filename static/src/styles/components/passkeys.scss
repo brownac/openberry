@@ -36,7 +36,7 @@
 }
 
 .passkey-rename-form input {
-  max-width: 14rem;
+  max-width: var(--field-max-compact);
 }
 
 .passkey-add {

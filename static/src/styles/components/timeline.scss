@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ Timeline */
 .timeline-card,
 .week-card {
-  margin-bottom: var(--space-2xl);
+  margin-bottom: var(--gap-section);
 }
 
 .legend {
@@ -79,7 +79,7 @@
   width: var(--dot-size-lg);
   height: var(--dot-size-lg);
   border-radius: var(--radius-circle);
-  border: 2px solid var(--color-surface);
+  border: var(--border-width-strong) solid var(--color-surface);
   transform: translate(-50%, -50%);
   box-shadow: var(--shadow-hairline);
 }
@@ -103,7 +103,7 @@
   z-index: var(--z-raised);
   border-radius: var(--radius-2xs);
   background: var(--color-accent);
-  opacity: 0.85;
+  opacity: var(--opacity-muted);
   transform: translateX(-50%);
 }
 

@@ -72,7 +72,7 @@
   gap: var(--space-sm);
 }
 
-.inline-form label {
+.inline-form > label {
   flex: 1;
   min-width: 0;
 }
@@ -128,12 +128,8 @@
 .member-list li,
 .child-list li {
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.child-list li {
   align-items: flex-start;
+  gap: var(--space-sm);
 }
 
 .member-list li div,
@@ -168,6 +164,7 @@
 }
 
 .member-list .member-actions {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -227,10 +224,12 @@
 }
 
 .avatar-preview {
-  width: var(--child-avatar-size);
-  height: var(--child-avatar-size);
+  width: var(--attachment-thumb-size);
+  height: var(--attachment-thumb-size);
   object-fit: cover;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-faint);
+  background: var(--color-field);
 }
 
 .backup-restore-details,
@@ -278,6 +277,15 @@
 .child-edit-details .inline-form {
   flex-wrap: wrap;
   margin-top: var(--space-xs);
+}
+
+.child-edit-details .inline-form > .field-hint,
+.child-edit-details .inline-form > .avatar-field {
+  flex: 1 0 100%;
+}
+
+.child-edit-details .inline-form > .avatar-field {
+  margin-top: 0;
 }
 
 .sleep-plan-status {
@@ -346,7 +354,7 @@
   height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
   flex: 0 0 var(--checkbox-size);
-  border: 2px solid var(--color-border-strong);
+  border: var(--border-width-strong) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-surface);
   display: grid;

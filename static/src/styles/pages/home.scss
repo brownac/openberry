@@ -72,7 +72,7 @@
 }
 
 .tile:hover {
-  transform: translateY(-2px);
+  transform: translateY(var(--motion-lift-lg));
   box-shadow: var(--shadow-hover);
 }
 
@@ -87,7 +87,7 @@
 }
 
 .tile:active {
-  transform: translateY(0) scale(0.99);
+  transform: translateY(0) scale(var(--motion-press-subtle));
 }
 
 .tile::after {
@@ -185,8 +185,8 @@
 
 button.tile .tile-plus {
   position: absolute;
-  top: var(--space-md);
-  right: var(--space-md);
+  top: var(--space-lg);
+  right: var(--space-lg);
   pointer-events: none;
 }
 
@@ -342,7 +342,7 @@ button.tile .tile-plus {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--gap-tight);
-  border: 2px solid var(--border-on-dark-strong);
+  border: var(--border-width-strong) solid var(--border-on-dark-strong);
   border-radius: var(--radius-md);
   padding: var(--space-sm);
   background: var(--surface-on-dark-soft);
@@ -375,7 +375,7 @@ button.tile .tile-plus {
 .nursing-side-hint {
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  opacity: 0.85;
+  opacity: var(--opacity-muted);
 }
 
 .nursing-actions {
@@ -482,6 +482,10 @@ button.tile .tile-plus {
     padding: var(--space-md);
     border-radius: var(--radius-lg);
   }
+  button.tile .tile-plus {
+    top: var(--space-md);
+    right: var(--space-md);
+  }
   .tile-wide {
     min-height: var(--tile-min-height-wide);
   }
@@ -498,6 +502,10 @@ button.tile .tile-plus {
   .tile {
     min-height: var(--tile-min-height);
     padding: var(--space-sm);
+  }
+  button.tile .tile-plus {
+    top: var(--space-sm);
+    right: var(--space-sm);
   }
   .tile-title {
     font-size: var(--text-md);

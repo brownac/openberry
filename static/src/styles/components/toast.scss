@@ -56,6 +56,6 @@
 
 @include m.down(m.$tablet) {
   .toast {
-    bottom: calc(var(--space-5xl) + var(--space-lg) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
   }
 }

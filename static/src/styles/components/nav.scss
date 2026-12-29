@@ -39,7 +39,7 @@
   width: 40%;
   height: 100%;
   background: linear-gradient(90deg, var(--color-accent), var(--color-highlight));
-  animation: nav-progress-slide 1.1s var(--ease-in-out) infinite;
+  animation: nav-progress-slide var(--duration-progress) var(--ease-in-out) infinite;
 }
 
 @keyframes nav-progress-slide {
@@ -61,7 +61,7 @@
   border-radius: var(--radius-xl);
   background: var(--skeleton-shimmer);
   background-size: 200% 100%;
-  animation: sk-shimmer 1.4s var(--ease-in-out) infinite;
+  animation: sk-shimmer var(--duration-shimmer) var(--ease-in-out) infinite;
 }
 
 .sk-title {
@@ -108,7 +108,7 @@
 
 .side-link:active,
 .bottom-link:active {
-  transform: scale(0.96);
+  transform: scale(var(--motion-press));
 }
 
 @include m.down(m.$tablet) {

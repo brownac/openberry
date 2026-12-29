@@ -16,7 +16,7 @@
   height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
   flex: 0 0 var(--checkbox-size);
-  border: 2px solid var(--color-border-strong);
+  border: var(--border-width-strong) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-surface);
   display: grid;

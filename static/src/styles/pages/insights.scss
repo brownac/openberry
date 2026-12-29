@@ -5,12 +5,12 @@
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
-  gap: var(--space-md);
-  margin-bottom: var(--space-2xl);
+  gap: var(--gap-stack);
+  margin-bottom: var(--gap-section);
 }
 
 .growth-card {
-  margin-bottom: var(--space-2xl);
+  margin-bottom: var(--gap-section);
 }
 
 .growth-card .summary-grid {
@@ -183,7 +183,7 @@
 
 .disclaimer,
 .card > p.disclaimer {
-  margin: var(--space-xl) 0 0;
+  margin: var(--space-md) 0 0;
   padding: var(--space-sm);
   border-radius: var(--radius-sm);
   background: var(--color-tint);
@@ -215,9 +215,9 @@
 .insights-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: var(--space-2xl);
+  gap: var(--gap-section);
   align-items: start;
-  margin-bottom: var(--space-2xl);
+  margin-bottom: var(--gap-section);
 }
 
 .insights-grid > :only-child {

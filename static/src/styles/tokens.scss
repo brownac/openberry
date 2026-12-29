@@ -102,16 +102,21 @@
   --hero-text-soft: #d8cff0;
   --hero-text-muted: #bfb2df;
   --ring-track: rgba(255, 255, 255, 0.14);
+  --glow-accent: #ede4ff;
+  --glow-accent-strong: #eadfff;
+  --glow-accent-soft: #ece2ff;
+  --glow-green: #e6f7ef;
+  --glow-green-soft: #e7f8ee;
   --bg-glow-app:
-    radial-gradient(1100px 560px at 100% -10%, #ede4ff 0, transparent 60%),
-    radial-gradient(800px 560px at -10% 100%, #e6f7ef 0, transparent 55%),
+    radial-gradient(1100px 560px at 100% -10%, var(--glow-accent) 0, transparent 60%),
+    radial-gradient(800px 560px at -10% 100%, var(--glow-green) 0, transparent 55%),
     var(--color-bg);
   --bg-glow-auth:
-    radial-gradient(800px 500px at 50% 0%, #eadfff 0, transparent 65%),
-    radial-gradient(700px 500px at 100% 100%, #e7f8ee 0, transparent 55%),
+    radial-gradient(800px 500px at 50% 0%, var(--glow-accent-strong) 0, transparent 65%),
+    radial-gradient(700px 500px at 100% 100%, var(--glow-green-soft) 0, transparent 55%),
     var(--color-bg);
   --bg-glow-offline:
-    radial-gradient(700px 500px at 50% 0%, #ece2ff 0, transparent 65%),
+    radial-gradient(700px 500px at 50% 0%, var(--glow-accent-soft) 0, transparent 65%),
     var(--color-bg);
   --skeleton-shimmer: linear-gradient(100deg, #ece4f8 40%, #f8f5ff 50%, #ece4f8 60%);
   --timeline-grid: #ece4f7;
@@ -184,6 +189,9 @@
   --radius-pill: 999px;
   --radius-circle: 50%;
 
+  /* Borders */
+  --border-width-strong: 2px;
+
   /* Shadows */
   --shadow-xs: 0 4px 12px rgba(40, 25, 80, 0.06);
   --shadow-sm: 0 12px 24px rgba(40, 25, 80, 0.12);
@@ -209,8 +217,19 @@
   --duration-fast: 0.12s;
   --duration-base: 0.18s;
   --duration-slow: 0.3s;
+  --duration-spin: 0.8s;
+  --duration-progress: 1.1s;
+  --duration-shimmer: 1.4s;
   --ease-standard: ease;
   --ease-in-out: ease-in-out;
+
+  /* Opacity */
+  --opacity-disabled: 0.35;
+  --opacity-muted: 0.85;
+  --motion-lift: -1px;
+  --motion-lift-lg: -2px;
+  --motion-press: 0.96;
+  --motion-press-subtle: 0.99;
 
   /* Layout */
   --layout-app-max: 1360px;
@@ -238,10 +257,15 @@
   --offline-banner-height: 36px;
   --topbar-height: 66px;
   --topbar-height-sm: 58px;
+  --bottom-nav-clearance: 96px;
   --art-size: 104px;
   --art-size-sm: 88px;
   --dot-size: 8px;
   --dot-size-lg: 10px;
+  --hero-glow-offset-top: -120px;
+  --pull-refresh-offset: -56px;
+  --attachment-thumb-size: 96px;
+  --attachment-thumb-size-lg: 140px;
   --timeline-track-height: 32px;
   --timeline-block-height: 18px;
   --timeline-block-offset: 7px;
@@ -253,6 +277,8 @@
   --select-max-width-sm: 190px;
   --export-menu-max-width-sm: 16rem;
   --ring-size: 150px;
+  --ring-size-md: 108px;
+  --ring-size-sm: 92px;
   --ring-inset: 22px;
   --bar-chart-height: 190px;
   --bar-track-max: 34px;
@@ -269,6 +295,7 @@
   --tile-blob-size: 120px;
   --tile-blob-offset: var(--space-2xl);
   --field-min-compact: 200px;
+  --field-max-compact: 14rem;
   --grid-min-stat: 170px;
   --grid-min-panel: 220px;
   --bottom-link-max-width: 120px;
@@ -318,16 +345,21 @@
     --glass-bg-strong: rgba(31, 26, 43, 0.96);
     --glass-border: rgba(255, 255, 255, 0.08);
 
+    --glow-accent: rgba(113, 71, 255, 0.18);
+    --glow-accent-strong: rgba(113, 71, 255, 0.18);
+    --glow-accent-soft: rgba(113, 71, 255, 0.18);
+    --glow-green: rgba(63, 141, 104, 0.12);
+    --glow-green-soft: rgba(63, 141, 104, 0.12);
     --bg-glow-app:
-      radial-gradient(1100px 560px at 100% -10%, rgba(113, 71, 255, 0.18) 0, transparent 60%),
-      radial-gradient(800px 560px at -10% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      radial-gradient(1100px 560px at 100% -10%, var(--glow-accent) 0, transparent 60%),
+      radial-gradient(800px 560px at -10% 100%, var(--glow-green) 0, transparent 55%),
       var(--color-bg);
     --bg-glow-auth:
-      radial-gradient(800px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
-      radial-gradient(700px 500px at 100% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      radial-gradient(800px 500px at 50% 0%, var(--glow-accent-strong) 0, transparent 65%),
+      radial-gradient(700px 500px at 100% 100%, var(--glow-green-soft) 0, transparent 55%),
       var(--color-bg);
     --bg-glow-offline:
-      radial-gradient(700px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
+      radial-gradient(700px 500px at 50% 0%, var(--glow-accent-soft) 0, transparent 65%),
       var(--color-bg);
 
     --skeleton-shimmer: linear-gradient(100deg, #2a2438 40%, #352d46 50%, #2a2438 60%);
@@ -350,10 +382,10 @@
 
 @include m.down(m.$tablet) {
   :root {
-    --page-pad-x: 20px;
-    --page-pad-top: 16px;
-    --page-pad-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-    --gap-section: 16px;
+    --page-pad-x: var(--space-lg);
+    --page-pad-top: var(--space-md);
+    --page-pad-bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
+    --gap-section: var(--space-md);
   }
 }
 
@@ -368,8 +400,8 @@
 
 @include m.down(m.$phone) {
   :root {
-    --card-pad: 20px;
-    --panel-pad: 12px;
+    --card-pad: var(--space-lg);
+    --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }
 }
