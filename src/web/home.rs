@@ -551,15 +551,13 @@ pub(crate) async fn build_home_view(
         (String::new(), false)
     };
 
-    let mut today_summary_text = today_summary_text(
+    let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
         &summary,
         &tracking,
+        if tracking.sleep { sleep_goal_line.as_str() } else { "" },
     );
-    if tracking.sleep && !sleep_goal_line.is_empty() {
-        today_summary_text.push_str(&format!("\n🌙 Goal: {}", sleep_goal_line));
-    }
 
     Ok(HomeView {
         child_id: child.id,
