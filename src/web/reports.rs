@@ -1358,6 +1358,147 @@ async fn render_export_visit_summary_txt(
     Ok(response)
 }
 
+fn visit_range_export_filename(child_name: &str, start: chrono::NaiveDate, end: chrono::NaiveDate, ext: &str) -> String {
+    let cleaned: String = child_name
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let cleaned = cleaned
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let base = if cleaned.is_empty() {
+        "openberry".to_string()
+    } else {
+        format!("openberry-{cleaned}")
+    };
+    format!("{base}-visit-{}-to-{}.{}", start.format("%Y-%m-%d"), end.format("%Y-%m-%d"), ext)
+}
+
+async fn visit_range_events(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    query: VisitQuery,
+) -> Result<Option<(Child, chrono::NaiveDate, chrono::NaiveDate, Vec<Event>)>, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = local_date(now, offset);
+    let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
+        today,
+        query.range.as_deref(),
+        query.start.as_deref(),
+        query.end.as_deref(),
+    );
+
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(None);
+    };
+
+    let (range_start_ts, _) = day_bounds(start_date, offset);
+    let (_, range_end_ts) = day_bounds(end_date, offset);
+    let raw = db::events_in_range(
+        &conn,
+        user.family_id,
+        child.id,
+        range_start_ts - 14 * 86400,
+        range_end_ts + 60,
+    )
+    .await?;
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let mut events: Vec<Event> = raw
+        .into_iter()
+        .filter(|event| {
+            if event.kind == "sleep" {
+                let end = event.ended_at.unwrap_or(now);
+                event.started_at < range_end_ts && end > range_start_ts
+            } else {
+                event.started_at >= range_start_ts && event.started_at < range_end_ts
+            }
+        })
+        .collect();
+    events = filter_tracked_events(&events, &tracking);
+    events.sort_by(|a, b| a.started_at.cmp(&b.started_at).then(a.id.cmp(&b.id)));
+    Ok(Some((child, start_date, end_date, events)))
+}
+
+pub(super) async fn export_visit_csv(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<VisitQuery>,
+) -> Response {
+    match render_export_visit_csv(&state, &user, &headers, query).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_visit_csv(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    query: VisitQuery,
+) -> Result<Response, AppError> {
+    let offset = tz_offset(headers);
+    let Some((child, start_date, end_date, events)) = visit_range_events(state, user, headers, query).await? else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let body = domain::events_csv(&events, offset, user.is_metric());
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "text/csv; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            visit_range_export_filename(&child.name, start_date, end_date, "csv")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+pub(super) async fn export_visit_json(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<VisitQuery>,
+) -> Response {
+    match render_export_visit_json(&state, &user, &headers, query).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_visit_json(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    query: VisitQuery,
+) -> Result<Response, AppError> {
+    let offset = tz_offset(headers);
+    let Some((child, start_date, end_date, events)) = visit_range_events(state, user, headers, query).await? else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let body = export_events_json(&events, offset);
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!(
+            "attachment; filename=\"{}\"",
+            visit_range_export_filename(&child.name, start_date, end_date, "json")
+        ),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
 pub(super) async fn reports_visit_page(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
