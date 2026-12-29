@@ -25,6 +25,7 @@ pub(super) struct ReportQuery {
     date: Option<String>,
     q: Option<String>,
     print: Option<String>,
+    days: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -604,15 +605,37 @@ async fn render_reports_export_page(
 }
 
 
-fn resolve_export_date(date_raw: Option<&str>, today: NaiveDate) -> Option<NaiveDate> {
+#[derive(Clone, Copy, Debug)]
+enum ExportWindow {
+    Day(NaiveDate),
+    LastDays { start: NaiveDate, end: NaiveDate, days: i64 },
+    All,
+}
+
+fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
+    let raw = days_raw?.trim();
+    let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
+    if matches!(n, 7 | 14 | 30) {
+        Some(n)
+    } else {
+        None
+    }
+}
+
+fn resolve_export_window(date_raw: Option<&str>, days_raw: Option<&str>, today: NaiveDate) -> ExportWindow {
+    if let Some(days) = resolve_export_days(days_raw) {
+        let start = today - Duration::days(days - 1);
+        return ExportWindow::LastDays { start, end: today, days };
+    }
     // No date param means "all logs". A present but invalid/future date falls
     // back to today instead of silently exporting the full history.
     match date_raw {
-        Some(raw) => Some(parse_date(raw).unwrap_or(today).min(today)),
-        None => None,
+        Some(raw) => ExportWindow::Day(parse_date(raw).unwrap_or(today).min(today)),
+        None => ExportWindow::All,
     }
 }
-fn export_filename(child_name: &str, date: Option<NaiveDate>, ext: &str) -> String {
+
+fn export_filename(child_name: &str, window: ExportWindow, ext: &str) -> String {
     let cleaned: String = child_name
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { '-' })
@@ -627,9 +650,10 @@ fn export_filename(child_name: &str, date: Option<NaiveDate>, ext: &str) -> Stri
     } else {
         format!("openberry-{cleaned}")
     };
-    match date {
-        Some(date) => format!("{base}-logs-{}.{ext}", date.format("%Y-%m-%d")),
-        None => format!("{base}-logs.{ext}"),
+    match window {
+        ExportWindow::Day(date) => format!("{base}-logs-{}.{ext}", date.format("%Y-%m-%d")),
+        ExportWindow::LastDays { days, .. } => format!("{base}-logs-last-{days}-days.{ext}"),
+        ExportWindow::All => format!("{base}-logs.{ext}"),
     }
 }
 
@@ -639,7 +663,7 @@ pub(super) async fn export_csv(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_export_csv(&state, &user, &headers, query.date.as_deref()).await {
+    match render_export_csv(&state, &user, &headers, query.date.as_deref(), query.days.as_deref()).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -650,6 +674,7 @@ async fn render_export_csv(
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
+    days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
     let today = local_date(auth::now_ts(), offset);
@@ -659,24 +684,50 @@ async fn render_export_csv(
         return Ok(Redirect::to("/app").into_response());
     };
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let selected_date = resolve_export_date(date_raw, today);
-    let events = if let Some(selected_date) = selected_date {
-        let (day_start, day_end) = day_bounds(selected_date, offset);
-        let raw = db::events_in_range(
-            &conn,
-            user.family_id,
-            child.id,
-            day_start - 14 * 86400,
-            day_end + 60,
-        )
-        .await?;
-        let now = auth::now_ts();
-        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
-    } else {
-        filter_tracked_events(
+    let window = resolve_export_window(date_raw, days_raw, today);
+    let now = auth::now_ts();
+    let events = match window {
+        ExportWindow::Day(selected_date) => {
+            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let raw = db::events_in_range(
+                &conn,
+                user.family_id,
+                child.id,
+                day_start - 14 * 86400,
+                day_end + 60,
+            )
+            .await?;
+            filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
+        }
+        ExportWindow::LastDays { start, end, .. } => {
+            let (range_start, _) = day_bounds(start, offset);
+            let (_, range_end) = day_bounds(end, offset);
+            let raw = db::events_in_range(
+                &conn,
+                user.family_id,
+                child.id,
+                range_start - 14 * 86400,
+                range_end + 60,
+            )
+            .await?;
+            filter_tracked_events(
+                &raw.into_iter()
+                    .filter(|event| {
+                        if event.kind == "sleep" {
+                            let end_ts = event.ended_at.unwrap_or(now);
+                            event.started_at < range_end && end_ts > range_start
+                        } else {
+                            event.started_at >= range_start && event.started_at < range_end
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+                &tracking,
+            )
+        }
+        ExportWindow::All => filter_tracked_events(
             &db::events_for_child(&conn, user.family_id, child.id).await?,
             &tracking,
-        )
+        ),
     };
     let body = domain::events_csv(&events, offset, user.is_metric());
     let mut response = (StatusCode::OK, body).into_response();
@@ -686,7 +737,7 @@ async fn render_export_csv(
         "content-disposition",
         &format!(
             "attachment; filename=\"{}\"",
-            export_filename(&child.name, selected_date, "csv")
+            export_filename(&child.name, window, "csv")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");
@@ -762,7 +813,7 @@ pub(super) async fn export_json(
     headers: HeaderMap,
     Query(query): Query<ReportQuery>,
 ) -> Response {
-    match render_export_json(&state, &user, &headers, query.date.as_deref()).await {
+    match render_export_json(&state, &user, &headers, query.date.as_deref(), query.days.as_deref()).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
     }
@@ -773,6 +824,7 @@ async fn render_export_json(
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
+    days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
     let today = local_date(auth::now_ts(), offset);
@@ -781,25 +833,51 @@ async fn render_export_json(
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let selected_date = resolve_export_date(date_raw, today);
+    let window = resolve_export_window(date_raw, days_raw, today);
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let events = if let Some(selected_date) = selected_date {
-        let (day_start, day_end) = day_bounds(selected_date, offset);
-        let raw = db::events_in_range(
-            &conn,
-            user.family_id,
-            child.id,
-            day_start - 14 * 86400,
-            day_end + 60,
-        )
-        .await?;
-        let now = auth::now_ts();
-        filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
-    } else {
-        filter_tracked_events(
+    let now = auth::now_ts();
+    let events = match window {
+        ExportWindow::Day(selected_date) => {
+            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let raw = db::events_in_range(
+                &conn,
+                user.family_id,
+                child.id,
+                day_start - 14 * 86400,
+                day_end + 60,
+            )
+            .await?;
+            filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
+        }
+        ExportWindow::LastDays { start, end, .. } => {
+            let (range_start, _) = day_bounds(start, offset);
+            let (_, range_end) = day_bounds(end, offset);
+            let raw = db::events_in_range(
+                &conn,
+                user.family_id,
+                child.id,
+                range_start - 14 * 86400,
+                range_end + 60,
+            )
+            .await?;
+            filter_tracked_events(
+                &raw.into_iter()
+                    .filter(|event| {
+                        if event.kind == "sleep" {
+                            let end_ts = event.ended_at.unwrap_or(now);
+                            event.started_at < range_end && end_ts > range_start
+                        } else {
+                            event.started_at >= range_start && event.started_at < range_end
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+                &tracking,
+            )
+        }
+        ExportWindow::All => filter_tracked_events(
             &db::events_for_child(&conn, user.family_id, child.id).await?,
             &tracking,
-        )
+        ),
     };
     let body = export_events_json(&events, offset);
     let mut response = (StatusCode::OK, body).into_response();
@@ -809,7 +887,7 @@ async fn render_export_json(
         "content-disposition",
         &format!(
             "attachment; filename=\"{}\"",
-            export_filename(&child.name, selected_date, "json")
+            export_filename(&child.name, window, "json")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");
@@ -856,7 +934,7 @@ async fn render_export_summary_txt(
         "content-disposition",
         &format!(
             "attachment; filename=\"{}\"",
-            export_filename(&child.name, Some(selected_date), "txt")
+            export_filename(&child.name, ExportWindow::Day(selected_date), "txt")
         ),
     );
     set_header(&mut response, "cache-control", "no-store");
@@ -1582,50 +1660,75 @@ mod tests {
 
     #[test]
     fn export_filename_is_plain_ascii() {
-        assert_eq!(export_filename("Berry", None, "csv"), "openberry-berry-logs.csv");
+        assert_eq!(export_filename("Berry", super::ExportWindow::All, "csv"), "openberry-berry-logs.csv");
         assert_eq!(
-            export_filename("Anne Marie / O'Neil", None, "csv"),
+            export_filename("Anne Marie / O'Neil", super::ExportWindow::All, "csv"),
             "openberry-anne-marie-o-neil-logs.csv"
         );
-        assert_eq!(export_filename("   ", None, "csv"), "openberry-logs.csv");
+        assert_eq!(export_filename("   ", super::ExportWindow::All, "csv"), "openberry-logs.csv");
     }
 
     #[test]
     fn export_filename_includes_date_when_scoped() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
         assert_eq!(
-            export_filename("Berry", Some(date), "csv"),
+            export_filename("Berry", super::ExportWindow::Day(date), "csv"),
             "openberry-berry-logs-2026-12-24.csv"
         );
     }
 
     #[test]
-    fn resolve_export_date_preserves_all_logs_and_falls_back_for_bad_date() {
+    fn export_filename_includes_range_when_scoped() {
+        let start = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        assert_eq!(
+            export_filename("Berry", super::ExportWindow::LastDays { start, end, days: 7 }, "csv"),
+            "openberry-berry-logs-last-7-days.csv"
+        );
+    }
+
+    #[test]
+    fn resolve_export_window_preserves_all_logs_and_falls_back_for_bad_date() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
-        assert_eq!(super::resolve_export_date(None, today), None);
-        assert_eq!(
-            super::resolve_export_date(Some("2026-12-20"), today),
-            NaiveDate::from_ymd_opt(2026, 12, 20)
-        );
+        assert!(matches!(super::resolve_export_window(None, None, today), super::ExportWindow::All));
+        match super::resolve_export_window(Some("2026-12-20"), None, today) {
+            super::ExportWindow::Day(d) => assert_eq!(d, NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()),
+            other => panic!("expected Day, got {:?}", other),
+        }
         // Invalid or future dates fall back to today (never all-time export).
-        assert_eq!(
-            super::resolve_export_date(Some("not-a-date"), today),
-            Some(today)
-        );
-        assert_eq!(
-            super::resolve_export_date(Some("2099-01-01"), today),
-            Some(today)
-        );
+        match super::resolve_export_window(Some("not-a-date"), None, today) {
+            super::ExportWindow::Day(d) => assert_eq!(d, today),
+            other => panic!("expected Day, got {:?}", other),
+        }
+        match super::resolve_export_window(Some("2099-01-01"), None, today) {
+            super::ExportWindow::Day(d) => assert_eq!(d, today),
+            other => panic!("expected Day, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn resolve_export_window_supports_last_days_range() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        match super::resolve_export_window(None, Some("7"), today) {
+            super::ExportWindow::LastDays { start, end, days } => {
+                assert_eq!(days, 7);
+                assert_eq!(start, NaiveDate::from_ymd_opt(2026, 12, 21).unwrap());
+                assert_eq!(end, today);
+            }
+            other => panic!("expected LastDays, got {:?}", other),
+        }
+        // unknown/invalid range falls back to normal date/all behavior
+        assert!(matches!(super::resolve_export_window(None, Some("999"), today), super::ExportWindow::All));
     }
 
     #[test]
     fn export_filename_supports_json_extension() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
         assert_eq!(
-            export_filename("Berry", Some(date), "json"),
+            export_filename("Berry", super::ExportWindow::Day(date), "json"),
             "openberry-berry-logs-2026-12-24.json"
         );
-        assert_eq!(export_filename("Berry", None, "json"), "openberry-berry-logs.json");
+        assert_eq!(export_filename("Berry", super::ExportWindow::All, "json"), "openberry-berry-logs.json");
     }
 
     #[test]
