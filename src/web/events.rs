@@ -1130,6 +1130,30 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
     Ok(out)
 }
 
+fn validate_duplicate_event_time(
+    new_event: &NewEvent,
+    child: &Child,
+    offset: i32,
+    now: i64,
+) -> Result<(), String> {
+    let earliest = birth_start_ts(child, offset)?;
+    if new_event.started_at < earliest {
+        return Err("That log can't be duplicated before the birth date.".to_string());
+    }
+    if new_event.started_at > now + 300 {
+        return Err("That log can't be duplicated in the future.".to_string());
+    }
+    if let Some(end) = new_event.ended_at {
+        if end > now + 300 {
+            return Err("That log can't be duplicated in the future.".to_string());
+        }
+        if end < new_event.started_at {
+            return Err("That log can't be duplicated with an invalid time range.".to_string());
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn duplicate_event(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -1159,6 +1183,10 @@ pub(super) async fn duplicate_event(
         Ok(event) => event,
         Err(message) => return AppError::BadRequest(message).into_response(),
     };
+    let offset = tz_offset(&headers);
+    if let Err(message) = validate_duplicate_event_time(&new_event, &child, offset, now) {
+        return AppError::BadRequest(message).into_response();
+    }
     let new_id = match db::insert_event(&conn, &new_event).await {
         Ok(id) => id,
         Err(err) => return AppError::from(err).into_response(),
@@ -1475,6 +1503,21 @@ mod tests {
         let user = test_user();
         let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
         assert!(err.contains("open sleep"));
+    }
+
+    #[test]
+    fn duplicate_rejects_times_before_birth_date() {
+        let mut existing = test_event("sleep");
+        existing.started_at = 1_700_000_000;
+        existing.ended_at = Some(1_700_086_400); // 24h duration
+        let user = test_user();
+        // Child was born 2025-01-01 (UTC offset 0 => earliest 1735689600).
+        // Duplicating "now" at 1735690000 means start would be 1735603600, before birth.
+        let child = test_child();
+        let now = 1_735_690_000;
+        let dup = duplicated_event(&existing, &user, now).expect("duplicate");
+        let err = validate_duplicate_event_time(&dup, &child, 0, now).unwrap_err();
+        assert!(err.contains("before the birth date"));
     }
 
     #[test]
