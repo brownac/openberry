@@ -129,7 +129,8 @@ fn build_summary_text(
                 line.push_str(&format!(" ({})", view.age_at));
             }
             if !view.note.is_empty() {
-                line.push_str(&format!(" — Note: {}", view.note));
+                let note = view.note.replace("\r\n", " ").replace(['\n', '\r'], " ");
+                line.push_str(&format!(" — Note: {}", note));
             }
             lines.push(line);
         }
@@ -1831,6 +1832,25 @@ mod tests {
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
+    }
+
+    #[test]
+    fn build_summary_text_flattens_multiline_notes() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![Event {
+            id: 1,
+            kind: "diaper".to_string(),
+            started_at: day_start + 3600,
+            subtype: Some("wet".to_string()),
+            note: Some("line one\nline two\r\nline three".to_string()),
+            ..Default::default()
+        }];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
+        assert!(text.contains("— Note: line one line two line three"));
+        assert!(!text.contains("line one\n"));
     }
 
     #[test]
