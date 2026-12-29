@@ -123,7 +123,7 @@
 
 .recent-item.is-offline-pending,
 .log-row.is-offline-pending {
-  opacity: 0.72;
+  opacity: var(--opacity-soft);
 }
 
 .offline-row-marker {

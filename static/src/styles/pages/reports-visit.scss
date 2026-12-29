@@ -1,3 +1,5 @@
+@use "../mixins" as m;
+
 /* Pediatrician visit summary */
 .visit-range-presets {
   display: flex;
@@ -68,7 +70,7 @@
   font-weight: var(--weight-regular);
 }
 
-@media (max-width: 720px) {
+@include m.down(m.$small) {
   .visit-table thead {
     display: none;
   }

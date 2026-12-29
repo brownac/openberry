@@ -209,8 +209,12 @@
   --ease-standard: ease;
   --ease-in-out: ease-in-out;
   /* Opacity */
+  --opacity-faint: 0.25;
   --opacity-disabled: 0.35;
+  --opacity-subtle: 0.6;
+  --opacity-soft: 0.72;
   --opacity-muted: 0.85;
+  --opacity-strong: 0.9;
   --motion-lift: -1px;
   --motion-lift-lg: -2px;
   --motion-press: 0.96;
@@ -1787,7 +1791,7 @@ input[type=radio]:focus-visible {
 }
 
 .floating-save:disabled {
-  opacity: 0.7;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -2293,7 +2297,7 @@ input[type=radio]:focus-visible {
   flex: 1;
   height: 1px;
   background: currentColor;
-  opacity: 0.25;
+  opacity: var(--opacity-faint);
 }
 
 .passkey-login {
@@ -2498,7 +2502,7 @@ input[type=radio]:focus-visible {
 
 .recent-item.is-offline-pending,
 .log-row.is-offline-pending {
-  opacity: 0.72;
+  opacity: var(--opacity-soft);
 }
 
 .offline-row-marker {
@@ -3651,13 +3655,13 @@ button.tile .tile-plus {
   stroke: var(--color-text-muted);
   stroke-width: 1;
   stroke-dasharray: 3 3;
-  opacity: 0.6;
+  opacity: var(--opacity-subtle);
 }
 
 .growth-percentile-p50 {
   stroke: var(--color-border);
   stroke-dasharray: none;
-  opacity: 0.9;
+  opacity: var(--opacity-strong);
 }
 
 .growth-chart-legend {
@@ -4218,7 +4222,7 @@ button.tile .tile-plus {
   font-weight: var(--weight-regular);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .visit-table thead {
     display: none;
   }

@@ -71,13 +71,13 @@
   stroke: var(--color-text-muted);
   stroke-width: 1;
   stroke-dasharray: 3 3;
-  opacity: 0.6;
+  opacity: var(--opacity-subtle);
 }
 
 .growth-percentile-p50 {
   stroke: var(--color-border);
   stroke-dasharray: none;
-  opacity: 0.9;
+  opacity: var(--opacity-strong);
 }
 
 .growth-chart-legend {
