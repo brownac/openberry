@@ -1,7 +1,7 @@
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
     Extension,
 };
 use chrono::Duration;
@@ -197,6 +197,69 @@ pub(super) async fn insights_page(
     match render_insights_page(&state, &user, &headers, "", StatusCode::OK).await {
         Ok(response) => response,
         Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn export_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_summary_txt(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let mut response = (StatusCode::OK, insights.summary_text).into_response();
+    let headers_mut = response.headers_mut();
+    headers_mut.insert(header::CONTENT_TYPE, "text/plain; charset=utf-8".parse().unwrap());
+    let filename = format!("{}-insights-summary.txt", slug_filename(&child.name));
+    headers_mut.insert(
+        header::CONTENT_DISPOSITION,
+        format!("attachment; filename=\"{filename}\"").parse().unwrap(),
+    );
+    headers_mut.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    Ok(response)
+}
+
+fn slug_filename(name: &str) -> String {
+    let slug: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let slug = slug.trim_matches('-');
+    let mut out = String::new();
+    let mut last_dash = false;
+    for c in slug.chars() {
+        if c == '-' {
+            if !last_dash {
+                out.push(c);
+            }
+            last_dash = true;
+        } else {
+            out.push(c);
+            last_dash = false;
+        }
+    }
+    if out.is_empty() {
+        "child".to_string()
+    } else {
+        out
     }
 }
 
