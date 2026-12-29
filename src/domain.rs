@@ -190,7 +190,7 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
 }
 
 fn trim_decimal(value: f64, digits: usize) -> String {
-    let mut text = format!("{value:.{digits}$}");
+    let mut text = format!("{value:.digits$}");
     if text.contains('.') {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
