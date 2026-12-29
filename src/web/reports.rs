@@ -75,6 +75,7 @@ fn build_summary_text(
     now: i64,
     metric: bool,
     birth_date: Option<&str>,
+    sleep_goal_line: &str,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
@@ -82,6 +83,9 @@ fn build_summary_text(
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
         totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        if !sleep_goal_line.is_empty() {
+            totals.push(format!("🌙 Goal: {sleep_goal_line}"));
+        }
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -388,6 +392,7 @@ pub(crate) async fn build_reports_view(
         now,
         metric,
         Some(&child.birth_date),
+        &sleep_goal_line,
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
@@ -1783,16 +1788,30 @@ mod tests {
         ];
         // summary comes from domain::today_summary(), which includes longest/last in the hint
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
         assert!(text.contains("😴 Sleep: 2h ("));
         assert!(text.contains("2 sleeps"));
         assert!(text.contains("longest 1h"));
 
         let empty: Vec<Event> = vec![];
         let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None);
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "");
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
+    }
+
+    #[test]
+    fn build_summary_text_includes_sleep_goal_line_when_present() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let empty: Vec<Event> = vec![];
+        let summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done");
+        assert!(text.contains("🌙 Goal: Day goal 12h · 0m done"));
+
+        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "");
+        assert!(!no_goal.contains("🌙 Goal:"));
     }
 
     #[test]
@@ -1808,7 +1827,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"));
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "");
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
