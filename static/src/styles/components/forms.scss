@@ -275,7 +275,7 @@ input[type="radio"]:focus-visible {
 }
 
 .floating-save:disabled {
-  opacity: 0.7;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
