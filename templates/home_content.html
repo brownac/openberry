@@ -166,10 +166,12 @@
           <div class="card-head-actions">
             <button type="button" class="btn btn-small btn-secondary" data-copy="#today-summary-text" data-copy-message="Today's summary copied.">Copy summary</button>
             <button type="button" class="btn btn-small btn-secondary" data-share-summary="#today-summary-text" data-share-title="Today's summary" data-share-url-origin="/reports">Share summary</button>
+            <button type="button" class="btn btn-small btn-secondary" data-copy="#today-report-link" data-copy-message="Report link copied.">Copy link</button>
             <a class="btn btn-small btn-secondary" href="/reports/summary.txt" download>Download summary</a>
           </div>
         </div>
         <pre id="today-summary-text" hidden>{{ home.today_summary_text }}</pre>
+        <span id="today-report-link" data-origin-path="/reports" hidden></span>
         <div class="today-grid">
           {% if home.tracking.sleep %}
           <div class="today-item">

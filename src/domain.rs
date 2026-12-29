@@ -2475,6 +2475,16 @@ pub fn build_insight_cards(
         .map(|(secs, _)| format_duration_short(secs))
         .unwrap_or_else(|| "—".to_string());
 
+    let feeds_week = events
+        .iter()
+        .filter(|event| {
+            (event.kind == "nursing" || event.kind == "bottle")
+                && event.started_at >= week_start
+                && event.started_at < week_end
+        })
+        .count() as f64;
+    let avg_feeds = feeds_week / days as f64;
+
     let week_bottles: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -2549,6 +2559,13 @@ pub fn build_insight_cards(
             label: "Avg wake window".to_string(),
             value: avg_wake,
             hint: "From logged sleeps".to_string(),
+        });
+    }
+    if tracking.feeds {
+        cards.push(InsightCard {
+            label: "Feeds / day".to_string(),
+            value: format!("{avg_feeds:.1}"),
+            hint: "Nursing + bottles, last 7 days".to_string(),
         });
     }
     if tracking.bottle {
@@ -3052,6 +3069,29 @@ mod tests {
             .expect("pumping card");
         assert_eq!(pumping.value, "105 ml");
         assert_eq!(pumping.hint, "2 pumping sessions");
+    }
+
+    #[test]
+    fn insight_cards_include_feeds_per_day() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:00"), 0).unwrap()
+        };
+        let events = vec![
+            Event { id: 1, kind: "nursing".to_string(), started_at: day(17, 8), ended_at: Some(day(17, 8) + 600), ..Default::default() },
+            Event { id: 2, kind: "bottle".to_string(), started_at: day(17, 12), amount_ml: Some(120), ..Default::default() },
+            Event { id: 3, kind: "nursing".to_string(), started_at: day(16, 9), ended_at: Some(day(16, 9) + 600), ..Default::default() },
+            // Outside the 7-day window (8 days ago) - should not count.
+            Event { id: 4, kind: "bottle".to_string(), started_at: day(9, 9), amount_ml: Some(60), ..Default::default() },
+            // Solids are not counted as feeds.
+            Event { id: 5, kind: "solids".to_string(), started_at: day(17, 13), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string(), "solids".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let feeds = cards.iter().find(|card| card.label == "Feeds / day").expect("feeds card");
+        assert_eq!(feeds.value, "0.4"); // 3 feeds / 7 days
+        assert_eq!(feeds.hint, "Nursing + bottles, last 7 days");
     }
 
     #[test]
