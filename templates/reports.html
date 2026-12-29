@@ -91,6 +91,8 @@
   <div class="card-head">
     <h2>24-hour timeline</h2>
     <span class="legend">
+      <span class="timeline-event-count">{{ reports.total_logs }} event{{ 's' if reports.total_logs != 1 else '' }}</span>
+      {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.solids or reports.tracking.diaper or reports.tracking.other %}<span aria-hidden="true">·</span>{% endif %}
       {% if reports.tracking.sleep %}<i class="dot dot-sleep"></i>Sleep {% endif %}
       {% if reports.tracking.feeds or reports.tracking.solids %}<i class="dot dot-nursing"></i>Feeds {% endif %}
       {% if reports.tracking.diaper %}<i class="dot dot-diaper"></i>Diapers {% endif %}

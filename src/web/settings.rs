@@ -184,6 +184,7 @@ pub(super) async fn render_settings_page(
         import_jobs => Serde(import_jobs),
         import_jobs_active => import_jobs_active,
         today_date => today_date,
+        app_version => env!("CARGO_PKG_VERSION"),
     };
     let html = maybe_fragment(headers, render(state, "settings.html", ctx)?);
     Ok((status, Html(html)).into_response())

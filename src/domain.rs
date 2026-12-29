@@ -189,16 +189,10 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
     }
 }
 
-fn trim_decimal(value: f64, _digits: usize) -> String {
-    let mut text = format!("{value}");
-    if let Some(dot_pos) = text.find('.') {
-        let after_dot = &text[dot_pos + 1..];
-        let trimmed = after_dot.trim_end_matches('0');
-        if trimmed.is_empty() {
-            text = text.trim_end_matches('.').to_string();
-        } else {
-            text = format!("{}.{}", &text[..dot_pos + 1], trimmed);
-        }
+fn trim_decimal(value: f64, digits: usize) -> String {
+    let mut text = format!("{value:.precision$}", precision = digits);
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
     if text.is_empty() || text == "-0" {
         "0".to_string()
@@ -1886,11 +1880,15 @@ pub fn today_summary_text(
     date_label: &str,
     summary: &TodaySummary,
     tracking: &TrackingFlags,
+    sleep_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
     if tracking.sleep {
         lines.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        if !sleep_goal_line.is_empty() {
+            lines.push(format!("🌙 Goal: {sleep_goal_line}"));
+        }
     }
     if tracking.feeds {
         lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
@@ -2481,6 +2479,16 @@ pub fn build_insight_cards(
         .map(|(secs, _)| format_duration_short(secs))
         .unwrap_or_else(|| "—".to_string());
 
+    let feeds_week = events
+        .iter()
+        .filter(|event| {
+            (event.kind == "nursing" || event.kind == "bottle")
+                && event.started_at >= week_start
+                && event.started_at < week_end
+        })
+        .count() as f64;
+    let avg_feeds = feeds_week / days as f64;
+
     let week_bottles: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -2490,17 +2498,19 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let avg_bottle = if week_bottles.is_empty() {
-        "—".to_string()
+    let (avg_bottle, bottle_hint) = if week_bottles.is_empty() {
+        ("—".to_string(), "No bottle feeds".to_string())
     } else {
         let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
-        volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric)
+        let avg = volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric);
+        let hint = format!(
+            "{} bottle feed{} · {} total",
+            week_bottles.len(),
+            if week_bottles.len() == 1 { "" } else { "s" },
+            volume_ml_text(total_ml, metric)
+        );
+        (avg, hint)
     };
-    let bottle_hint = format!(
-        "{} bottle feed{}",
-        week_bottles.len(),
-        if week_bottles.len() == 1 { "" } else { "s" }
-    );
 
     let week_pumping: Vec<&Event> = events
         .iter()
@@ -2511,20 +2521,22 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let avg_pumping = if week_pumping.is_empty() {
-        "—".to_string()
+    let (avg_pumping, pumping_hint) = if week_pumping.is_empty() {
+        ("—".to_string(), "No pumping sessions".to_string())
     } else {
         let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
-        volume_ml_text(
+        let avg = volume_ml_text(
             (total_ml as f64 / week_pumping.len() as f64).round() as i64,
             metric,
-        )
+        );
+        let hint = format!(
+            "{} pumping session{} · {} total",
+            week_pumping.len(),
+            if week_pumping.len() == 1 { "" } else { "s" },
+            volume_ml_text(total_ml, metric)
+        );
+        (avg, hint)
     };
-    let pumping_hint = format!(
-        "{} pumping session{}",
-        week_pumping.len(),
-        if week_pumping.len() == 1 { "" } else { "s" }
-    );
 
     let diapers_week = events
         .iter()
@@ -2555,6 +2567,13 @@ pub fn build_insight_cards(
             label: "Avg wake window".to_string(),
             value: avg_wake,
             hint: "From logged sleeps".to_string(),
+        });
+    }
+    if tracking.feeds {
+        cards.push(InsightCard {
+            label: "Feeds / day".to_string(),
+            value: format!("{avg_feeds:.1}"),
+            hint: "Nursing + bottles, last 7 days".to_string(),
         });
     }
     if tracking.bottle {
@@ -2598,6 +2617,19 @@ mod tests {
             ended_at: end,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn decimal_formatting_uses_requested_precision() {
+        // Regression: format string must compile and produce clean decimals (no double dots / noise).
+        assert_eq!(input_volume_from_ml(100, false), "3.4");
+        assert_eq!(input_volume_from_ml(30, true), "30");
+        assert_eq!(input_weight_from_g(3200, false), "7.1");
+        assert_eq!(input_weight_from_g(3200, true), "3.2");
+        assert_eq!(input_length_from_mm(254, false), "10");
+        assert_eq!(input_length_from_mm(255, true), "25.5");
+        assert_eq!(input_temperature_from_c(37.0, false), "98.6");
+        assert_eq!(input_temperature_from_c(37.0, true), "37");
     }
 
     #[test]
@@ -3044,7 +3076,30 @@ mod tests {
             .find(|card| card.label == "Avg pumping")
             .expect("pumping card");
         assert_eq!(pumping.value, "105 ml");
-        assert_eq!(pumping.hint, "2 pumping sessions");
+        assert_eq!(pumping.hint, "2 pumping sessions · 210 ml total");
+    }
+
+    #[test]
+    fn insight_cards_include_feeds_per_day() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:00"), 0).unwrap()
+        };
+        let events = vec![
+            Event { id: 1, kind: "nursing".to_string(), started_at: day(17, 8), ended_at: Some(day(17, 8) + 600), ..Default::default() },
+            Event { id: 2, kind: "bottle".to_string(), started_at: day(17, 12), amount_ml: Some(120), ..Default::default() },
+            Event { id: 3, kind: "nursing".to_string(), started_at: day(16, 9), ended_at: Some(day(16, 9) + 600), ..Default::default() },
+            // Outside the 7-day window (8 days ago) - should not count.
+            Event { id: 4, kind: "bottle".to_string(), started_at: day(9, 9), amount_ml: Some(60), ..Default::default() },
+            // Solids are not counted as feeds.
+            Event { id: 5, kind: "solids".to_string(), started_at: day(17, 13), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string(), "solids".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let feeds = cards.iter().find(|card| card.label == "Feeds / day").expect("feeds card");
+        assert_eq!(feeds.value, "0.4"); // 3 feeds / 7 days
+        assert_eq!(feeds.hint, "Nursing + bottles, last 7 days");
     }
 
     #[test]
@@ -3406,9 +3461,10 @@ mod tests {
             "diaper".to_string(),
             "solids".to_string(),
         ]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "Day goal 12h · 2h done");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
+        assert!(text.contains("🌙 Goal: Day goal 12h · 2h done"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(text.contains("Solids: 2 (2 meals)"));
@@ -3421,7 +3477,7 @@ mod tests {
     fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
         let summary = TodaySummary::default();
         let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking);
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(!text.contains("No trackers enabled."));
     }

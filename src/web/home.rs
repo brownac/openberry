@@ -500,11 +500,14 @@ pub(crate) async fn build_home_view(
         && child.feed_interval_minutes.unwrap_or(0) > 0
     {
         let interval_minutes = child.feed_interval_minutes.unwrap_or(0);
-        let last_nursing_at = latest_nursing
-            .as_ref()
-            .map(|event| event.ended_at.unwrap_or(event.started_at));
-        // Bottle latest may not have been fetched above when bottle tracking is off.
-        let last_bottle_at = if last_bottle_at.is_some() || !tracking.bottle {
+        let last_nursing_at = if tracking.nursing {
+            latest_nursing
+                .as_ref()
+                .map(|event| event.ended_at.unwrap_or(event.started_at))
+        } else {
+            None
+        };
+        let last_bottle_at = if tracking.bottle {
             if last_bottle_at.is_some() {
                 last_bottle_at
             } else {
@@ -513,10 +516,11 @@ pub(crate) async fn build_home_view(
                     .map(|event| event.started_at)
             }
         } else {
-            last_bottle_at
+            None
         };
         let last_feed_at = [last_nursing_at, last_bottle_at].into_iter().flatten().max();
-        if active_nursing.is_some() {
+        let nursing_active = tracking.nursing && active_nursing.is_some();
+        if nursing_active {
             (
                 format!(
                     "Feeding now · next due {} after this feed",
@@ -547,15 +551,13 @@ pub(crate) async fn build_home_view(
         (String::new(), false)
     };
 
-    let mut today_summary_text = today_summary_text(
+    let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
         &summary,
         &tracking,
+        if tracking.sleep { sleep_goal_line.as_str() } else { "" },
     );
-    if tracking.sleep && !sleep_goal_line.is_empty() {
-        today_summary_text.push_str(&format!("\n🌙 Goal: {}", sleep_goal_line));
-    }
 
     Ok(HomeView {
         child_id: child.id,

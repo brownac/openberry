@@ -205,6 +205,7 @@
 {% endif %}
 
 <textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
+<span id="visit-link" data-origin-path="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}" hidden></span>
 {% if print_requested %}
 <script>window.addEventListener('load', function () { window.print(); });</script>
 {% endif %}

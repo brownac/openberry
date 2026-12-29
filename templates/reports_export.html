@@ -50,6 +50,9 @@
   <p class="field-hint">A print-friendly summary for a date range (last 3, 7, 14, or 30 days) to bring to a pediatrician visit.</p>
   <div class="export-actions">
     <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Open visit summary</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?range=7" download>Download last 7 days (.txt)</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?range=7" download>Download last 7 days (CSV)</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?range=7" download>Download last 7 days (JSON)</a>
   </div>
 </section>
 
@@ -63,6 +66,10 @@
     <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary (.txt)</a>
     <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
     <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=7" download>Last 7 days CSV</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=7" download>Last 7 days JSON</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=30" download>Last 30 days CSV</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=30" download>Last 30 days JSON</a>
     <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
     <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
   </div>
