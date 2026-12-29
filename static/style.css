@@ -100,16 +100,21 @@
   --hero-text-soft: #d8cff0;
   --hero-text-muted: #bfb2df;
   --ring-track: rgba(255, 255, 255, 0.14);
+  --glow-accent: #ede4ff;
+  --glow-accent-strong: #eadfff;
+  --glow-accent-soft: #ece2ff;
+  --glow-green: #e6f7ef;
+  --glow-green-soft: #e7f8ee;
   --bg-glow-app:
-    radial-gradient(1100px 560px at 100% -10%, #ede4ff 0, transparent 60%),
-    radial-gradient(800px 560px at -10% 100%, #e6f7ef 0, transparent 55%),
+    radial-gradient(1100px 560px at 100% -10%, var(--glow-accent) 0, transparent 60%),
+    radial-gradient(800px 560px at -10% 100%, var(--glow-green) 0, transparent 55%),
     var(--color-bg);
   --bg-glow-auth:
-    radial-gradient(800px 500px at 50% 0%, #eadfff 0, transparent 65%),
-    radial-gradient(700px 500px at 100% 100%, #e7f8ee 0, transparent 55%),
+    radial-gradient(800px 500px at 50% 0%, var(--glow-accent-strong) 0, transparent 65%),
+    radial-gradient(700px 500px at 100% 100%, var(--glow-green-soft) 0, transparent 55%),
     var(--color-bg);
   --bg-glow-offline:
-    radial-gradient(700px 500px at 50% 0%, #ece2ff 0, transparent 65%),
+    radial-gradient(700px 500px at 50% 0%, var(--glow-accent-soft) 0, transparent 65%),
     var(--color-bg);
   --skeleton-shimmer: linear-gradient(100deg, #ece4f8 40%, #f8f5ff 50%, #ece4f8 60%);
   --timeline-grid: #ece4f7;
@@ -243,6 +248,10 @@
   --art-size-sm: 88px;
   --dot-size: 8px;
   --dot-size-lg: 10px;
+  --hero-glow-offset-top: -120px;
+  --pull-refresh-offset: -56px;
+  --attachment-thumb-size: 96px;
+  --attachment-thumb-size-lg: 140px;
   --timeline-track-height: 32px;
   --timeline-block-height: 18px;
   --timeline-block-offset: 7px;
@@ -320,16 +329,21 @@
     --glass-bg-strong: rgba(31, 26, 43, 0.96);
     --glass-border: rgba(255, 255, 255, 0.08);
 
+    --glow-accent: rgba(113, 71, 255, 0.18);
+    --glow-accent-strong: rgba(113, 71, 255, 0.18);
+    --glow-accent-soft: rgba(113, 71, 255, 0.18);
+    --glow-green: rgba(63, 141, 104, 0.12);
+    --glow-green-soft: rgba(63, 141, 104, 0.12);
     --bg-glow-app:
-      radial-gradient(1100px 560px at 100% -10%, rgba(113, 71, 255, 0.18) 0, transparent 60%),
-      radial-gradient(800px 560px at -10% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      radial-gradient(1100px 560px at 100% -10%, var(--glow-accent) 0, transparent 60%),
+      radial-gradient(800px 560px at -10% 100%, var(--glow-green) 0, transparent 55%),
       var(--color-bg);
     --bg-glow-auth:
-      radial-gradient(800px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
-      radial-gradient(700px 500px at 100% 100%, rgba(63, 141, 104, 0.12) 0, transparent 55%),
+      radial-gradient(800px 500px at 50% 0%, var(--glow-accent-strong) 0, transparent 65%),
+      radial-gradient(700px 500px at 100% 100%, var(--glow-green-soft) 0, transparent 55%),
       var(--color-bg);
     --bg-glow-offline:
-      radial-gradient(700px 500px at 50% 0%, rgba(113, 71, 255, 0.18) 0, transparent 65%),
+      radial-gradient(700px 500px at 50% 0%, var(--glow-accent-soft) 0, transparent 65%),
       var(--color-bg);
 
     --skeleton-shimmer: linear-gradient(100deg, #2a2438 40%, #352d46 50%, #2a2438 60%);
@@ -1323,7 +1337,7 @@ input[type="radio"]:focus-visible {
   content: "";
   position: absolute;
   right: 8%;
-  top: -120px;
+  top: var(--hero-glow-offset-top);
   width: var(--hero-glow-size);
   height: var(--hero-glow-size);
   border-radius: var(--radius-circle);
@@ -2121,6 +2135,11 @@ button.tile .tile-plus {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   margin: var(--space-md) 0 0;
+}
+
+.empty-note a {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
 }
 
 /* ------------------------------------------------------------------ Dialogs */
@@ -4251,7 +4270,7 @@ button.tile .tile-plus {
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transform: translate3d(-50%, -56px, 0);
+  transform: translate3d(-50%, var(--pull-refresh-offset), 0);
   transition: transform var(--duration-base) var(--ease-standard), opacity var(--duration-base) var(--ease-standard);
 }
 
@@ -4569,8 +4588,8 @@ button.tile .tile-plus {
 
 .attachment-thumb {
   display: block;
-  width: 96px;
-  height: 96px;
+  width: var(--attachment-thumb-size);
+  height: var(--attachment-thumb-size);
   object-fit: cover;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-faint);
@@ -4582,8 +4601,8 @@ button.tile .tile-plus {
 }
 
 .photo-preview .attachment-thumb {
-  width: 140px;
-  height: 140px;
+  width: var(--attachment-thumb-size-lg);
+  height: var(--attachment-thumb-size-lg);
   margin-bottom: var(--space-xs);
 }
 
