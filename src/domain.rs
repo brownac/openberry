@@ -2173,13 +2173,15 @@ pub fn today_summary(
         } else if pump_ml > 0 {
             volume_ml_text(pump_ml, metric)
         } else {
-            format_duration_short(
-                pump_events
-                    .iter()
-                    .filter_map(|event| event.duration_minutes)
-                    .sum::<i64>()
-                    * 60,
-            )
+            let mins: i64 = pump_events
+                .iter()
+                .filter_map(|event| event.duration_minutes)
+                .sum();
+            if mins > 0 {
+                format_duration_short(mins * 60)
+            } else {
+                pump_events.len().to_string()
+            }
         },
         pumping_hint,
         solids: solid_events.len().to_string(),
@@ -3665,6 +3667,55 @@ mod tests {
         let none = today_summary(&[], day_start, day_end, now, true);
         assert_eq!(none.temperature, "--");
         assert_eq!(none.temperature_hint, "no readings yet");
+    }
+
+    #[test]
+    fn today_summary_pumping_shows_volume_duration_or_count() {
+        let day_start = 1_000_000;
+        let day_end = day_start + 86_400;
+        let now = day_start + 7_200;
+        let volume = vec![Event {
+            id: 1,
+            kind: "pumping".to_string(),
+            started_at: day_start + 600,
+            amount_ml: Some(120),
+            ..Default::default()
+        }];
+        let summary = today_summary(&volume, day_start, day_end, now, true);
+        assert_eq!(summary.pumping, "120 ml");
+        assert_eq!(summary.pumping_hint, "1 session · last 1h 50m ago");
+
+        let duration_only = vec![Event {
+            id: 2,
+            kind: "pumping".to_string(),
+            started_at: day_start + 600,
+            duration_minutes: Some(15),
+            ..Default::default()
+        }];
+        let summary = today_summary(&duration_only, day_start, day_end, now, true);
+        assert_eq!(summary.pumping, "15m");
+
+        let no_measure = vec![
+            Event {
+                id: 3,
+                kind: "pumping".to_string(),
+                started_at: day_start + 600,
+                ..Default::default()
+            },
+            Event {
+                id: 4,
+                kind: "pumping".to_string(),
+                started_at: day_start + 1_200,
+                ..Default::default()
+            },
+        ];
+        let summary = today_summary(&no_measure, day_start, day_end, now, true);
+        assert_eq!(summary.pumping, "2");
+        assert_eq!(summary.pumping_hint, "2 sessions · last 1h 40m ago");
+
+        let none = today_summary(&[], day_start, day_end, now, true);
+        assert_eq!(none.pumping, "0");
+        assert_eq!(none.pumping_hint, "no sessions yet");
     }
 
     #[test]
