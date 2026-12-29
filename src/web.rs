@@ -45,8 +45,8 @@ use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
 use insights::{export_insights_summary_txt, insights_page};
 use reports::{
-    export_csv, export_json, export_summary_txt, export_visit_summary_txt, reports_export_page,
-    reports_page, reports_visit_page,
+    export_csv, export_json, export_summary_txt, export_visit_csv, export_visit_json,
+    export_visit_summary_txt, reports_export_page, reports_page, reports_visit_page,
 };
 use settings::{
     change_password, delete_account, delete_child, join_family, remove_member, settings_page,
@@ -147,6 +147,8 @@ pub fn router(state: AppState) -> Router {
         .route("/reports/export", get(reports_export_page))
         .route("/reports/visit", get(reports_visit_page))
         .route("/reports/visit/summary.txt", get(export_visit_summary_txt))
+        .route("/reports/visit/export.csv", get(export_visit_csv))
+        .route("/reports/visit/export.json", get(export_visit_json))
         .route("/reports/summary.txt", get(export_summary_txt))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
