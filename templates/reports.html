@@ -13,6 +13,7 @@
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
     <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
+    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">Print day</button>
     <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Pediatrician summary</a>
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
   </div>
@@ -96,6 +97,8 @@
   <div class="card-head">
     <h2>24-hour timeline</h2>
     <span class="legend">
+      <span class="timeline-event-count">{{ reports.total_logs }} event{{ 's' if reports.total_logs != 1 else '' }}</span>
+      {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.solids or reports.tracking.diaper or reports.tracking.other %}<span aria-hidden="true">·</span>{% endif %}
       {% if reports.tracking.sleep %}<i class="dot dot-sleep"></i>Sleep {% endif %}
       {% if reports.tracking.feeds or reports.tracking.solids %}<i class="dot dot-nursing"></i>Feeds {% endif %}
       {% if reports.tracking.diaper %}<i class="dot dot-diaper"></i>Diapers {% endif %}
