@@ -190,7 +190,7 @@ pub fn input_temperature_to_c(value: f64, metric: bool) -> f64 {
 }
 
 fn trim_decimal(value: f64, digits: usize) -> String {
-    let mut text = format!("{value:.digits$}");
+    let mut text = format!("{value:.{digits}$}");
     if text.contains('.') {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
@@ -1407,22 +1407,26 @@ where
         .iter()
         .enumerate()
         .find_map(|(index, event)| field(event).map(|value| (index, value)))?;
-    let change = match events[index + 1..]
-        .iter()
-        .find_map(|event| field(event).map(|previous| (previous, event.started_at)))
-    {
-        Some((previous, previous_at)) => {
-            let when = local_dt(previous_at, offset).format("%b %-d").to_string();
-            if value == previous {
-                format!("No change since {when}")
-            } else {
-                match delta_text(value - previous, metric) {
-                    Some(text) => format!("{text} since {when}"),
-                    None => format!("No change since {when}"),
+    let change = if index + 1 < events.len() {
+        match events[index + 1..]
+            .iter()
+            .find_map(|event| field(event).map(|previous| (previous, event.started_at)))
+        {
+            Some((previous, previous_at)) => {
+                let when = local_dt(previous_at, offset).format("%b %-d").to_string();
+                if value == previous {
+                    format!("No change since {when}")
+                } else {
+                    match delta_text(value - previous, metric) {
+                        Some(text) => format!("{text} since {when}"),
+                        None => format!("No change since {when}"),
+                    }
                 }
             }
+            None => "First measurement".to_string(),
         }
-        None => "First measurement".to_string(),
+    } else {
+        "First measurement".to_string()
     };
     Some(GrowthMetric {
         label: label.to_string(),
