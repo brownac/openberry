@@ -62,6 +62,8 @@ pub(crate) struct ReportsView {
     pub(crate) week_bottle_total: String,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_diapers_avg: String,
+    pub(crate) week_diapers_wet: i64,
+    pub(crate) week_diapers_dirty: i64,
     pub(crate) week_pumping_total: i64,
     pub(crate) week_pumping_volume: String,
     pub(crate) week_solids_total: i64,
@@ -281,17 +283,26 @@ pub(crate) async fn build_reports_view(
 
     let (week_feeds_total, week_nursing_minutes, week_bottle_ml) =
         week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
-    let week_diapers_total = if tracking.diaper {
-        sleep_raw
+    let (week_diapers_total, week_diapers_wet, week_diapers_dirty) = if tracking.diaper {
+        let week_diapers: Vec<&Event> = sleep_raw
             .iter()
             .filter(|event| {
                 event.kind == "diaper"
                     && event.started_at >= week_start
                     && event.started_at < day_end
             })
-            .count() as i64
+            .collect();
+        let wet = week_diapers
+            .iter()
+            .filter(|event| matches!(event.subtype.as_deref(), Some("wet") | Some("both")))
+            .count() as i64;
+        let dirty = week_diapers
+            .iter()
+            .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
+            .count() as i64;
+        (week_diapers.len() as i64, wet, dirty)
     } else {
-        0
+        (0, 0, 0)
     };
     let (week_pumping_total, week_pumping_volume) = if tracking.pumping {
         let events: Vec<&Event> = sleep_raw
@@ -445,6 +456,8 @@ pub(crate) async fn build_reports_view(
         week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
         week_diapers_total,
         week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
+        week_diapers_wet,
+        week_diapers_dirty,
         week_pumping_total,
         week_pumping_volume,
         week_solids_total,
