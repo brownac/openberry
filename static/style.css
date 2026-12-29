@@ -217,6 +217,10 @@
   --duration-shimmer: 1.4s;
   --ease-standard: ease;
   --ease-in-out: ease-in-out;
+  --motion-lift: -1px;
+  --motion-lift-lg: -2px;
+  --motion-press: 0.96;
+  --motion-press-subtle: 0.99;
 
   /* Layout */
   --layout-app-max: 1360px;
@@ -263,6 +267,8 @@
   --select-max-width-sm: 190px;
   --export-menu-max-width-sm: 16rem;
   --ring-size: 150px;
+  --ring-size-md: 108px;
+  --ring-size-sm: 92px;
   --ring-inset: 22px;
   --bar-chart-height: 190px;
   --bar-track-max: 34px;
@@ -453,7 +459,7 @@ button, input, select, textarea {
 }
 
 .btn:hover {
-  transform: translateY(-1px);
+  transform: translateY(var(--motion-lift));
 }
 
 .btn-primary {
@@ -1314,7 +1320,7 @@ input[type="radio"]:focus-visible {
 
 .side-link:active,
 .bottom-link:active {
-  transform: scale(0.96);
+  transform: scale(var(--motion-press));
 }
 
 /* ------------------------------------------------------------------ SweetSpot */
@@ -1515,7 +1521,7 @@ input[type="radio"]:focus-visible {
 }
 
 .tile:hover {
-  transform: translateY(-2px);
+  transform: translateY(var(--motion-lift-lg));
   box-shadow: var(--shadow-hover);
 }
 
@@ -1530,7 +1536,7 @@ input[type="radio"]:focus-visible {
 }
 
 .tile:active {
-  transform: translateY(0) scale(0.99);
+  transform: translateY(0) scale(var(--motion-press-subtle));
 }
 
 .tile::after {
@@ -1627,8 +1633,8 @@ input[type="radio"]:focus-visible {
 
 button.tile .tile-plus {
   position: absolute;
-  top: var(--space-md);
-  right: var(--space-md);
+  top: var(--space-lg);
+  right: var(--space-lg);
   pointer-events: none;
 }
 
@@ -3899,7 +3905,7 @@ button.tile .tile-plus {
   }
 
   .ring {
-    --size: 108px;
+    --size: var(--ring-size-md);
   }
 
   .ring-inner {
@@ -3922,6 +3928,11 @@ button.tile .tile-plus {
     min-height: var(--tile-min-height);
     padding: var(--space-md);
     border-radius: var(--radius-lg);
+  }
+
+  button.tile .tile-plus {
+    top: var(--space-md);
+    right: var(--space-md);
   }
 
   .tile-wide {
@@ -4129,7 +4140,7 @@ button.tile .tile-plus {
   }
 
   .sweetspot .ring {
-    --size: 92px;
+    --size: var(--ring-size-sm);
   }
 
   .ring-label {
@@ -4139,6 +4150,11 @@ button.tile .tile-plus {
   .tile {
     min-height: var(--tile-min-height);
     padding: var(--space-sm);
+  }
+
+  button.tile .tile-plus {
+    top: var(--space-sm);
+    right: var(--space-sm);
   }
 
   .tile-title {
