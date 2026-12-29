@@ -3782,10 +3782,10 @@ button.tile .tile-plus {
 
 @media (max-width: 980px) {
   :root {
-    --page-pad-x: 20px;
-    --page-pad-top: 16px;
+    --page-pad-x: var(--space-lg);
+    --page-pad-top: var(--space-md);
     --page-pad-bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
-    --gap-section: 16px;
+    --gap-section: var(--space-md);
   }
 
   .app-shell {
@@ -3999,8 +3999,8 @@ button.tile .tile-plus {
 
 @media (max-width: 560px) {
   :root {
-    --card-pad: 20px;
-    --panel-pad: 12px;
+    --card-pad: var(--space-lg);
+    --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }
 
