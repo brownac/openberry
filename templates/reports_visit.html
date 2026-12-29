@@ -14,6 +14,8 @@
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-title="{{ selected_child.name }} · Visit summary" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">Share summary</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-link" data-copy-message="Visit link copied.">Copy link</button>
     <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Download summary</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Export range CSV</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?start={{ visit.start_date }}&end={{ visit.end_date }}" download>Export range JSON</a>
     <a class="btn btn-secondary btn-small" href="/reports?date={{ visit.end_date }}">Back to day</a>
   </div>
 </div>
