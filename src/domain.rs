@@ -2647,6 +2647,36 @@ pub fn build_insight_cards(
             hint: diaper_hint,
         });
     }
+    if tracking.solids {
+        let solids_week = events
+            .iter()
+            .filter(|event| {
+                event.kind == "solids"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count() as f64;
+        cards.push(InsightCard {
+            label: "Solids / day".to_string(),
+            value: format!("{:.1}", solids_week / days as f64),
+            hint: "Solid meals, last 7 days".to_string(),
+        });
+    }
+    if tracking.medicine {
+        let meds_week = events
+            .iter()
+            .filter(|event| {
+                event.kind == "medicine"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count() as f64;
+        cards.push(InsightCard {
+            label: "Medicine / day".to_string(),
+            value: format!("{:.1}", meds_week / days as f64),
+            hint: "Doses logged, last 7 days".to_string(),
+        });
+    }
     cards.push(InsightCard {
         label: "Logs this week".to_string(),
         value: total_logs.to_string(),
@@ -3192,6 +3222,30 @@ mod tests {
             .expect("avg sleep session card");
         assert_eq!(avg.value, "1h");
         assert_eq!(avg.hint, "2 completed sleeps");
+    }
+
+    #[test]
+    fn insight_cards_include_solids_and_medicine_per_day() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:00"), 0).unwrap()
+        };
+        let events = vec![
+            Event { id: 1, kind: "solids".to_string(), started_at: day(17, 8), label: Some("Banana".to_string()), ..Default::default() },
+            Event { id: 2, kind: "solids".to_string(), started_at: day(16, 12), label: Some("Oats".to_string()), ..Default::default() },
+            Event { id: 3, kind: "medicine".to_string(), started_at: day(17, 9), label: Some("Vitamin D".to_string()), ..Default::default() },
+            // Outside the 7-day window.
+            Event { id: 4, kind: "solids".to_string(), started_at: day(9, 9), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["solids".to_string(), "medicine".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let solids = cards.iter().find(|card| card.label == "Solids / day").expect("solids card");
+        assert_eq!(solids.value, "0.3"); // 2 / 7
+        assert_eq!(solids.hint, "Solid meals, last 7 days");
+        let meds = cards.iter().find(|card| card.label == "Medicine / day").expect("medicine card");
+        assert_eq!(meds.value, "0.1"); // 1 / 7
+        assert_eq!(meds.hint, "Doses logged, last 7 days");
     }
 
     #[test]
