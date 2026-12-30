@@ -54,7 +54,7 @@
     <div class="summary-card">
       <span class="today-label">Sleep</span>
       <strong>{{ visit.sleep_total }}</strong>
-      <small>{{ visit.sleep_avg }} avg/day</small>
+      <small>{{ visit.sleep_avg }} avg/day{% if visit.sleep_longest and visit.sleep_longest != "0m" %} · longest {{ visit.sleep_longest }}{% endif %}</small>
     </div>
     {% endif %}
     {% if visit.tracking.feeds %}

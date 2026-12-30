@@ -1046,6 +1046,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) sleep_total: String,
     pub(crate) sleep_avg: String,
+    pub(crate) sleep_longest: String,
     pub(crate) feed_total: i64,
     pub(crate) feed_avg: String,
     pub(crate) nursing_total: String,
@@ -1251,6 +1252,8 @@ pub(crate) async fn build_visit_summary_view(
     let sleep_total = if sleep_total_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_total_secs) };
     let sleep_avg_secs = if range_days > 0 { sleep_total_secs / range_days } else { 0 };
     let sleep_avg = if sleep_avg_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_avg_secs) };
+    let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, now);
+    let sleep_longest = if sleep_longest_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_longest_secs) };
 
     let feed_avg = format!("{}/day", format_avg(feed_total as f64, range_days));
     let diaper_avg = format!("{}/day", format_avg(diaper_total as f64, range_days));
@@ -1315,6 +1318,7 @@ pub(crate) async fn build_visit_summary_view(
         &tracking,
         &sleep_total,
         &sleep_avg,
+        &sleep_longest,
         feed_total,
         &feed_avg,
         &domain::format_minutes_short(nursing_minutes),
@@ -1349,6 +1353,7 @@ pub(crate) async fn build_visit_summary_view(
         tracking,
         sleep_total,
         sleep_avg,
+        sleep_longest,
         feed_total,
         feed_avg,
         nursing_total: domain::format_minutes_short(nursing_minutes),
@@ -1380,6 +1385,7 @@ fn build_visit_summary_text(
     tracking: &TrackingFlags,
     sleep_total: &str,
     sleep_avg: &str,
+    sleep_longest: &str,
     feed_total: i64,
     feed_avg: &str,
     nursing_total: &str,
@@ -1402,7 +1408,12 @@ fn build_visit_summary_text(
     lines.push(range_label.to_string());
     lines.push(String::new());
     if tracking.sleep {
-        lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day)"));
+        let longest = if sleep_longest.is_empty() || sleep_longest == "0m" {
+            String::new()
+        } else {
+            format!(" · Longest stretch {sleep_longest}")
+        };
+        lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day{longest})"));
     }
     if tracking.feeds {
         let mut feed_line = format!("Feeds: {feed_total} total ({feed_avg})");
@@ -2105,6 +2116,7 @@ mod tests {
             &tracking,
             "14h",
             "2h",
+            "4h 30m",
             0,
             "0/day",
             "0m",
@@ -2123,7 +2135,7 @@ mod tests {
         );
         assert!(text.contains("Pediatrician visit summary — Berry"));
         assert!(text.contains("Age: 3 months"));
-        assert!(text.contains("Sleep: 14h total (2h avg/day)"));
+        assert!(text.contains("Sleep: 14h total (2h avg/day · Longest stretch 4h 30m)"));
         assert!(text.contains("Diapers: 21 total (3/day)"));
         assert!(!text.contains("Feeds:"));
         assert!(!text.contains("Medicines:"));
@@ -2138,6 +2150,7 @@ mod tests {
             "3 months",
             "Mar 4, 2026 – Mar 10, 2026 (7 days)",
             &nursing_only,
+            "0m",
             "0m",
             "0m",
             5,
@@ -2166,6 +2179,7 @@ mod tests {
             "3 months",
             "Mar 4, 2026 – Mar 10, 2026 (7 days)",
             &bottle_only,
+            "0m",
             "0m",
             "0m",
             3,
