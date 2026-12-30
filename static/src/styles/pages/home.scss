@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--layout-aside);
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
 }
 
 .home-main {
@@ -441,7 +441,7 @@ button.tile .tile-plus {
 
 .chip-btn {
   min-height: var(--touch-target);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-strong);
   border-radius: var(--radius-pill);

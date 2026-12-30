@@ -75,7 +75,6 @@
   font-weight: var(--weight-heavy);
 }
 
-
 @include m.down(m.$tiny) {
   .bars {
     gap: var(--space-xs);

@@ -88,7 +88,7 @@
 .date-input {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   color: var(--color-text-strong);
   font: inherit;
@@ -102,7 +102,7 @@
 .date-pill {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   font-weight: var(--weight-heavy);
   font-size: var(--text-md);

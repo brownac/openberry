@@ -62,9 +62,3 @@
   margin: 0;
   text-align: center;
 }
-
-@include m.down(m.$phone) {
-  .auth-card {
-    padding: var(--card-pad);
-  }
-}

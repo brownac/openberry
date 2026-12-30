@@ -34,7 +34,7 @@ textarea {
      shrink to their container instead of forcing the page wider. */
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-field);
@@ -149,7 +149,7 @@ input[type="radio"]:focus-visible {
 .form-error {
   color: var(--status-error-text);
   background: var(--status-error-bg);
-  border: 1px solid var(--status-error-border);
+  border: var(--border-width) solid var(--status-error-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
   font-size: var(--text-sm);
@@ -202,7 +202,7 @@ input[type="radio"]:focus-visible {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-sm);
@@ -251,7 +251,7 @@ input[type="radio"]:focus-visible {
 
 .quick-picks button {
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   color: var(--color-text-strong);
   border-radius: var(--radius-pill);

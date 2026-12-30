@@ -33,7 +33,7 @@
 .growth-chart {
   margin: 0;
   padding: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-tint);
 }
@@ -192,7 +192,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto;
   gap: var(--space-sm);
-  align-items: end;
+  align-items: flex-end;
   margin-bottom: var(--space-md);
 }
 
@@ -213,7 +213,7 @@
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
   margin-bottom: var(--gap-section);
 }
 
