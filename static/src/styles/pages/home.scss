@@ -262,6 +262,7 @@ button.tile .tile-plus {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
+  min-height: var(--touch-target);
   border: 0;
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
@@ -439,6 +440,7 @@ button.tile .tile-plus {
 }
 
 .chip-btn {
+  min-height: var(--touch-target);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-strong);
