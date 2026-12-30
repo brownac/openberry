@@ -126,6 +126,8 @@ fn build_summary_text(
     if !totals.is_empty() {
         lines.push(String::new());
         lines.extend(totals);
+    } else if !tracking.any {
+        lines.push("No trackers enabled.".to_string());
     }
 
     if !day_events_asc.is_empty() {
@@ -2007,6 +2009,28 @@ mod tests {
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
+    }
+
+    #[test]
+    fn build_summary_text_shows_no_trackers_enabled_when_none_tracked() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::default();
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let empty: Vec<Event> = vec![];
+        let summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
+        let text = build_summary_text(
+            "Berry",
+            date,
+            &tracking,
+            &summary,
+            &empty,
+            0,
+            day_end,
+            true,
+            None,
+            "",
+        );
+        assert!(text.contains("No trackers enabled."));
     }
 
     #[test]
