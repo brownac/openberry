@@ -166,19 +166,37 @@
 .member-list .member-actions {
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-xs);
   margin-top: var(--space-xs);
 }
 
 .member-list .member-actions .inline-form {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-xs);
 }
 
+.member-list .member-actions > form {
+  min-width: 0;
+}
+
+.member-list .member-actions > form:not(.inline-form) {
+  flex: 0 0 auto;
+}
+
 .member-list .member-actions select {
+  flex: 1 1 auto;
+  min-width: 0;
   width: auto;
+}
+
+.member-list .member-actions .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .child-avatar {
@@ -446,5 +464,9 @@
   .inline-form {
     flex-direction: column;
     align-items: stretch;
+  }
+  .member-list .member-actions .inline-form {
+    flex-direction: row;
+    align-items: center;
   }
 }
