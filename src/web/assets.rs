@@ -153,6 +153,10 @@ pub(super) async fn static_asset(State(state): State<AppState>, Path(file): Path
             include_str!("../../static/htmx.min.js"),
             "text/javascript; charset=utf-8",
         ),
+        "undo-delete.js" => (
+            include_str!("../../static/undo-delete.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "icons.svg" => (include_str!("../../static/icons.svg"), "image/svg+xml"),
         _ => return (StatusCode::NOT_FOUND, "Not found").into_response(),
     };

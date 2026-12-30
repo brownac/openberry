@@ -40,8 +40,10 @@ test('caregiver can undo an accidental log delete before it is sent', async ({ p
   await expect(undoBar).toBeVisible();
   await expect(page.locator('.recent-list')).toContainText('Bottle'); // still visible during grace period
   await page.waitForTimeout(5500);
-  await expect(page.locator('.recent-list')).not.toContainText('Bottle');
+  await expect(page.locator('.recent-card')).toContainText('Nothing logged yet');
+  await expect(page.locator('.recent-list')).toHaveCount(0);
 
   await page.reload();
-  await expect(page.locator('.recent-list')).not.toContainText('Bottle');
+  await expect(page.locator('.recent-card')).toContainText('Nothing logged yet');
+  await expect(page.locator('.recent-list')).toHaveCount(0);
 });
