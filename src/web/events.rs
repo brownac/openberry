@@ -1074,6 +1074,20 @@ pub(super) struct DeleteQuery {
     next: Option<String>,
 }
 
+fn reports_redirect_target(date_raw: Option<&str>, q_raw: Option<&str>) -> String {
+    let mut path = match date_raw.and_then(parse_date) {
+        Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
+        None => "/reports".to_string(),
+    };
+    if let Some(q) = q_raw.map(str::trim).filter(|q| !q.is_empty()) {
+        let sep = if path.contains('?') { '&' } else { '?' };
+        path.push(sep);
+        path.push_str("q=");
+        path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
+    }
+    path
+}
+
 fn safe_next(raw: Option<&str>) -> String {
     raw.and_then(safe_local_path)
         .unwrap_or_else(|| "/app".to_string())
@@ -1234,12 +1248,7 @@ pub(super) async fn duplicate_event(
 
     let mode = query.mode.as_deref().unwrap_or("home");
     if mode == "reports" {
-        let date = query.date.as_deref().unwrap_or("");
-        let mut target = format!("/reports?date={date}");
-        if let Some(q) = query.q.as_deref().filter(|v| !v.trim().is_empty()) {
-            target.push_str("&q=");
-            target.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
-        }
+        let target = reports_redirect_target(query.date.as_deref(), query.q.as_deref());
         if is_htmx(&headers) {
             let mut response = StatusCode::OK.into_response();
             set_header(&mut response, "hx-redirect", &target);
@@ -1323,17 +1332,7 @@ pub(super) async fn delete_event(
             set_header(&mut response, "hx-refresh", "true");
             return response;
         }
-        let date = query.date.as_deref().and_then(parse_date);
-        let mut path = match date {
-            Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
-            None => "/reports".to_string(),
-        };
-        if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-            let sep = if path.contains('?') { '&' } else { '?' };
-            path.push(sep);
-            path.push_str("q=");
-            path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
-        }
+        let path = reports_redirect_target(query.date.as_deref(), query.q.as_deref());
         return Redirect::to(&path).into_response();
     }
 
@@ -1667,5 +1666,29 @@ mod tests {
         assert_eq!(event.ended_at, Some(now - 3600 + 15 * 60));
         assert_eq!(event.left_minutes, Some(10));
         assert_eq!(event.right_minutes, Some(5));
+    }
+
+    #[test]
+    fn reports_redirect_target_validates_date_and_encodes_query() {
+        assert_eq!(
+            super::reports_redirect_target(Some("2026-12-30"), Some("  bottle note  ")),
+            "/reports?date=2026-12-30&q=bottle+note"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some("not-a-date"), Some("milk")),
+            "/reports?q=milk"
+        );
+        assert_eq!(
+            super::reports_redirect_target(None, None),
+            "/reports"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some("2026-12-30"), Some("   ")),
+            "/reports?date=2026-12-30"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some(""), Some("q")),
+            "/reports?q=q"
+        );
     }
 }

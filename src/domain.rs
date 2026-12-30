@@ -2584,6 +2584,15 @@ pub fn build_insight_cards(
         );
         (format_duration_short(avg), hint)
     };
+    let (longest_sleep, longest_sleep_hint) = if completed_sleep_durations.is_empty() {
+        ("—".to_string(), "No completed sleeps".to_string())
+    } else {
+        let longest = completed_sleep_durations.iter().copied().max().unwrap_or(0);
+        (
+            format_duration_short(longest),
+            "Longest stretch in last 7 days".to_string(),
+        )
+    };
 
     let mut cards = Vec::new();
     if tracking.sleep {
@@ -2596,6 +2605,11 @@ pub fn build_insight_cards(
             label: "Avg sleep session".to_string(),
             value: avg_sleep_session,
             hint: avg_sleep_session_hint,
+        });
+        cards.push(InsightCard {
+            label: "Longest sleep".to_string(),
+            value: longest_sleep,
+            hint: longest_sleep_hint,
         });
         cards.push(InsightCard {
             label: "Avg naps / day".to_string(),
@@ -3134,6 +3148,30 @@ mod tests {
         let sleep_card = cards.iter().find(|card| card.label == "Avg sleep / day").unwrap();
         // 2 hours overlapped into the 7-day window => 2/7 = 0.2857h/day
         assert_eq!(sleep_card.value, "0.3h");
+    }
+
+    #[test]
+    fn insight_cards_include_longest_sleep_stretch() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32, m: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:{m:02}"), 0).unwrap()
+        };
+        let events = vec![
+            sleep(1, day(15, 13, 0), Some(day(15, 14, 30))), // 1h 30m nap
+            sleep(2, day(16, 1, 0), Some(day(16, 6, 15))),   // 5h 15m longest stretch
+            sleep(3, day(17, 9, 0), Some(day(17, 10, 0))),   // 1h
+            // Outside the 7-day window - should not count.
+            sleep(4, day(9, 1, 0), Some(day(9, 9, 0))),
+        ];
+        let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let longest = cards
+            .iter()
+            .find(|card| card.label == "Longest sleep")
+            .expect("longest sleep card");
+        assert_eq!(longest.value, "5h 15m");
+        assert_eq!(longest.hint, "Longest stretch in last 7 days");
     }
 
     #[test]
