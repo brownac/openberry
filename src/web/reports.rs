@@ -1047,6 +1047,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) sleep_total: String,
     pub(crate) sleep_avg: String,
     pub(crate) sleep_longest: String,
+    pub(crate) sleep_goal_line: String,
     pub(crate) feed_total: i64,
     pub(crate) feed_avg: String,
     pub(crate) nursing_total: String,
@@ -1254,6 +1255,11 @@ pub(crate) async fn build_visit_summary_view(
     let sleep_avg = if sleep_avg_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_avg_secs) };
     let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, now);
     let sleep_longest = if sleep_longest_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_longest_secs) };
+    let sleep_goal_line = if tracking.sleep {
+        domain::sleep_goal_targets_line(child).unwrap_or_default()
+    } else {
+        String::new()
+    };
 
     let feed_avg = format!("{}/day", format_avg(feed_total as f64, range_days));
     let diaper_avg = format!("{}/day", format_avg(diaper_total as f64, range_days));
@@ -1319,6 +1325,7 @@ pub(crate) async fn build_visit_summary_view(
         &sleep_total,
         &sleep_avg,
         &sleep_longest,
+        &sleep_goal_line,
         feed_total,
         &feed_avg,
         &domain::format_minutes_short(nursing_minutes),
@@ -1354,6 +1361,7 @@ pub(crate) async fn build_visit_summary_view(
         sleep_total,
         sleep_avg,
         sleep_longest,
+        sleep_goal_line,
         feed_total,
         feed_avg,
         nursing_total: domain::format_minutes_short(nursing_minutes),
@@ -1386,6 +1394,7 @@ fn build_visit_summary_text(
     sleep_total: &str,
     sleep_avg: &str,
     sleep_longest: &str,
+    sleep_goal_line: &str,
     feed_total: i64,
     feed_avg: &str,
     nursing_total: &str,
@@ -1414,6 +1423,9 @@ fn build_visit_summary_text(
             format!(" · Longest stretch {sleep_longest}")
         };
         lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day{longest})"));
+        if !sleep_goal_line.is_empty() {
+            lines.push(format!("Sleep goal: {sleep_goal_line}"));
+        }
     }
     if tracking.feeds {
         let mut feed_line = format!("Feeds: {feed_total} total ({feed_avg})");
@@ -2117,6 +2129,7 @@ mod tests {
             "14h",
             "2h",
             "4h 30m",
+            "",
             0,
             "0/day",
             "0m",
@@ -2140,6 +2153,7 @@ mod tests {
         assert!(!text.contains("Feeds:"));
         assert!(!text.contains("Medicines:"));
         assert!(!text.contains("Temperatures:"));
+        assert!(!text.contains("Sleep goal:"));
     }
 
     #[test]
@@ -2153,6 +2167,7 @@ mod tests {
             "0m",
             "0m",
             "0m",
+            "",
             5,
             "0.7/day",
             "2h 30m",
@@ -2182,6 +2197,7 @@ mod tests {
             "0m",
             "0m",
             "0m",
+            "",
             3,
             "0.4/day",
             "0m",
@@ -2201,5 +2217,64 @@ mod tests {
         assert!(text.contains("Feeds: 3 total (0.4/day)"));
         assert!(text.contains("Bottle 12 oz"));
         assert!(!text.contains("Nursing"));
+    }
+
+    #[test]
+    fn build_visit_summary_text_includes_sleep_goal_targets_when_set() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let text = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            "14h",
+            "2h",
+            "4h 30m",
+            "day 12h, night 10h",
+            0,
+            "0/day",
+            "0m",
+            "0 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Sleep: 14h total (2h avg/day · Longest stretch 4h 30m)"));
+        assert!(text.contains("Sleep goal: day 12h, night 10h"));
+
+        let no_goal = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            "14h",
+            "2h",
+            "4h 30m",
+            "",
+            0,
+            "0/day",
+            "0m",
+            "0 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(!no_goal.contains("Sleep goal:"));
     }
 }

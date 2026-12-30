@@ -27,6 +27,7 @@ fn build_insights_summary_text(
     sleep_enabled: bool,
     week_sleep_total: &str,
     week_sleep_avg: &str,
+    sleep_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("👶 {child_name} — Last 7 days ({age_label})"));
@@ -35,6 +36,9 @@ fn build_insights_summary_text(
     }
     if sleep_enabled && !week_sleep_total.is_empty() {
         lines.push(format!("😴 Sleep week: {week_sleep_total} total · {week_sleep_avg} avg/day"));
+    }
+    if sleep_enabled && !sleep_goal_line.is_empty() {
+        lines.push(format!("🌙 Sleep goal (7-day avg): {sleep_goal_line}"));
     }
     if lines.len() == 1 {
         lines.push("No tracked insights yet.".to_string());
@@ -163,6 +167,24 @@ pub(crate) async fn build_insights_view(
         .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date), None))
         .collect();
 
+    let sleep_goal_line = if tracking.sleep
+        && (child.sleep_goal_day_minutes.is_some() || child.sleep_goal_night_minutes.is_some())
+    {
+        let mut day_total = 0i64;
+        let mut night_total = 0i64;
+        for index in 0..7 {
+            let date = start_date + Duration::days(index);
+            let (ds, de) = day_bounds(date, offset);
+            let cap = now.min(de);
+            let (d, n) = domain::day_night_sleep_secs(&sleep_events, ds, cap);
+            day_total += d;
+            night_total += n;
+        }
+        domain::sleep_goal_line(child, day_total / 7, night_total / 7).unwrap_or_default()
+    } else {
+        String::new()
+    };
+
     let age_label = domain::age_label(&child.birth_date, today);
     let summary_text = build_insights_summary_text(
         &child.name,
@@ -171,6 +193,7 @@ pub(crate) async fn build_insights_view(
         tracking.sleep,
         &week_sleep_total,
         &week_sleep_avg,
+        &sleep_goal_line,
     );
 
     Ok(InsightsView {
@@ -292,4 +315,54 @@ async fn render_export_insights_summary_txt(
     );
     set_header(&mut response, "cache-control", "no-store");
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(label: &str, value: &str, hint: &str) -> InsightCard {
+        InsightCard {
+            label: label.to_string(),
+            value: value.to_string(),
+            hint: hint.to_string(),
+        }
+    }
+
+    #[test]
+    fn insights_summary_includes_sleep_goal_context_when_set() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            true,
+            "14h",
+            "2h",
+            "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
+        );
+        assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
+        assert!(text.contains(
+            "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
+        ));
+
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "");
+        assert!(!no_goal.contains("Sleep goal"));
+    }
+
+    #[test]
+    fn insights_summary_omits_sleep_goal_when_sleep_disabled() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            false,
+            "",
+            "",
+            "Day sleep 2h of 3h goal",
+        );
+        assert!(!text.contains("Sleep goal"));
+        assert!(!text.contains("Sleep week"));
+    }
 }
