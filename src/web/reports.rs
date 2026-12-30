@@ -56,6 +56,7 @@ pub(crate) struct ReportsView {
     pub(crate) week_range: String,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
+    pub(crate) week_sleep_avg_session: String,
     pub(crate) week_feeds_total: i64,
     pub(crate) week_feeds_avg: String,
     pub(crate) week_nursing_total: String,
@@ -365,7 +366,7 @@ pub(crate) async fn build_reports_view(
     } else {
         Vec::new()
     };
-    let (week_sleep_total, week_sleep_avg) = if tracking.sleep {
+    let (week_sleep_total, week_sleep_avg, week_sleep_avg_session) = if tracking.sleep {
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
@@ -384,9 +385,26 @@ pub(crate) async fn build_reports_view(
         } else {
             domain::format_duration_short(avg_secs)
         };
-        (total, avg)
+        let completed_durations: Vec<i64> = sleep_events
+            .iter()
+            .filter(|event| event.started_at >= week_start && event.started_at < day_end)
+            .filter_map(|event| event.ended_at.map(|end| (end - event.started_at).max(0)))
+            .filter(|secs| *secs > 0)
+            .collect();
+        let avg_session = if completed_durations.is_empty() {
+            "0m".to_string()
+        } else {
+            let avg_session_secs =
+                completed_durations.iter().sum::<i64>() / completed_durations.len() as i64;
+            if avg_session_secs <= 0 {
+                "0m".to_string()
+            } else {
+                domain::format_duration_short(avg_session_secs)
+            }
+        };
+        (total, avg, avg_session)
     } else {
-        (String::new(), String::new())
+        (String::new(), String::new(), String::new())
     };
 
     let now_pct = if selected_date == today {
@@ -450,6 +468,7 @@ pub(crate) async fn build_reports_view(
         week_range,
         week_sleep_total,
         week_sleep_avg,
+        week_sleep_avg_session,
         week_feeds_total,
         week_feeds_avg: format_avg_per_day(week_feeds_total, 7),
         week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
