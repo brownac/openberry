@@ -32,7 +32,7 @@ test('reports page keeps export actions on the export subpage only', async ({ pa
 
   const shareBtn = page.getByRole('button', { name: 'Share summary' });
   await expect(shareBtn).toBeVisible();
-  const downloadLink = page.getByRole('link', { name: 'Download summary (.txt)' });
+  const downloadLink = page.locator('a[href*="/reports/summary.txt?date="]').filter({ hasText: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
   await expect(downloadLink).toHaveAttribute('href', /\/reports\/summary\.txt\?date=/);
 
