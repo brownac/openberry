@@ -1505,7 +1505,6 @@ button, input, select, textarea {
   }
   .empty-card {
     margin: var(--space-xl) auto;
-    padding: var(--card-pad);
   }
 }
 @media (max-width: 440px) {
@@ -2962,11 +2961,6 @@ input[type=radio]:focus-visible {
   text-align: center;
 }
 
-@media (max-width: 560px) {
-  .auth-card {
-    padding: var(--card-pad);
-  }
-}
 /* ------------------------------------------------------------------ Home */
 .home-grid {
   display: grid;
@@ -3865,10 +3859,6 @@ button.tile .tile-plus {
   transform: scale(1);
 }
 
-.push-details summary:hover {
-  color: var(--color-accent-hover);
-}
-
 .notification-list {
   list-style: none;
   margin: 0;
@@ -3991,6 +3981,10 @@ button.tile .tile-plus {
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
   color: var(--color-accent);
+}
+
+.push-details summary:hover {
+  color: var(--color-accent-hover);
 }
 
 .push-rules {
