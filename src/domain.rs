@@ -1836,6 +1836,23 @@ pub fn sleep_goal_line(child: &Child, day_secs: i64, night_secs: i64) -> Option<
     }
 }
 
+/// Formats the child's configured sleep goal targets (no progress), for multi-day summaries.
+/// Returns `None` when the child has no goals set.
+pub fn sleep_goal_targets_line(child: &Child) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(goal) = child.sleep_goal_day_minutes {
+        parts.push(format!("day {}", format_minutes_short(goal)));
+    }
+    if let Some(goal) = child.sleep_goal_night_minutes {
+        parts.push(format!("night {}", format_minutes_short(goal)));
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(", "))
+    }
+}
+
 fn event_overlaps_day(event: &Event, day_start: i64, day_end: i64, now: i64) -> bool {
     if event.kind == "sleep" {
         let end = event.ended_at.unwrap_or(now);
@@ -3064,6 +3081,36 @@ mod tests {
         child.sleep_goal_day_minutes = None;
         child.sleep_goal_night_minutes = None;
         assert_eq!(sleep_goal_line(&child, day, night), None);
+    }
+
+    #[test]
+    fn sleep_goal_targets_line_formats_configured_goals() {
+        let mut child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: Some(720),
+            sleep_goal_night_minutes: Some(600),
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+        };
+        assert_eq!(
+            sleep_goal_targets_line(&child).as_deref(),
+            Some("day 12h, night 10h")
+        );
+        child.sleep_goal_night_minutes = None;
+        assert_eq!(sleep_goal_targets_line(&child).as_deref(), Some("day 12h"));
+        child.sleep_goal_day_minutes = None;
+        child.sleep_goal_night_minutes = Some(630);
+        assert_eq!(
+            sleep_goal_targets_line(&child).as_deref(),
+            Some("night 10h 30m")
+        );
+        child.sleep_goal_night_minutes = None;
+        assert_eq!(sleep_goal_targets_line(&child), None);
     }
 
     #[test]
