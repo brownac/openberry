@@ -21,7 +21,7 @@
   gap: var(--space-2xl);
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
-  border-right: 1px solid var(--glass-border);
+  border-right: var(--border-width) solid var(--glass-border);
 }
 
 .side-links {
@@ -135,7 +135,7 @@
 .child-switch select {
   width: auto;
   max-width: var(--select-max-width);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
   font-weight: var(--weight-heavy);
@@ -157,7 +157,7 @@
 .offline-pill {
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
-  border: 1px solid var(--status-warning-border);
+  border: var(--border-width) solid var(--status-warning-border);
   border-radius: var(--radius-pill);
   padding: var(--space-2xs) var(--space-xs);
   font-size: var(--text-xs);

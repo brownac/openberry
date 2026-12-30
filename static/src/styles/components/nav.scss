@@ -124,7 +124,7 @@
     padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + env(safe-area-inset-bottom));
     background: var(--glass-bg-strong);
     backdrop-filter: var(--glass-blur);
-    border-top: 1px solid var(--color-border-faint);
+    border-top: var(--border-width) solid var(--color-border-faint);
   }
   .bottom-link {
     flex: 1 1 0;

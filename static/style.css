@@ -179,6 +179,7 @@
   --radius-pill: 999px;
   --radius-circle: 50%;
   /* Borders */
+  --border-width: 1px;
   --border-width-strong: 2px;
   /* Shadows */
   --shadow-xs: 0 4px 12px rgba(40, 25, 80, 0.06);
@@ -489,7 +490,7 @@ button, input, select, textarea {
   gap: var(--space-2xl);
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
-  border-right: 1px solid var(--glass-border);
+  border-right: var(--border-width) solid var(--glass-border);
 }
 
 .side-links {
@@ -603,7 +604,7 @@ button, input, select, textarea {
 .child-switch select {
   width: auto;
   max-width: var(--select-max-width);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
   font-weight: var(--weight-heavy);
@@ -625,7 +626,7 @@ button, input, select, textarea {
 .offline-pill {
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
-  border: 1px solid var(--status-warning-border);
+  border: var(--border-width) solid var(--status-warning-border);
   border-radius: var(--radius-pill);
   padding: var(--space-2xs) var(--space-xs);
   font-size: var(--text-xs);
@@ -741,7 +742,7 @@ button, input, select, textarea {
   justify-content: center;
   gap: var(--gap-inline);
   min-height: var(--touch-target);
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
   font-weight: var(--weight-heavy);
@@ -792,7 +793,7 @@ button, input, select, textarea {
 .account-delete-form {
   margin-top: var(--space-sm);
   padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
+  border-top: var(--border-width) solid var(--color-border);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -856,7 +857,7 @@ button, input, select, textarea {
   height: var(--icon-btn-size);
   flex: 0 0 auto;
   border-radius: var(--radius-circle);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-muted);
   display: inline-flex;
@@ -940,13 +941,13 @@ button, input, select, textarea {
 
 .alert-error {
   background: var(--status-error-bg);
-  border: 1px solid var(--status-error-border);
+  border: var(--border-width) solid var(--status-error-border);
   color: var(--status-error-text);
 }
 
 .alert-success {
   background: var(--status-success-bg);
-  border: 1px solid var(--status-success-border);
+  border: var(--border-width) solid var(--status-success-border);
   color: var(--status-success-text);
 }
 
@@ -963,7 +964,7 @@ button, input, select, textarea {
 /* ------------------------------------------------------------------ Cards */
 .card {
   background: var(--color-card);
-  border: 1px solid var(--color-card-border);
+  border: var(--border-width) solid var(--color-card-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-md);
   padding: var(--card-pad);
@@ -1102,7 +1103,7 @@ button, input, select, textarea {
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--row-pad-y) 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .recent-item:last-child {
@@ -1218,7 +1219,7 @@ button, input, select, textarea {
   border-radius: var(--radius-xl);
   padding: var(--card-pad);
   background: var(--status-tip-bg);
-  border: 1px solid var(--status-tip-border);
+  border: var(--border-width) solid var(--status-tip-border);
 }
 
 .tip-card p {
@@ -1259,7 +1260,7 @@ button, input, select, textarea {
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-lg);
   background: var(--color-card);
-  border: 1px solid var(--color-card-border);
+  border: var(--border-width) solid var(--color-card-border);
   box-shadow: var(--shadow-md);
 }
 
@@ -1496,6 +1497,7 @@ button, input, select, textarea {
 .empty-card p {
   margin: 0;
   font-size: var(--text-md);
+  line-height: var(--leading-body);
   color: var(--color-text-muted);
 }
 
@@ -1505,7 +1507,6 @@ button, input, select, textarea {
   }
   .empty-card {
     margin: var(--space-xl) auto;
-    padding: var(--card-pad);
   }
 }
 @media (max-width: 440px) {
@@ -1547,7 +1548,7 @@ textarea {
      shrink to their container instead of forcing the page wider. */
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-field);
@@ -1662,7 +1663,7 @@ input[type=radio]:focus-visible {
 .form-error {
   color: var(--status-error-text);
   background: var(--status-error-bg);
-  border: 1px solid var(--status-error-border);
+  border: var(--border-width) solid var(--status-error-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
   font-size: var(--text-sm);
@@ -1715,7 +1716,7 @@ input[type=radio]:focus-visible {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-sm);
@@ -1764,7 +1765,7 @@ input[type=radio]:focus-visible {
 
 .quick-picks button {
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   color: var(--color-text-strong);
   border-radius: var(--radius-pill);
@@ -1833,7 +1834,7 @@ input[type=radio]:focus-visible {
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--row-pad-y) 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .log-actions {
@@ -1900,7 +1901,7 @@ input[type=radio]:focus-visible {
   width: auto;
   min-width: 0;
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
   background: var(--color-field);
@@ -2028,7 +2029,7 @@ input[type=radio]:focus-visible {
     padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + env(safe-area-inset-bottom));
     background: var(--glass-bg-strong);
     backdrop-filter: var(--glass-blur);
-    border-top: 1px solid var(--color-border-faint);
+    border-top: var(--border-width) solid var(--color-border-faint);
   }
   .bottom-link {
     flex: 1 1 0;
@@ -2243,7 +2244,7 @@ input[type=radio]:focus-visible {
 .date-input {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   background: var(--color-field);
   color: var(--color-text-strong);
   font: inherit;
@@ -2257,7 +2258,7 @@ input[type=radio]:focus-visible {
 .date-pill {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   font-weight: var(--weight-heavy);
   font-size: var(--text-md);
@@ -2334,7 +2335,7 @@ input[type=radio]:focus-visible {
   height: var(--attachment-thumb-size);
   object-fit: cover;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-faint);
+  border: var(--border-width) solid var(--color-border-faint);
   background: var(--color-field);
 }
 
@@ -2388,7 +2389,7 @@ input[type=radio]:focus-visible {
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
   background: var(--glass-bg-strong);
   box-shadow: var(--shadow-sm);
@@ -2440,7 +2441,7 @@ input[type=radio]:focus-visible {
 .offline-queue {
   margin: 0 var(--space-md) var(--space-sm);
   padding: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-tint);
   display: flex;
@@ -2962,17 +2963,12 @@ input[type=radio]:focus-visible {
   text-align: center;
 }
 
-@media (max-width: 560px) {
-  .auth-card {
-    padding: var(--card-pad);
-  }
-}
 /* ------------------------------------------------------------------ Home */
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--layout-aside);
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
 }
 
 .home-main {
@@ -3408,7 +3404,7 @@ button.tile .tile-plus {
 
 .chip-btn {
   min-height: var(--touch-target);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-strong);
   border-radius: var(--radius-pill);
@@ -3528,7 +3524,7 @@ button.tile .tile-plus {
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--row-pad-y) 0;
-  border-top: 1px solid var(--color-border);
+  border-top: var(--border-width) solid var(--color-border);
   font-size: var(--text-md);
   text-transform: capitalize;
 }
@@ -3608,7 +3604,7 @@ button.tile .tile-plus {
 .growth-chart {
   margin: 0;
   padding: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-tint);
 }
@@ -3773,7 +3769,7 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto;
   gap: var(--space-sm);
-  align-items: end;
+  align-items: flex-end;
   margin-bottom: var(--space-md);
 }
 
@@ -3794,7 +3790,7 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
   margin-bottom: var(--gap-section);
 }
 
@@ -3828,7 +3824,7 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
 }
 
 .push-check input[type=checkbox] {
@@ -3944,7 +3940,7 @@ button.tile .tile-plus {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-field);
@@ -3975,7 +3971,7 @@ button.tile .tile-plus {
 }
 
 .push-details {
-  border-top: 1px solid var(--color-border);
+  border-top: var(--border-width) solid var(--color-border);
   padding-top: var(--space-sm);
 }
 
@@ -4005,7 +4001,7 @@ button.tile .tile-plus {
   justify-content: space-between;
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -4062,7 +4058,7 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
 }
 
 .reports-grid > :only-child {
@@ -4116,7 +4112,7 @@ button.tile .tile-plus {
   min-width: var(--export-menu-min-width);
   max-width: 100%;
   padding: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
@@ -4147,15 +4143,11 @@ button.tile .tile-plus {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  align-items: end;
+  align-items: flex-end;
 }
 
 .visit-range-field {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2xs);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
 }
 
 .visit-totals {
@@ -4178,7 +4170,7 @@ button.tile .tile-plus {
   padding: var(--space-sm) var(--space-xs);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .visit-table thead th {
@@ -4219,11 +4211,11 @@ button.tile .tile-plus {
   }
   .visit-table tr {
     padding: var(--space-sm) 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: var(--border-width) solid var(--color-border);
   }
   .visit-table tbody th,
   .visit-table td {
-    border-bottom: none;
+    border-bottom: 0;
     padding: var(--space-3xs) 0;
   }
   .visit-table td::before {
@@ -4240,7 +4232,7 @@ button.tile .tile-plus {
   padding: var(--space-xs);
   border-radius: var(--radius-pill);
   background: var(--glass-bg-soft);
-  border: 1px solid var(--color-card-border);
+  border: var(--border-width) solid var(--color-card-border);
   box-shadow: var(--shadow-md);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -4286,7 +4278,7 @@ button.tile .tile-plus {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-section);
-  align-items: start;
+  align-items: flex-start;
 }
 
 .card-wide {
@@ -4338,7 +4330,7 @@ button.tile .tile-plus {
   overflow-wrap: anywhere;
   padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-sm);
-  border: 1px dashed var(--color-border-strong);
+  border: var(--border-width) dashed var(--color-border-strong);
   background: var(--color-surface);
   font-family: var(--font-mono);
   font-size: var(--text-xl);
@@ -4478,7 +4470,7 @@ button.tile .tile-plus {
   height: var(--attachment-thumb-size);
   object-fit: cover;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-faint);
+  border: var(--border-width) solid var(--color-border-faint);
   background: var(--color-field);
 }
 
@@ -4486,7 +4478,7 @@ button.tile .tile-plus {
 .join-details {
   margin-top: var(--space-md);
   padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 .backup-restore-details summary,
@@ -4590,7 +4582,7 @@ button.tile .tile-plus {
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-field);
   cursor: pointer;
