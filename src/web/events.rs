@@ -1304,11 +1304,28 @@ pub(super) async fn delete_event(
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     }
-    // The attachment row is removed by delete_event. Remove the file only
-    // after the event delete succeeded so a failed delete never strands a
-    // photo record pointing at a missing file.
-    if let Some(name) = photo_name {
-        let _ = db::delete_event_photo(&conn, user.family_id, id).await;
+    // Remove the attachment row after the event row is gone so a failed event
+    // delete cannot orphan the photo record. If the row was already removed
+    // (for example by a foreign-key cascade), fall back to the name we read
+    // before deletion, but only when no attachment row remains.
+    let removed_photo_row = if photo_name.is_some() {
+        db::delete_event_photo(&conn, user.family_id, id)
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let photo_row_still_exists = if photo_name.is_some() && removed_photo_row.is_none() {
+        db::get_event_photo(&conn, user.family_id, id)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+    } else {
+        false
+    };
+    if let Some(name) = photo_file_to_remove(photo_name, removed_photo_row, photo_row_still_exists) {
         crate::storage::delete_photo_file(&name);
     }
     push::cancel_for_event(&state.db, user.family_id, id, "superseded by delete").await;
@@ -1355,6 +1372,25 @@ pub(super) async fn delete_event(
         }
     } else {
         Redirect::to("/app").into_response()
+    }
+}
+
+fn photo_file_to_remove(
+    photo_name_before_delete: Option<String>,
+    removed_row_name: Option<String>,
+    row_still_exists: bool,
+) -> Option<String> {
+    match photo_name_before_delete {
+        None => None,
+        Some(name) => {
+            if let Some(removed) = removed_row_name {
+                Some(removed)
+            } else if row_still_exists {
+                None
+            } else {
+                Some(name)
+            }
+        }
     }
 }
 
@@ -1628,6 +1664,23 @@ mod tests {
             .unwrap();
         assert_eq!(event.kind, "activity");
         assert_eq!(event.label.as_deref(), Some("Tummy time"));
+    }
+
+    #[test]
+    fn photo_file_to_remove_uses_fallback_when_row_already_gone() {
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), None, false),
+            Some("a.jpg".to_string())
+        );
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), Some("a.jpg".to_string()), false),
+            Some("a.jpg".to_string())
+        );
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), None, true),
+            None
+        );
+        assert_eq!(super::photo_file_to_remove(None, None, false), None);
     }
 
     #[test]
