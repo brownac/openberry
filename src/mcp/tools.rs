@@ -582,8 +582,16 @@ pub fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             "delete_event",
-            "Delete one log entry permanently.",
-            schema(json!({ "event_id": { "type": "integer" } }), &["event_id"]),
+            "Delete one log entry permanently. Optionally filter by kind and/or child_id to delete multiple matching events.",
+            schema(
+                json!({
+                    "event_id": { "type": "integer" },
+                    "kind": { "type": "string" },
+                    "child_id": { "type": "integer" },
+                    "utc_offset_minutes": utc_offset_prop(),
+                }),
+                &[]
+            ),
             false,
             true,
         ),
@@ -1845,39 +1853,109 @@ pub async fn call_tool(
             ))
         }
         "delete_event" => {
-            let event_id = args.required_integer("event_id")?;
-            let existing = db::get_event(&conn, user.family_id, event_id)
-                .await
-                .map_err(|_| "database error".to_string())?;
-            let existing_child = match &existing {
-                Some(event) => db::get_child(&conn, user.family_id, event.child_id)
+            let event_id = args.integer("event_id")?;
+            let kind = args.string("kind")?;
+            let child_id = args.integer("child_id")?;
+
+            // Validate that at least one filter is provided
+            if event_id.is_none() && (kind.is_none() || child_id.is_none()) {
+                return Err("Either event_id, or both kind and child_id must be provided.".to_string());
+            }
+
+            // If event_id is provided, delete by ID (existing behavior)
+            if let Some(eid) = event_id {
+                let existing = db::get_event(&conn, user.family_id, eid)
                     .await
-                    .map_err(|_| "database error".to_string())?,
-                None => None,
-            };
-            let deleted = db::delete_event(&conn, user.family_id, event_id)
-                .await
-                .map_err(|_| "database error".to_string())?;
-            if !deleted {
-                return Err(format!("Log entry {event_id} not found."));
+                    .map_err(|_| "database error".to_string())?;
+                let existing_child = match &existing {
+                    Some(event) => db::get_child(&conn, user.family_id, event.child_id)
+                        .await
+                        .map_err(|_| "database error".to_string())?,
+                    None => None,
+                };
+                let deleted = db::delete_event(&conn, user.family_id, eid)
+                    .await
+                    .map_err(|_| "database error".to_string())?;
+                if !deleted {
+                    return Err(format!("Log entry {eid} not found."));
+                }
+                push::cancel_for_event(db, user.family_id, eid, "superseded by delete").await;
+                if let (Some(existing), Some(child)) = (&existing, &existing_child) {
+                    push::enqueue_for_event(
+                        db,
+                        existing,
+                        &child.name,
+                        push::ACTION_DELETED,
+                        push::SOURCE_MCP,
+                        None,
+                        now,
+                    )
+                    .await;
+                }
+                Ok((
+                    format!("Deleted log entry {eid}."),
+                    json!({ "deleted": true, "event_id": eid }),
+                ))
+            } else {
+                // Delete by kind and child_id filter
+                let kind = kind.unwrap();
+                let child_id = child_id.unwrap();
+
+                // Verify the child belongs to this family
+                let child = db::get_child(&conn, user.family_id, child_id)
+                    .await
+                    .map_err(|_| "database error".to_string())?
+                    .ok_or_else(|| format!("Child {child_id} not found in this family."))?;
+
+                // Find all events for this child
+                let all_events = db::events_for_child(&conn, user.family_id, child_id)
+                    .await
+                    .map_err(|_| "database error".to_string())?;
+
+                let matching_events: Vec<_> = all_events
+                    .iter()
+                    .filter(|e| e.kind == kind)
+                    .collect();
+
+                if matching_events.is_empty() {
+                    return Err(format!("No events of kind '{kind}' found for child {child_id}."));
+                }
+
+                let mut deleted_count = 0;
+                for event in &matching_events {
+                    let del = db::delete_event(&conn, user.family_id, event.id)
+                        .await
+                        .map_err(|_| "database error".to_string())?;
+                    if del {
+                        deleted_count += 1;
+                    }
+                    push::cancel_for_event(db, user.family_id, event.id, "superseded by delete").await;
+                }
+
+                // Enqueue DELETE notifications for each deleted event
+                for event in &matching_events {
+                    if let Some(c) = db::get_child(&conn, user.family_id, event.child_id)
+                        .await
+                        .map_err(|_| "database error".to_string())?
+                    {
+                        push::enqueue_for_event(
+                            db,
+                            event,
+                            &c.name,
+                            push::ACTION_DELETED,
+                            push::SOURCE_MCP,
+                            None,
+                            now,
+                        )
+                        .await;
+                    }
+                }
+
+                Ok((
+                    format!("Deleted {} events of kind '{}' for child {}.", deleted_count, kind, child.name),
+                    json!({ "deleted": deleted_count > 0, "kind": kind, "child_id": child_id, "deleted_count": deleted_count }),
+                ))
             }
-            push::cancel_for_event(db, user.family_id, event_id, "superseded by delete").await;
-            if let (Some(existing), Some(child)) = (&existing, &existing_child) {
-                push::enqueue_for_event(
-                    db,
-                    existing,
-                    &child.name,
-                    push::ACTION_DELETED,
-                    push::SOURCE_MCP,
-                    None,
-                    now,
-                )
-                .await;
-            }
-            Ok((
-                format!("Deleted log entry {event_id}."),
-                json!({ "deleted": true, "event_id": event_id }),
-            ))
         }
 
         // --- timers --------------------------------------------------------
