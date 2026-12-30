@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('insights and home offer copyable links', async ({ page }) => {
+test('home and insights link to export & share instead of inline copy actions', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/');
@@ -16,17 +16,17 @@ test('insights and home offer copyable links', async ({ page }) => {
   await page.getByRole('button', { name: 'Add child' }).click();
   await expect(page).toHaveURL(/\/app$/);
 
-  // Home "Today so far" has a copy-link to the reports page.
-  const homeCopyLink = page.getByRole('button', { name: 'Copy link' });
-  await expect(homeCopyLink).toBeVisible();
-  await expect(homeCopyLink).toHaveAttribute('data-copy', '#today-report-link');
-  await expect(page.locator('#today-report-link')).toHaveAttribute('data-origin-path', '/reports');
+  // Home "Today so far" links to the export & share page (no inline copy buttons).
+  const homeExportLink = page.getByRole('link', { name: 'Export & share' });
+  await expect(homeExportLink).toBeVisible();
+  await expect(homeExportLink).toHaveAttribute('href', '/reports/export');
+  await expect(page.locator('[data-copy="#today-report-link"]')).toHaveCount(0);
 
-  // Insights page has a copy-link to the insights page.
+  // Insights links to the export & share page (no inline copy buttons).
   await page.goto('/insights');
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
-  const insightsCopyLink = page.getByRole('button', { name: 'Copy link' });
-  await expect(insightsCopyLink).toBeVisible();
-  await expect(insightsCopyLink).toHaveAttribute('data-copy', '#insights-link');
-  await expect(page.locator('#insights-link')).toHaveAttribute('data-origin-path', '/insights');
+  const insightsExportLink = page.getByRole('link', { name: 'Export & share' });
+  await expect(insightsExportLink).toBeVisible();
+  await expect(insightsExportLink).toHaveAttribute('href', '/reports/export#insights-share');
+  await expect(page.locator('[data-copy="#insights-link"]')).toHaveCount(0);
 });
