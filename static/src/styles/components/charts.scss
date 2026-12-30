@@ -75,11 +75,6 @@
   font-weight: var(--weight-heavy);
 }
 
-@include m.down(m.$small) {
-  .bars {
-    height: var(--bar-chart-height);
-  }
-}
 
 @include m.down(m.$tiny) {
   .bars {
