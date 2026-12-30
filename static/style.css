@@ -1920,13 +1920,9 @@ input[type=radio]:focus-visible {
 /* ------------------------------------------------------------------ App navigation */
 /* Tabs switch optimistically (see app.js): the highlight, URL and a skeleton
    update on tap, then the real page fragment replaces the skeleton. */
-.content:focus {
-  outline: none;
-}
-
+.content:focus,
 .content:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-offset);
+  outline: none;
 }
 
 .content > * {
