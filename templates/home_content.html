@@ -253,7 +253,7 @@
                 <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
               </form>
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-              <form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Delete this log?">
+              <form data-delete-log-form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML">
                 <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
               </form>
             </div>
