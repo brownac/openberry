@@ -16,11 +16,16 @@ test('home shows a copyable today summary', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Add child' }).click();
   await expect(page).toHaveURL(/\/app$/);
 
-  const summary = page.locator('#today-summary-text');
-  await expect(summary).toHaveText(/Berry — Today so far/);
-  await expect(summary).toHaveText(/Sleep:/);
-  await expect(summary).toHaveText(/Feeds:/);
+  const todayCard = page.locator('.today-card');
+  await todayCard.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export/);
 
-  await page.getByRole('button', { name: 'Copy summary' }).click();
-  await expect(page.locator('#toast')).toContainText("Today's summary copied.");
+  const summary = page.locator('#report-summary-text');
+  const text = await summary.inputValue();
+  expect(text).toContain('Berry —');
+  expect(text).toContain('Sleep:');
+  expect(text).toContain('Feeds:');
+
+  await page.getByRole('button', { name: 'Share summary' }).click();
+  await expect(page.locator('#toast')).toContainText('Day summary copied.');
 });

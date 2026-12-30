@@ -1,7 +1,7 @@
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     Extension,
 };
 use chrono::Duration;
@@ -10,7 +10,7 @@ use minijinja::{context, value::Serde};
 use serde::Serialize;
 
 use super::error::{render, AppError};
-use super::helpers::{maybe_fragment, pick_selected_child};
+use super::helpers::{maybe_fragment, pick_selected_child, set_header};
 use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
@@ -233,4 +233,63 @@ pub(super) async fn render_insights_page(
     };
     let html = maybe_fragment(headers, render(state, "insights.html", ctx)?);
     Ok((status, Html(html)).into_response())
+}
+
+pub(super) async fn export_insights_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_insights_summary_txt(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_insights_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let slug: String = {
+        let cleaned: String = child
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let cleaned = cleaned
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if cleaned.is_empty() {
+            "openberry".to_string()
+        } else {
+            format!("openberry-{cleaned}")
+        }
+    };
+    let filename = format!("{slug}-insights-7-days.txt");
+    let mut response = (StatusCode::OK, insights.summary_text).into_response();
+    set_header(&mut response, "content-type", "text/plain; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!("attachment; filename=\"{filename}\""),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
 }

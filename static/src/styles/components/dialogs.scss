@@ -1,0 +1,57 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Dialogs */
+.log-dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: var(--layout-dialog-max);
+  width: calc(100% - var(--space-2xl));
+  max-height: 92vh;
+  color: var(--color-text);
+  overflow: visible;
+}
+
+.log-dialog::backdrop {
+  background: var(--color-backdrop);
+  backdrop-filter: var(--backdrop-blur);
+}
+
+.dialog-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: var(--card-pad);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.dialog-head h2 {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-tight);
+}
+
+@include m.down(m.$phone) {
+  .log-dialog {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 94vh;
+  }
+  .dialog-card {
+    padding: var(--space-lg) var(--space-md) calc(var(--space-xl) + env(safe-area-inset-bottom));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    max-height: 94vh;
+  }
+}

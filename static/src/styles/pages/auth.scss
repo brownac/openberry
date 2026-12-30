@@ -1,0 +1,70 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Auth */
+.auth-body {
+  background: var(--bg-glow-auth);
+}
+
+.auth-shell {
+  min-height: 100vh;
+  padding: calc(var(--space-2xl) + env(safe-area-inset-top, 0px)) calc(var(--space-lg) + env(safe-area-inset-right, 0px)) calc(var(--space-2xl) + env(safe-area-inset-bottom, 0px)) calc(var(--space-lg) + env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-lg);
+}
+
+.auth-card {
+  width: min(100%, var(--layout-auth-card));
+  padding: var(--card-pad);
+}
+
+.auth-card h1 {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-3xl);
+  letter-spacing: var(--tracking-tighter);
+}
+
+.auth-card h1 + .auth-form,
+.auth-card h1 + .alert,
+.auth-card .auth-sub + .auth-form,
+.auth-card .auth-sub + .alert {
+  margin-top: var(--space-lg);
+}
+
+.auth-sub {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
+.auth-switch {
+  margin: var(--space-lg) 0 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.auth-switch a {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
+.auth-fine {
+  margin: 0;
+  text-align: center;
+}
+
+@include m.down(m.$phone) {
+  .auth-card {
+    padding: var(--card-pad);
+  }
+}

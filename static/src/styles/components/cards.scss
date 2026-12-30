@@ -1,0 +1,322 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Cards */
+
+.card {
+  background: var(--color-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  padding: var(--card-pad);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+
+.card-head h2 {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+
+.card > h2 {
+  margin: 0 0 var(--space-md);
+  font-size: var(--text-lg);
+}
+
+.card-head > span,
+.card-head-main > span {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.card-head-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.card-head > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card > p:not(.field-hint) {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-sm);
+  color: var(--color-text-soft);
+  line-height: var(--leading-body);
+}
+
+.card > p:not(.field-hint):last-child {
+  margin-bottom: 0;
+}
+
+.card > .field-hint + .auth-form,
+.card > .field-hint + .inline-form,
+.card > .field-hint + .unit-form,
+.card > .field-hint + .tracking-form,
+.card > .field-hint + form,
+.card > p:not(.field-hint) + form {
+  margin-top: var(--space-sm);
+}
+
+.today-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.today-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.today-item {
+  min-width: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-tint);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+
+.today-label {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heavy);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-muted);
+}
+
+.today-item strong {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+  color: var(--color-text-strong);
+  letter-spacing: var(--tracking-tight);
+}
+
+.today-item small {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.today-item small.feed-reminder {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.today-item small.feed-reminder.is-due {
+  color: var(--status-warning-text);
+  font-weight: var(--weight-semibold);
+}
+
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.recent-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--row-pad-y) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.recent-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.recent-item:first-child {
+  padding-top: 0;
+}
+
+.recent-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+
+.recent-copy strong {
+  font-size: var(--text-sm);
+  color: var(--color-text-strong);
+}
+
+.recent-copy span {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-copy p.recent-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-badge {
+  width: var(--badge-size);
+  height: var(--badge-size);
+  flex: 0 0 var(--badge-size);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+}
+
+.log-badge svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.badge-sleep { background: var(--kind-sleep); }
+
+.badge-nursing { background: var(--kind-nursing); }
+
+.badge-bottle { background: var(--kind-bottle); }
+
+.badge-diaper { background: var(--kind-diaper); }
+
+.badge-pumping { background: var(--kind-pumping); }
+
+.badge-solids { background: var(--kind-solids); }
+
+.badge-growth { background: var(--kind-growth); }
+
+.badge-medicine { background: var(--kind-medicine); }
+
+.badge-temperature { background: var(--kind-temperature); }
+
+.badge-milestone { background: var(--kind-milestone); }
+
+.badge-activity { background: var(--kind-activity); }
+
+.badge-bell { background: var(--kind-bell); }
+
+.tip-card {
+  border-radius: var(--radius-xl);
+  padding: var(--card-pad);
+  background: var(--status-tip-bg);
+  border: 1px solid var(--status-tip-border);
+}
+
+.tip-card p {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-sm);
+  color: var(--status-tip-text);
+  line-height: var(--leading-body);
+}
+
+.empty-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  margin: var(--space-md) 0 0;
+}
+
+.empty-note a {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
+  gap: var(--gap-stack);
+  margin-bottom: var(--gap-section);
+}
+
+.summary-card,
+.stat-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  border: 1px solid var(--color-card-border);
+  box-shadow: var(--shadow-md);
+}
+
+.summary-card strong,
+.stat-card strong {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text-strong);
+}
+
+.summary-card small,
+.stat-card small {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Stacked page cards on the reports pages (visit summary, export & share). */
+.content > .card + .card {
+  margin-top: var(--gap-section);
+}
+
+@include m.down(m.$small) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summary-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@include m.down(m.$phone) {
+  .tip-card {
+    padding: var(--space-md);
+  }
+  .summary-card,
+  .stat-card {
+    padding: var(--panel-pad);
+  }
+  .summary-card strong,
+  .stat-card strong {
+    font-size: var(--text-xl);
+  }
+}

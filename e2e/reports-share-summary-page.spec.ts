@@ -23,8 +23,10 @@ test('reports page share summary falls back to copy when Web Share is unavailabl
 
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
 
-  const shareButton = page.getByRole('button', { name: 'Share summary' }).first();
+  const shareButton = page.getByRole('button', { name: 'Share summary' });
   await expect(shareButton).toBeVisible();
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

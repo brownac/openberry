@@ -261,12 +261,7 @@ document.addEventListener("click", (event) => {
       const originPath = shareBtn.getAttribute("data-share-url-origin") || "";
       const url = originPath ? `${window.location.origin}${originPath}` : window.location.href;
       const fallbackCopyShare = (): void => {
-        const copyBtn = sel ? document.querySelector<HTMLElement>(`[data-copy="${sel}"]`) : null;
-        if (copyBtn) {
-          copyBtn.click();
-          return;
-        }
-        const message = "Summary copied.";
+        const message = shareBtn.getAttribute("data-share-message") || "Summary copied.";
         const notify = (): void => { showToast(message); };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(notify).catch(() => {

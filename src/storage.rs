@@ -79,3 +79,25 @@ pub fn delete_photo_file(stored_name: &str) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn photo_name_helpers_round_trip_extension() {
+        let name = new_stored_name("jpg");
+        assert!(name.ends_with(".jpg"));
+        assert_eq!(content_type_for_name(&name), "image/jpeg");
+        assert_eq!(content_type_for_name("x.png"), "image/png");
+        assert_eq!(content_type_for_name("x.webp"), "image/webp");
+    }
+
+    #[test]
+    fn allowed_content_type_maps_known_types() {
+        assert_eq!(allowed_content_type("image/jpeg"), Some("jpg"));
+        assert_eq!(allowed_content_type("image/png"), Some("png"));
+        assert_eq!(allowed_content_type("image/webp"), Some("webp"));
+        assert_eq!(allowed_content_type("image/gif"), None);
+    }
+}

@@ -1,0 +1,21 @@
+@forward "breakpoints";
+
+// Media helpers. Each component or page owns its responsive rules and calls
+// these helpers next to its base styles.
+@mixin down($width) {
+  @media (max-width: $width) {
+    @content;
+  }
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}
+
+@mixin coarse-pointer {
+  @media (hover: none) and (pointer: coarse) {
+    @content;
+  }
+}
