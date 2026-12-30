@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">Reports</span>
     <h1>Pediatrician visit summary</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ visit.range_label }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ visit.age_label }} · {{ visit.range_label }}</p>
   </div>
   <div class="page-actions no-print">
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ visit.end_date }}&start={{ visit.start_date }}&end={{ visit.end_date }}">Export &amp; share</a>
@@ -42,7 +42,7 @@
   <div class="card-head">
     <div>
       <h2>{{ selected_child.name }}</h2>
-      <span>{{ visit.range_label }} · Generated {{ visit.generated_at }}</span>
+      <span>{{ visit.age_label }} · {{ visit.range_label }} · Generated {{ visit.generated_at }}</span>
     </div>
   </div>
 

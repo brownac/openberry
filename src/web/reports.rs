@@ -1037,6 +1037,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) end_date: String,
     pub(crate) range_days: i64,
     pub(crate) range_label: String,
+    pub(crate) age_label: String,
     pub(crate) preset_3: bool,
     pub(crate) preset_7: bool,
     pub(crate) preset_14: bool,
@@ -1306,8 +1307,10 @@ pub(crate) async fn build_visit_summary_view(
     );
 
     let generated_at = domain::format_local_input(now, offset);
+    let age_label = domain::age_label(&child.birth_date, today);
     let summary_text = build_visit_summary_text(
         &child.name,
+        &age_label,
         &range_label,
         &tracking,
         &sleep_total,
@@ -1337,6 +1340,7 @@ pub(crate) async fn build_visit_summary_view(
         end_date: end_date.format("%Y-%m-%d").to_string(),
         range_days,
         range_label,
+        age_label,
         preset_3: preset == 3 && end_date == today,
         preset_7: preset == 7 && end_date == today,
         preset_14: preset == 14 && end_date == today,
@@ -1371,6 +1375,7 @@ pub(crate) async fn build_visit_summary_view(
 
 fn build_visit_summary_text(
     child_name: &str,
+    age_label: &str,
     range_label: &str,
     tracking: &TrackingFlags,
     sleep_total: &str,
@@ -1393,6 +1398,7 @@ fn build_visit_summary_text(
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("Pediatrician visit summary — {child_name}"));
+    lines.push(format!("Age: {age_label}"));
     lines.push(range_label.to_string());
     lines.push(String::new());
     if tracking.sleep {
@@ -2094,6 +2100,7 @@ mod tests {
         let tracking = TrackingFlags::from_kinds(&["sleep".to_string(), "diaper".to_string()]);
         let text = build_visit_summary_text(
             "Berry",
+            "3 months",
             "Mar 4, 2026 – Mar 10, 2026 (7 days)",
             &tracking,
             "14h",
@@ -2115,6 +2122,7 @@ mod tests {
             0,
         );
         assert!(text.contains("Pediatrician visit summary — Berry"));
+        assert!(text.contains("Age: 3 months"));
         assert!(text.contains("Sleep: 14h total (2h avg/day)"));
         assert!(text.contains("Diapers: 21 total (3/day)"));
         assert!(!text.contains("Feeds:"));
@@ -2127,6 +2135,7 @@ mod tests {
         let nursing_only = TrackingFlags::from_kinds(&["nursing".to_string()]);
         let text = build_visit_summary_text(
             "Berry",
+            "3 months",
             "Mar 4, 2026 – Mar 10, 2026 (7 days)",
             &nursing_only,
             "0m",
@@ -2154,6 +2163,7 @@ mod tests {
         let bottle_only = TrackingFlags::from_kinds(&["bottle".to_string()]);
         let text = build_visit_summary_text(
             "Berry",
+            "3 months",
             "Mar 4, 2026 – Mar 10, 2026 (7 days)",
             &bottle_only,
             "0m",
