@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'fs';
 
-test('insights page can download a plain-text 7-day summary', async ({ page }) => {
+test('insights summary can be downloaded from the export page', async ({ page }) => {
   const email = `e2e-insights-dl-${Date.now()}@example.com`;
 
   await page.goto('/signup');
@@ -24,8 +24,11 @@ test('insights page can download a plain-text 7-day summary', async ({ page }) =
 
   await page.goto('/insights');
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export#insights-share/);
 
-  const downloadLink = page.getByRole('link', { name: 'Download summary' });
+  const insightsSection = page.locator('#insights-share');
+  const downloadLink = insightsSection.getByRole('link', { name: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
 
   const [download] = await Promise.all([

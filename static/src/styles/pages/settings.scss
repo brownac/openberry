@@ -17,6 +17,7 @@
 
 .settings-tab {
   flex: 1 0 auto;
+  min-height: var(--touch-target);
   border: 0;
   background: transparent;
   color: var(--color-text-soft);
