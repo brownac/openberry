@@ -135,3 +135,29 @@ test('reports export and share link opens the export subpage', async ({ page }) 
   await expect(page.getByRole('link', { name: 'All logs CSV', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to day' })).toBeVisible();
 });
+
+test('caregiver can duplicate a milestone from insights', async ({ page }) => {
+  const email = `e2e-${Date.now()}@example.com`;
+
+  await page.goto('/signup');
+  await page.getByLabel('Your name').fill('E2E Caregiver');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.getByLabel("Child's name").fill('Berry');
+  await page.getByLabel('Birth date').fill('2025-01-15');
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto('/insights');
+  await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+  await page.getByLabel('Milestone', { exact: true }).fill('First smile');
+  await page.getByRole('button', { name: 'Save milestone' }).click();
+
+  await expect(page.locator('.milestone-list li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Log milestone again' }).click();
+  await expect(page).toHaveURL(/\/insights$/);
+  await expect(page.locator('.milestone-list li')).toHaveCount(2);
+});
