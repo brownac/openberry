@@ -315,10 +315,18 @@ const fallbackCopy = (text: string, done: () => void): void => {
   area.style.opacity = "0";
   document.body.appendChild(area);
   area.select();
+  let copied = false;
   try {
-    if (document.execCommand("copy")) done();
-  } catch (error) {}
+    copied = document.execCommand("copy");
+  } catch (error) {
+    copied = false;
+  }
   document.body.removeChild(area);
+  if (copied) {
+    done();
+  } else {
+    showToast("Couldn't copy. Please copy manually.");
+  }
 }
 
 // Close a dialog when the backdrop is clicked.
