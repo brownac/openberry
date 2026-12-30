@@ -27,7 +27,7 @@ test('reports page can download a plain-text day summary', async ({ page }) => {
   await page.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export\?date=/);
 
-  const downloadLink = page.locator('a[href*="/reports/summary.txt?date="]').filter({ hasText: 'Download summary (.txt)' });
+  const downloadLink = page.locator('a[href^="/reports/summary.txt?date="]', { hasText: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
 
   const [download] = await Promise.all([

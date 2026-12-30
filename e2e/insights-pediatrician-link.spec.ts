@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('insights page links to pediatrician visit summary', async ({ page }) => {
+test('insights page links to export and share (visit summary on export page)', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/');
@@ -19,7 +19,10 @@ test('insights page links to pediatrician visit summary', async ({ page }) => {
   await page.goto('/insights');
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
 
-  const link = page.getByRole('link', { name: 'Pediatrician summary' });
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', '/reports/visit?range=7');
+  const exportLink = page.getByRole('link', { name: 'Export & share' });
+  await expect(exportLink).toBeVisible();
+  await expect(exportLink).toHaveAttribute('href', '/reports/export#insights-share');
+  await exportLink.click();
+  await expect(page).toHaveURL(/\/reports\/export#insights-share/);
+  await expect(page.getByRole('link', { name: 'Open visit summary' })).toBeVisible();
 });
