@@ -14,6 +14,15 @@ pub const BACKUP_VERSION: u32 = 1;
 pub const BACKUP_MAX_BYTES: usize = 50 * 1024 * 1024;
 const PREVIEW_TTL_SECS: i64 = 60 * 60;
 
+/// Minimal family info needed to build a backup snapshot.
+#[derive(Clone, Debug)]
+pub struct FamilyBackupInfo {
+    pub id: i64,
+    pub name: String,
+    pub units: String,
+    pub tracked_kinds: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackupSnapshot {
     pub format: String,
@@ -127,27 +136,46 @@ fn event_to_backup(event: &Event, photo: Option<(String, String)>) -> BackupEven
 }
 
 pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<BackupSnapshot, String> {
+    build_snapshot_for_family(
+        conn,
+        &FamilyBackupInfo {
+            id: user.family_id,
+            name: user.family_name.clone(),
+            units: user.units.clone(),
+            tracked_kinds: user.tracked_kinds.clone(),
+        },
+    )
+    .await
+}
+
+pub async fn build_snapshot_for_family(
+    conn: &Connection,
+    family: &FamilyBackupInfo,
+) -> Result<BackupSnapshot, String> {
     use base64::Engine as _;
-    let children = db::list_children(conn, user.family_id)
+    let children = db::list_children(conn, family.id)
         .await
         .map_err(|err| format!("database: {err}"))?;
     let mut out_children = Vec::with_capacity(children.len());
     for child in &children {
-        let events = db::events_for_child(conn, user.family_id, child.id)
+        let events = db::events_for_child(conn, family.id, child.id)
             .await
             .map_err(|err| format!("database: {err}"))?;
         let event_ids: Vec<i64> = events.iter().map(|e| e.id).collect();
-        let photo_map = db::attachment_photo_ids_for_events(conn, user.family_id, &event_ids)
+        let photo_map = db::attachment_photo_ids_for_events(conn, family.id, &event_ids)
             .await
             .map_err(|err| format!("database: {err}"))?;
         let mut backup_events = Vec::with_capacity(events.len());
         for event in &events {
             let photo = if let Some(att_id) = photo_map.get(&event.id).copied() {
-                match db::get_attachment_by_id(conn, user.family_id, att_id).await {
+                match db::get_attachment_by_id(conn, family.id, att_id).await {
                     Ok(Some(att)) => {
                         let path = crate::storage::photo_path(&att.stored_name);
                         match std::fs::read(&path) {
-                            Ok(bytes) => Some((base64::engine::general_purpose::STANDARD.encode(bytes), att.content_type)),
+                            Ok(bytes) => Some((
+                                base64::engine::general_purpose::STANDARD.encode(bytes),
+                                att.content_type,
+                            )),
                             Err(_) => None,
                         }
                     }
@@ -174,9 +202,9 @@ pub async fn build_snapshot(conn: &Connection, user: &CurrentUser) -> Result<Bac
         version: BACKUP_VERSION,
         exported_at: auth::now_ts(),
         family: BackupFamily {
-            name: user.family_name.clone(),
-            units: user.units.clone(),
-            tracked_kinds: user.tracked_kinds.join(","),
+            name: family.name.clone(),
+            units: family.units.clone(),
+            tracked_kinds: family.tracked_kinds.join(","),
         },
         children: out_children,
     })

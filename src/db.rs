@@ -385,6 +385,34 @@ pub async fn get_family_tracked_kinds(
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct FamilyBackupRow {
+    pub id: i64,
+    pub name: String,
+    pub units: String,
+    pub tracked_kinds: Vec<String>,
+}
+
+pub async fn list_families_for_backup(conn: &Connection) -> libsql::Result<Vec<FamilyBackupRow>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, name, units, tracked_kinds FROM families ORDER BY id",
+            (),
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let tracked_raw: String = row.get(3)?;
+        out.push(FamilyBackupRow {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            units: row.get(2)?,
+            tracked_kinds: parse_tracked_kinds(&tracked_raw),
+        });
+    }
+    Ok(out)
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
