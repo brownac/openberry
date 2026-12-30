@@ -492,7 +492,6 @@ button.tile .tile-plus {
     gap: var(--space-sm);
   }
   .tile {
-    min-height: var(--tile-min-height);
     padding: var(--space-md);
     border-radius: var(--radius-lg);
   }
@@ -514,7 +513,6 @@ button.tile .tile-plus {
 
 @include m.down(m.$tiny) {
   .tile {
-    min-height: var(--tile-min-height);
     padding: var(--space-sm);
   }
   button.tile .tile-plus {

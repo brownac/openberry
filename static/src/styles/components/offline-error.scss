@@ -90,9 +90,6 @@
   .error-shell {
     padding: calc(var(--space-lg) + env(safe-area-inset-top, 0px)) calc(var(--space-md) + env(safe-area-inset-right, 0px)) calc(var(--space-lg) + env(safe-area-inset-bottom, 0px)) calc(var(--space-md) + env(safe-area-inset-left, 0px));
   }
-  .error-card {
-    padding: var(--card-pad);
-  }
   .error-page {
     padding: var(--space-md);
   }
