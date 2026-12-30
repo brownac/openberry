@@ -663,9 +663,6 @@ button, input, select, textarea {
   .topbar-title {
     display: none;
   }
-  .content {
-    padding: var(--page-pad-top) var(--page-pad-x) var(--page-pad-bottom);
-  }
 }
 @media (max-width: 760px) {
   .topbar {
@@ -1248,6 +1245,10 @@ button, input, select, textarea {
   margin-bottom: var(--gap-section);
 }
 
+.card .summary-grid {
+  margin-bottom: 0;
+}
+
 .summary-card,
 .stat-card {
   min-width: 0;
@@ -1378,11 +1379,6 @@ button, input, select, textarea {
   font-weight: var(--weight-heavy);
 }
 
-@media (max-width: 760px) {
-  .bars {
-    height: var(--bar-chart-height);
-  }
-}
 @media (max-width: 440px) {
   .bars {
     gap: var(--space-xs);
@@ -1908,13 +1904,6 @@ input[type=radio]:focus-visible {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
-}
-
-.log-search input[type=search]:focus {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: var(--focus-ring);
-  background: var(--color-surface);
 }
 
 /* ------------------------------------------------------------------ App navigation */
@@ -3597,10 +3586,6 @@ button.tile .tile-plus {
   margin-bottom: var(--gap-section);
 }
 
-.growth-card .summary-grid {
-  margin-bottom: 0;
-}
-
 .growth-metric small {
   white-space: normal;
   overflow: visible;
@@ -3879,11 +3864,6 @@ button.tile .tile-plus {
 
 .push-details summary:hover {
   color: var(--color-accent-hover);
-}
-
-.push-card > .field-hint,
-.push-form > .field-hint {
-  margin: 0 0 var(--space-sm);
 }
 
 .notification-list {
@@ -4176,7 +4156,7 @@ button.tile .tile-plus {
 }
 
 .visit-totals {
-  margin-top: var(--space-xs);
+  margin-top: 0;
 }
 
 .visit-table-wrap {

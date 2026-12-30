@@ -1295,18 +1295,11 @@ pub(super) async fn delete_event(
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     }
-    // Remove the attachment row after the event row is gone so a failed event
-    // delete cannot orphan the photo record. Remove the file only when the DB
-    // row was actually deleted; otherwise keep the file to avoid a dangling row.
-    let removed_photo = if photo_name.is_some() {
-        db::delete_event_photo(&conn, user.family_id, id)
-            .await
-            .ok()
-            .flatten()
-    } else {
-        None
-    };
-    if let Some(name) = removed_photo {
+    // The attachment row is removed by delete_event. Remove the file only
+    // after the event delete succeeded so a failed delete never strands a
+    // photo record pointing at a missing file.
+    if let Some(name) = photo_name {
+        let _ = db::delete_event_photo(&conn, user.family_id, id).await;
         crate::storage::delete_photo_file(&name);
     }
     push::cancel_for_event(&state.db, user.family_id, id, "superseded by delete").await;

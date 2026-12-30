@@ -195,9 +195,6 @@
   .topbar-title {
     display: none;
   }
-  .content {
-    padding: var(--page-pad-top) var(--page-pad-x) var(--page-pad-bottom);
-  }
 }
 
 @include m.down(m.$small) {

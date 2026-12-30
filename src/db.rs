@@ -2017,6 +2017,13 @@ pub async fn delete_event(
     family_id: i64,
     event_id: i64,
 ) -> libsql::Result<bool> {
+    // Remove attachment rows first so event deletion works even when foreign
+    // key enforcement is enabled (event_attachments.event_id references events).
+    conn.execute(
+        "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id = ?2",
+        params![family_id, event_id],
+    )
+    .await?;
     let changed = conn
         .execute(
             "DELETE FROM events WHERE id = ?1 AND family_id = ?2",
@@ -2241,6 +2248,60 @@ mod tests {
         );
         assert_eq!(format_tracked_kinds(&[]).unwrap(), "");
         assert!(format_tracked_kinds(&["nonsense".to_string()]).is_err());
+    }
+
+    #[tokio::test]
+    async fn delete_event_removes_photo_attachment_row() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts() + 1
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (100, 1, 10, 'milestone', ?1, 1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO event_attachments (family_id, event_id, kind, stored_name, content_type, size_bytes, created_at) VALUES (1, 100, 'photo', 'p.jpg', 'image/jpeg', 3, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let deleted = delete_event(&conn, 1, 100).await.unwrap();
+        assert!(deleted);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM event_attachments WHERE event_id = 100", ())
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().unwrap();
+        let count: i64 = row.get(0).unwrap();
+        assert_eq!(count, 0);
     }
 
     #[tokio::test]
