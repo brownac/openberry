@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('insights page offers a copyable insights link', async ({ page }) => {
+test('export page offers a copyable insights link', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/');
@@ -18,8 +18,11 @@ test('insights page offers a copyable insights link', async ({ page }) => {
 
   await page.goto('/insights');
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export#insights-share/);
 
-  const copyBtn = page.getByRole('button', { name: 'Copy link' });
+  const insightsSection = page.locator('#insights-share');
+  const copyBtn = insightsSection.getByRole('button', { name: 'Copy link' });
   await expect(copyBtn).toBeVisible();
   await expect(copyBtn).toHaveAttribute('data-copy', '#insights-link');
 
