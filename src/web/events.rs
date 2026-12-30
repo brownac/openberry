@@ -843,6 +843,7 @@ fn safe_local_path(raw: &str) -> Option<String> {
         && !path.starts_with("//")
         && !path.contains('\\')
         && !path.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        && !path.contains("..")
     {
         Some(path.to_string())
     } else {
@@ -1411,6 +1412,7 @@ mod tests {
             invite_code: "abc".to_string(),
             units: "imperial".to_string(),
             tracked_kinds: crate::db::default_tracked_kinds(),
+            day_start_hour: 0,
             initial: "T".to_string(),
         }
     }
@@ -1427,6 +1429,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         }
     }
 

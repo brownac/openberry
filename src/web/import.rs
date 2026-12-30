@@ -473,7 +473,7 @@ async fn render_import_review_page(
     let now = auth::now_ts();
     let conn = state.db.conn()?;
     let children_raw = db::list_children(&conn, user.family_id).await?;
-    let views = child_views(&children_raw, Some(child.id), offset, now);
+    let views = child_views(&children_raw, Some(child.id), offset, now, user.is_metric());
     let selected_view = views.iter().find(|view| view.id == child.id).cloned();
     let ctx = context! {
         title => "Review import",
@@ -562,6 +562,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: Vec::new(),
+            day_start_hour: 0,
             initial: "A".to_string(),
         }
     }

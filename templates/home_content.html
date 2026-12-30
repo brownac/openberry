@@ -182,6 +182,7 @@
             <span class="today-label">Feeds</span>
             <strong>{{ home.today.feeds }}</strong>
             <small>{{ home.today.feeds_hint }}</small>
+            {% if home.feed_goal_line %}<small class="feed-goal-line">{{ home.feed_goal_line }}</small>{% endif %}
             {% if home.feed_reminder_line %}<small class="feed-reminder{% if home.feed_reminder_due %} is-due{% endif %}">{{ home.feed_reminder_line }}</small>{% endif %}
           </div>
           {% endif %}
@@ -253,7 +254,7 @@
                 <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
               </form>
               <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-              <form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML" hx-confirm="Delete this log?">
+              <form data-delete-log-form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML">
                 <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
               </form>
             </div>

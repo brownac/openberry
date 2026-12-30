@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS families (
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
     tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
+    day_start_hour INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
 
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS children (
     sex TEXT,
     avatar_data_url TEXT,
     feed_interval_minutes INTEGER,
+    feed_goal_ml INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -385,6 +387,68 @@ pub async fn get_family_tracked_kinds(
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct FamilyBackupRow {
+    pub id: i64,
+    pub name: String,
+    pub units: String,
+    pub tracked_kinds: Vec<String>,
+}
+
+pub async fn list_families_for_backup(conn: &Connection) -> libsql::Result<Vec<FamilyBackupRow>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, name, units, tracked_kinds FROM families ORDER BY id",
+            (),
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let tracked_raw: String = row.get(3)?;
+        out.push(FamilyBackupRow {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            units: row.get(2)?,
+            tracked_kinds: parse_tracked_kinds(&tracked_raw),
+        });
+    }
+    Ok(out)
+}
+
+/// Allowed report-day boundary hours (local clock). 0 = midnight (default).
+pub const DAY_START_HOUR_CHOICES: &[u32] = &[0, 1, 2, 3, 4, 5, 6];
+
+pub fn normalize_day_start_hour(raw: i64) -> u32 {
+    let raw = raw.clamp(0, 23) as u32;
+    if DAY_START_HOUR_CHOICES.contains(&raw) { raw } else { 0 }
+}
+
+pub fn day_start_hour_label(hour: u32) -> &'static str {
+    match hour {
+        1 => "1:00 AM",
+        2 => "2:00 AM",
+        3 => "3:00 AM",
+        4 => "4:00 AM",
+        5 => "5:00 AM",
+        6 => "6:00 AM",
+        _ => "12:00 AM (midnight)",
+    }
+}
+
+pub async fn set_family_day_start_hour(
+    conn: &Connection,
+    family_id: i64,
+    hour: u32,
+) -> libsql::Result<()> {
+    let hour = normalize_day_start_hour(hour as i64) as i64;
+    conn.execute(
+        "UPDATE families SET day_start_hour = ?1 WHERE id = ?2",
+        params![hour, family_id],
+    )
+    .await?;
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
@@ -465,9 +529,10 @@ impl Db {
         conn.execute_batch(SCHEMA)
             .await
             .map_err(|err| format!("could not apply database schema: {err}"))?;
-        // Families created before tracked_kinds existed gain the column
-        // with every tracker on.
+        // Families created before tracked_kinds/day_start_hour existed gain the
+        // columns with defaults (all trackers on, midnight day boundary).
         let mut has_tracked_kinds = false;
+        let mut has_day_start_hour = false;
         let mut columns = conn
             .query("PRAGMA table_info(families)", ())
             .await
@@ -481,6 +546,9 @@ impl Db {
             if name == "tracked_kinds" {
                 has_tracked_kinds = true;
             }
+            if name == "day_start_hour" {
+                has_day_start_hour = true;
+            }
         }
         if !has_tracked_kinds {
             conn.execute_batch(&format!(
@@ -488,6 +556,13 @@ impl Db {
             ))
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
+        }
+        if !has_day_start_hour {
+            conn.execute_batch(
+                "ALTER TABLE families ADD COLUMN day_start_hour INTEGER NOT NULL DEFAULT 0"
+            )
+            .await
+            .map_err(|err| format!("could not add day_start_hour column: {err}"))?;
         }
         // Caregivers created before roles existed become family owners, so
         // nobody loses access when roles are introduced.
@@ -551,6 +626,7 @@ impl Db {
             "sleep_goal_day_minutes",
             "sleep_goal_night_minutes",
             "wake_window_override_minutes",
+            "feed_goal_ml",
         ] {
             if !child_columns.iter().any(|name| name == column) {
                 conn.execute_batch(&format!(
@@ -757,6 +833,8 @@ pub struct Child {
     /// Minutes between feeds for the optional next-feed reminder. NULL/0 = off.
     /// Nursing and bottle events count as feeds; solids do not.
     pub feed_interval_minutes: Option<i64>,
+    /// Optional daily bottle volume goal in ml (canonical). NULL = no goal.
+    pub feed_goal_ml: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -859,7 +937,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url, feed_interval_minutes
+    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -874,6 +952,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         sex: row.get(7)?,
         avatar_data_url: row.get(8)?,
         feed_interval_minutes: row.get(9)?,
+        feed_goal_ml: row.get(10)?,
     })
 }
 
@@ -1005,6 +1084,22 @@ pub async fn update_child_feed_interval(
             "UPDATE children SET feed_interval_minutes = ?1
              WHERE id = ?2 AND family_id = ?3",
             params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_feed_goal(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    feed_goal_ml: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET feed_goal_ml = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![feed_goal_ml, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
@@ -2744,4 +2839,3 @@ mod tests {
         assert_eq!(count, 0);
     }
 }
-

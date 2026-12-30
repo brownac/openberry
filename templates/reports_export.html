@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">Reports</span>
     <h1>Export &amp; share</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }} · {{ reports.age_label }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }} · {{ reports.age_label }}{% if reports.day_window_label %} · Day window {{ reports.day_window_label }}{% endif %}</p>
   </div>
   <div class="page-actions">
     {% if not reports.is_today %}

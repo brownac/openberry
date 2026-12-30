@@ -16,9 +16,10 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
-    self, build_timeline, build_week_bars, child_views, day_bounds, event_view, events_for_day,
-    filter_tracked_events, format_date_long, local_date, parse_date, today_summary, tz_offset,
-    DayBar, EventView, TimelineLane, TodaySummary, TrackingFlags,
+    self, build_timeline, build_week_bars, child_views, day_bounds_with_start, day_window_label,
+    event_view, events_for_day, filter_tracked_events, format_date_long, logical_local_date,
+    parse_date, today_summary, tz_offset, DayBar, EventView, TimelineLane, TodaySummary,
+    TrackingFlags,
 };
 
 #[derive(Deserialize, Default)]
@@ -45,6 +46,7 @@ pub(crate) struct ReportsView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) summary: TodaySummary,
     pub(crate) sleep_goal_line: String,
+    pub(crate) feed_goal_line: String,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
@@ -72,6 +74,8 @@ pub(crate) struct ReportsView {
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
 }
 
 fn build_summary_text(
@@ -85,6 +89,7 @@ fn build_summary_text(
     metric: bool,
     birth_date: Option<&str>,
     sleep_goal_line: &str,
+    feed_goal_line: &str,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
@@ -98,6 +103,9 @@ fn build_summary_text(
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        if !feed_goal_line.is_empty() {
+            totals.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+        }
     }
     if tracking.diaper {
         totals.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
@@ -204,8 +212,9 @@ pub(crate) async fn build_reports_view(
 ) -> Result<ReportsView, AppError> {
     let metric = user.is_metric();
     let mut tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (day_start, day_end) = day_bounds(selected_date, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
+    let (day_start, day_end) = day_bounds_with_start(selected_date, offset, day_start_hour);
 
     let raw_events = db::events_in_range(
         conn,
@@ -222,8 +231,14 @@ pub(crate) async fn build_reports_view(
     let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
     let sleep_goal_line = if tracking.sleep {
         let (day_secs, night_secs) =
-            domain::day_night_sleep_secs(&day_events_asc, day_start, now);
+            domain::day_night_sleep_secs(&day_events_asc, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let feed_goal_line = if tracking.bottle {
+        let bottle_ml_today = domain::bottle_ml_in_range(&day_events_asc, day_start, day_end);
+        domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default()
     } else {
         String::new()
     };
@@ -274,7 +289,7 @@ pub(crate) async fn build_reports_view(
         week_start_date.format("%b %-d"),
         selected_date.format("%b %-d")
     );
-    let (week_start, _) = day_bounds(week_start_date, offset);
+    let (week_start, _) = day_bounds_with_start(week_start_date, offset, day_start_hour);
     let sleep_raw = db::events_in_range(
         conn,
         user.family_id,
@@ -364,6 +379,7 @@ pub(crate) async fn build_reports_view(
             offset,
             now,
             Some(selected_date),
+            day_start_hour,
         )
     } else {
         Vec::new()
@@ -372,7 +388,7 @@ pub(crate) async fn build_reports_view(
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
-                let (start, end) = day_bounds(date, offset);
+                let (start, end) = day_bounds_with_start(date, offset, user.day_start_hour());
                 domain::sleep_secs_in_range(&sleep_events, start, end, now)
             })
             .sum();
@@ -419,7 +435,7 @@ pub(crate) async fn build_reports_view(
         None
     };
 
-    let today_for_age = local_date(now, offset);
+    let today_for_age = logical_local_date(now, offset, user.day_start_hour());
     let summary_text = build_summary_text(
         &child.name,
         selected_date,
@@ -431,6 +447,7 @@ pub(crate) async fn build_reports_view(
         metric,
         Some(&child.birth_date),
         &sleep_goal_line,
+        &feed_goal_line,
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
@@ -456,6 +473,7 @@ pub(crate) async fn build_reports_view(
         has_events: !day_events_asc.is_empty(),
         summary,
         sleep_goal_line,
+        feed_goal_line,
         lanes,
         logs,
         total_logs,
@@ -485,6 +503,7 @@ pub(crate) async fn build_reports_view(
         week_medicines_total,
         now_pct,
         summary_text,
+        day_window_label: day_window_label(day_start_hour),
     })
 }
 
@@ -567,7 +586,7 @@ async fn render_reports_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -575,7 +594,7 @@ async fn render_reports_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -626,7 +645,7 @@ async fn render_reports_export_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -634,7 +653,7 @@ async fn render_reports_export_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -744,7 +763,7 @@ async fn render_export_csv(
     days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
-    let today = local_date(auth::now_ts(), offset);
+    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
@@ -755,7 +774,7 @@ async fn render_export_csv(
     let now = auth::now_ts();
     let events = match window {
         ExportWindow::Day(selected_date) => {
-            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let (day_start, day_end) = day_bounds_with_start(selected_date, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -767,8 +786,8 @@ async fn render_export_csv(
             filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
         }
         ExportWindow::LastDays { start, end, .. } => {
-            let (range_start, _) = day_bounds(start, offset);
-            let (_, range_end) = day_bounds(end, offset);
+            let (range_start, _) = day_bounds_with_start(start, offset, user.day_start_hour());
+            let (_, range_end) = day_bounds_with_start(end, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -894,7 +913,7 @@ async fn render_export_json(
     days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
-    let today = local_date(auth::now_ts(), offset);
+    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
@@ -905,7 +924,7 @@ async fn render_export_json(
     let now = auth::now_ts();
     let events = match window {
         ExportWindow::Day(selected_date) => {
-            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let (day_start, day_end) = day_bounds_with_start(selected_date, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -917,8 +936,8 @@ async fn render_export_json(
             filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
         }
         ExportWindow::LastDays { start, end, .. } => {
-            let (range_start, _) = day_bounds(start, offset);
-            let (_, range_end) = day_bounds(end, offset);
+            let (range_start, _) = day_bounds_with_start(start, offset, user.day_start_hour());
+            let (_, range_end) = day_bounds_with_start(end, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -981,7 +1000,7 @@ async fn render_export_summary_txt(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -1047,6 +1066,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) sleep_total: String,
     pub(crate) sleep_avg: String,
     pub(crate) sleep_longest: String,
+    pub(crate) sleep_goal_line: String,
     pub(crate) feed_total: i64,
     pub(crate) feed_avg: String,
     pub(crate) nursing_total: String,
@@ -1146,9 +1166,9 @@ pub(crate) async fn build_visit_summary_view(
 ) -> Result<VisitSummaryView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (range_start_ts, _) = day_bounds(start_date, offset);
-    let (_, range_end_ts) = day_bounds(end_date, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
+    let (range_start_ts, _) = day_bounds_with_start(start_date, offset, user.day_start_hour());
+    let (_, range_end_ts) = day_bounds_with_start(end_date, offset, user.day_start_hour());
     let range_days = (end_date - start_date).num_days() + 1;
 
     // Include lookback for sleeps that started before the range but overlap it.
@@ -1228,7 +1248,7 @@ pub(crate) async fn build_visit_summary_view(
     let mut days: Vec<VisitDayRow> = Vec::new();
     for i in 0..range_days {
         let date = start_date + Duration::days(i);
-        let (day_start, day_end) = day_bounds(date, offset);
+        let (day_start, day_end) = day_bounds_with_start(date, offset, user.day_start_hour());
         let day_events_asc = filter_tracked_events(&events_for_day(&tracked, day_start, day_end, now), &tracking);
         let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
         let day_sleep_secs = domain::sleep_secs_in_range(&tracked, day_start, day_end, now);
@@ -1254,6 +1274,11 @@ pub(crate) async fn build_visit_summary_view(
     let sleep_avg = if sleep_avg_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_avg_secs) };
     let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, now);
     let sleep_longest = if sleep_longest_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_longest_secs) };
+    let sleep_goal_line = if tracking.sleep {
+        domain::sleep_goal_targets_line(child).unwrap_or_default()
+    } else {
+        String::new()
+    };
 
     let feed_avg = format!("{}/day", format_avg(feed_total as f64, range_days));
     let diaper_avg = format!("{}/day", format_avg(diaper_total as f64, range_days));
@@ -1319,6 +1344,7 @@ pub(crate) async fn build_visit_summary_view(
         &sleep_total,
         &sleep_avg,
         &sleep_longest,
+        &sleep_goal_line,
         feed_total,
         &feed_avg,
         &domain::format_minutes_short(nursing_minutes),
@@ -1354,6 +1380,7 @@ pub(crate) async fn build_visit_summary_view(
         sleep_total,
         sleep_avg,
         sleep_longest,
+        sleep_goal_line,
         feed_total,
         feed_avg,
         nursing_total: domain::format_minutes_short(nursing_minutes),
@@ -1386,6 +1413,7 @@ fn build_visit_summary_text(
     sleep_total: &str,
     sleep_avg: &str,
     sleep_longest: &str,
+    sleep_goal_line: &str,
     feed_total: i64,
     feed_avg: &str,
     nursing_total: &str,
@@ -1414,6 +1442,9 @@ fn build_visit_summary_text(
             format!(" · Longest stretch {sleep_longest}")
         };
         lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day{longest})"));
+        if !sleep_goal_line.is_empty() {
+            lines.push(format!("Sleep goal: {sleep_goal_line}"));
+        }
     }
     if tracking.feeds {
         let mut feed_line = format!("Feeds: {feed_total} total ({feed_avg})");
@@ -1478,7 +1509,7 @@ async fn render_export_visit_summary_txt(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),
@@ -1559,7 +1590,7 @@ async fn visit_range_events(
 ) -> Result<Option<(Child, chrono::NaiveDate, chrono::NaiveDate, Vec<Event>)>, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),
@@ -1573,8 +1604,8 @@ async fn visit_range_events(
         return Ok(None);
     };
 
-    let (range_start_ts, _) = day_bounds(start_date, offset);
-    let (_, range_end_ts) = day_bounds(end_date, offset);
+    let (range_start_ts, _) = day_bounds_with_start(start_date, offset, user.day_start_hour());
+    let (_, range_end_ts) = day_bounds_with_start(end_date, offset, user.day_start_hour());
     let raw = db::events_in_range(
         &conn,
         user.family_id,
@@ -1694,7 +1725,7 @@ async fn render_reports_visit_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),
@@ -1705,7 +1736,7 @@ async fn render_reports_visit_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -1983,14 +2014,14 @@ mod tests {
         ];
         // summary comes from domain::today_summary(), which includes longest/last in the hint
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
         assert!(text.contains("😴 Sleep: 2h ("));
         assert!(text.contains("2 sleeps"));
         assert!(text.contains("longest 1h"));
 
         let empty: Vec<Event> = vec![];
         let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "");
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "", "");
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
     }
@@ -2002,10 +2033,10 @@ mod tests {
         let (day_start, day_end) = crate::domain::day_bounds(date, 0);
         let empty: Vec<Event> = vec![];
         let summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done", "");
         assert!(text.contains("🌙 Goal: Day goal 12h · 0m done"));
 
-        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "");
+        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "", "");
         assert!(!no_goal.contains("🌙 Goal:"));
     }
 
@@ -2022,7 +2053,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "", "");
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
@@ -2046,6 +2077,7 @@ mod tests {
             true,
             None,
             "",
+            "",
         );
         assert!(text.contains("No trackers enabled."));
     }
@@ -2064,7 +2096,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
         assert!(text.contains("— Note: line one line two line three"));
         assert!(!text.contains("line one\n"));
     }
@@ -2117,6 +2149,7 @@ mod tests {
             "14h",
             "2h",
             "4h 30m",
+            "",
             0,
             "0/day",
             "0m",
@@ -2140,6 +2173,7 @@ mod tests {
         assert!(!text.contains("Feeds:"));
         assert!(!text.contains("Medicines:"));
         assert!(!text.contains("Temperatures:"));
+        assert!(!text.contains("Sleep goal:"));
     }
 
     #[test]
@@ -2153,6 +2187,7 @@ mod tests {
             "0m",
             "0m",
             "0m",
+            "",
             5,
             "0.7/day",
             "2h 30m",
@@ -2182,6 +2217,7 @@ mod tests {
             "0m",
             "0m",
             "0m",
+            "",
             3,
             "0.4/day",
             "0m",
@@ -2201,5 +2237,64 @@ mod tests {
         assert!(text.contains("Feeds: 3 total (0.4/day)"));
         assert!(text.contains("Bottle 12 oz"));
         assert!(!text.contains("Nursing"));
+    }
+
+    #[test]
+    fn build_visit_summary_text_includes_sleep_goal_targets_when_set() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let text = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            "14h",
+            "2h",
+            "4h 30m",
+            "day 12h, night 10h",
+            0,
+            "0/day",
+            "0m",
+            "0 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Sleep: 14h total (2h avg/day · Longest stretch 4h 30m)"));
+        assert!(text.contains("Sleep goal: day 12h, night 10h"));
+
+        let no_goal = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            "14h",
+            "2h",
+            "4h 30m",
+            "",
+            0,
+            "0/day",
+            "0m",
+            "0 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(!no_goal.contains("Sleep goal:"));
     }
 }

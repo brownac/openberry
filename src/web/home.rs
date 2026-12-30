@@ -19,9 +19,10 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
-    self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
+    self, age_days, child_views, day_bounds_with_start, event_view, events_for_day, filter_tracked_events,
     format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
-    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary,
+    input_volume_from_ml, local_date, logical_local_date, parse_date, sweetspot_with_window,
+    tile_summary,
     today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
     TrackingFlags,
 };
@@ -63,6 +64,7 @@ pub(crate) struct HomeView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) sweetspot: SweetSpotView,
     pub(crate) sleep_goal_line: String,
+    pub(crate) feed_goal_line: String,
     pub(crate) sleep: SleepTileView,
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
@@ -112,8 +114,9 @@ pub(crate) async fn build_home_view(
 ) -> Result<HomeView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (day_start, day_end) = day_bounds(today, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
+    let (day_start, day_end) = day_bounds_with_start(today, offset, day_start_hour);
 
     let active = db::active_sleep(conn, user.family_id, child.id).await?;
     let recent_sleeps = if tracking.sleep {
@@ -280,22 +283,23 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
     let sleep_goal_line = if tracking.sleep {
-        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now);
+        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()
     };
 
-    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    // Show today's bottle total and goal progress on the bottle tile so caregivers
+    // can see daily intake at a glance.
+    let mut feed_goal_line = String::new();
     if tracking.bottle {
-        let bottle_ml_today: i64 = today_events
-            .iter()
-            .filter(|event| event.kind == "bottle")
-            .filter_map(|event| event.amount_ml)
-            .sum();
-        if bottle_ml_today > 0 {
-            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
-                if tile.summary != "Tap to log" {
+        let bottle_ml_today = domain::bottle_ml_in_range(&today_events, day_start, day_end);
+        feed_goal_line = domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default();
+        if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+            if tile.summary != "Tap to log" {
+                if !feed_goal_line.is_empty() {
+                    tile.summary = format!("{} · {}", tile.summary, feed_goal_line);
+                } else if bottle_ml_today > 0 {
                     tile.summary = format!(
                         "{} · {} today",
                         tile.summary,
@@ -558,6 +562,7 @@ pub(crate) async fn build_home_view(
         &summary,
         &tracking,
         if tracking.sleep { sleep_goal_line.as_str() } else { "" },
+        if tracking.bottle { feed_goal_line.as_str() } else { "" },
     );
 
     Ok(HomeView {
@@ -572,6 +577,7 @@ pub(crate) async fn build_home_view(
         tracking,
         sweetspot: sweetspot_view,
         sleep_goal_line,
+        feed_goal_line,
         sleep: sleep_tile,
         nursing: nursing_tile,
         tiles,
@@ -605,7 +611,7 @@ async fn render_home_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());

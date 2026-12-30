@@ -55,6 +55,7 @@
       <span class="today-label">Sleep</span>
       <strong>{{ visit.sleep_total }}</strong>
       <small>{{ visit.sleep_avg }} avg/day{% if visit.sleep_longest and visit.sleep_longest != "0m" %} · longest {{ visit.sleep_longest }}{% endif %}</small>
+      {% if visit.sleep_goal_line %}<small class="sleep-goal-line">Goal: {{ visit.sleep_goal_line }}</small>{% endif %}
     </div>
     {% endif %}
     {% if visit.tracking.feeds %}

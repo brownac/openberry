@@ -43,9 +43,15 @@ pub fn format_local_input(ts: i64, offset: i32) -> String {
     local_dt(ts, offset).format("%Y-%m-%dT%H:%M").to_string()
 }
 
-pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
-    let start_local = date.and_hms_opt(0, 0, 0).unwrap();
-    let end_local = (date + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap();
+/// Start/end (unix seconds, exclusive end) of a logical "day" for reports.
+///
+/// `day_start_hour` shifts the boundary from midnight (0) to a caregiver-chosen
+/// hour (e.g. 4 means the day runs 04:00 local -> 04:00 local the next day).
+/// Values outside 0..=23 are treated as 0.
+pub fn day_bounds_with_start(date: NaiveDate, offset: i32, day_start_hour: u32) -> (i64, i64) {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    let start_local = date.and_hms_opt(hour, 0, 0).unwrap();
+    let end_local = (date + Duration::days(1)).and_hms_opt(hour, 0, 0).unwrap();
     let shift = offset as i64 * 60;
     (
         start_local.and_utc().timestamp() + shift,
@@ -53,8 +59,47 @@ pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
     )
 }
 
+/// Midnight-based day bounds (default behavior).
+pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
+    day_bounds_with_start(date, offset, 0)
+}
+
+/// The logical report date for a timestamp, respecting a non-midnight day start.
+/// For example at 02:00 with a 04:00 boundary this returns the previous calendar
+/// date, because the 04:00-04:00 "day" has not rolled over yet.
+pub fn logical_local_date(ts: i64, offset: i32, day_start_hour: u32) -> NaiveDate {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    let shifted = ts - (hour as i64 * 3600);
+    local_date(shifted, offset)
+}
+
+/// Returns a human label for the configured day window, e.g. "4:00 AM – 4:00 AM".
+/// Empty when the boundary is midnight (default).
+pub fn day_window_label(day_start_hour: u32) -> String {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    if hour == 0 {
+        return String::new();
+    }
+    let label = format_hour_ampm(hour);
+    format!("{label} – {label}")
+}
+
+fn format_hour_ampm(hour: u32) -> String {
+    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let hour12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    format!("{hour12}:00 {suffix}")
+}
+
 pub fn format_time(ts: i64, offset: i32) -> String {
-    local_dt(ts, offset).format("%-I:%M %p").to_string()
+    let dt = local_dt(ts, offset);
+    let hour = dt.hour();
+    let minute = dt.minute();
+    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let hour12 = if hour == 0 { 12 } else { hour % 12 };
+    format!("{hour12}:{minute:02} {suffix}")
 }
 
 pub fn format_date_long(date: NaiveDate) -> String {
@@ -163,6 +208,60 @@ pub fn input_volume_to_ml(value: f64, metric: bool) -> i64 {
     } else {
         (value * 29.573_529_562_5).round() as i64
     }
+}
+
+pub fn feed_goal_input(goal_ml: Option<i64>, metric: bool) -> String {
+    match goal_ml.filter(|v| *v > 0) {
+        Some(ml) if metric => ml.to_string(),
+        Some(ml) => trim_decimal(ml as f64 / 29.573_529_562_5, 1),
+        None => String::new(),
+    }
+}
+
+pub fn feed_goal_label(goal_ml: Option<i64>, metric: bool) -> String {
+    match goal_ml.filter(|v| *v > 0) {
+        Some(ml) => format!("Daily bottle goal: {}", volume_ml_text(ml, metric)),
+        None => "No daily bottle goal set".to_string(),
+    }
+}
+
+pub fn parse_feed_goal_input(raw: &str, metric: bool) -> Result<Option<i64>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let amount: f64 = value
+        .parse()
+        .map_err(|_| "Daily bottle goal must be a number.".to_string())?;
+    if !amount.is_finite() || amount <= 0.0 {
+        return Err("Daily bottle goal must be greater than zero.".to_string());
+    }
+    let ml = input_volume_to_ml(amount, metric);
+    if !(1..=10_000).contains(&ml) {
+        return Err("Daily bottle goal is out of range.".to_string());
+    }
+    Ok(Some(ml))
+}
+
+pub fn bottle_ml_in_range(events: &[Event], day_start: i64, day_end: i64) -> i64 {
+    events
+        .iter()
+        .filter(|event| {
+            event.kind == "bottle" && event.started_at >= day_start && event.started_at < day_end
+        })
+        .filter_map(|event| event.amount_ml)
+        .sum()
+}
+
+/// Describes today's bottle volume against the child's optional daily goal.
+/// Returns `None` when the child has no bottle goal set.
+pub fn feed_goal_line(child: &Child, bottle_ml_today: i64, metric: bool) -> Option<String> {
+    let goal_ml = child.feed_goal_ml.filter(|v| *v > 0)?;
+    Some(format!(
+        "{} / {} today",
+        volume_ml_text(bottle_ml_today.max(0), metric),
+        volume_ml_text(goal_ml, metric)
+    ))
 }
 
 pub fn input_weight_to_g(value: f64, metric: bool) -> i64 {
@@ -344,6 +443,8 @@ pub struct ChildView {
     pub avatar_url: Option<String>,
     pub feed_interval_hours: String,
     pub feed_interval_label: String,
+    pub feed_goal_input: String,
+    pub feed_goal_label: String,
 }
 
 /// Validates the optional sex field stored on a child profile.
@@ -385,7 +486,7 @@ pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
         return Err("Photo data is not valid image data.".to_string());
     }
     let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
-    let decoded_bytes = data.len() / 4 * 3 - padding.min(2);
+    let decoded_bytes = data.len() / 4 * 3 - padding;
     if decoded_bytes > MAX_AVATAR_BYTES {
         return Err("Photo is too large. Choose an image under 200 KB.".to_string());
     }
@@ -461,6 +562,7 @@ pub fn child_views(
     selected_id: Option<i64>,
     offset: i32,
     now: i64,
+    metric: bool,
 ) -> Vec<ChildView> {
     let today = local_date(now, offset);
     children
@@ -486,6 +588,8 @@ pub fn child_views(
                 .map(feed_interval_hours_input)
                 .unwrap_or_default(),
             feed_interval_label: feed_interval_label(child.feed_interval_minutes),
+            feed_goal_input: feed_goal_input(child.feed_goal_ml, metric),
+            feed_goal_label: feed_goal_label(child.feed_goal_ml, metric),
         })
         .collect()
 }
@@ -1788,10 +1892,15 @@ pub fn longest_sleep_secs_in_range(
         .unwrap_or(0)
 }
 
-/// Splits sleep in a local day into day (06:00–19:00) and night (the rest).
-pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64) -> (i64, i64) {
-    let day_begin = day_start + 6 * 3600;
-    let night_begin = day_start + 19 * 3600;
+/// Splits sleep in a local day into day (06:00–19:00 local clock) and night (the rest).
+///
+/// `day_start_hour` is the family's configured report-day boundary (0 for midnight).
+/// Day/night are anchored to local clock hours, not the boundary, so a 4:00 AM
+/// boundary still counts daytime sleep as 06:00–19:00.
+pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64, day_start_hour: u32) -> (i64, i64) {
+    let hour = if day_start_hour <= 23 { day_start_hour as i64 } else { 0 };
+    let day_begin = day_start + (6 - hour) * 3600;
+    let night_begin = day_start + (19 - hour) * 3600;
     let day_end = day_start + 86400;
     let day_secs = sleep_secs_in_range(events, day_begin, night_begin, now);
     let night_secs = sleep_secs_in_range(events, day_start, day_begin, now)
@@ -1828,6 +1937,23 @@ pub fn sleep_goal_line(child: &Child, day_secs: i64, night_secs: i64) -> Option<
         None
     } else {
         Some(parts.join(" · "))
+    }
+}
+
+/// Formats the child's configured sleep goal targets (no progress), for multi-day summaries.
+/// Returns `None` when the child has no goals set.
+pub fn sleep_goal_targets_line(child: &Child) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(goal) = child.sleep_goal_day_minutes {
+        parts.push(format!("day {}", format_minutes_short(goal)));
+    }
+    if let Some(goal) = child.sleep_goal_night_minutes {
+        parts.push(format!("night {}", format_minutes_short(goal)));
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(", "))
     }
 }
 
@@ -1881,6 +2007,7 @@ pub fn today_summary_text(
     summary: &TodaySummary,
     tracking: &TrackingFlags,
     sleep_goal_line: &str,
+    feed_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
@@ -1892,6 +2019,9 @@ pub fn today_summary_text(
     }
     if tracking.feeds {
         lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        if !feed_goal_line.is_empty() {
+            lines.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+        }
     }
     if tracking.diaper {
         lines.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
@@ -2322,14 +2452,15 @@ pub fn build_week_bars(
     offset: i32,
     now: i64,
     selected: Option<NaiveDate>,
+    day_start_hour: u32,
 ) -> Vec<DayBar> {
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, day_start_hour);
     let start_date = end_date - Duration::days(days - 1);
     let mut hours_per_day = Vec::new();
     let mut max_hours: f64 = 14.0;
     for index in 0..days {
         let date = start_date + Duration::days(index);
-        let (start, end) = day_bounds(date, offset);
+        let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
         let secs = sleep_secs_in_range(sleep_events, start, end, now);
         let hours = secs as f64 / 3600.0;
         max_hours = max_hours.max(hours);
@@ -2434,16 +2565,17 @@ pub fn build_insight_cards(
     now: i64,
     metric: bool,
     tracking: &TrackingFlags,
+    day_start_hour: u32,
 ) -> Vec<InsightCard> {
     let days = 7i64;
     let start_date = end_date - Duration::days(days - 1);
-    let (_, week_end) = day_bounds(end_date, offset);
-    let (week_start, _) = day_bounds(start_date, offset);
+    let (_, week_end) = day_bounds_with_start(end_date, offset, day_start_hour);
+    let (week_start, _) = day_bounds_with_start(start_date, offset, day_start_hour);
 
     let total_sleep: i64 = (0..days)
         .map(|index| {
             let date = start_date + Duration::days(index);
-            let (start, end) = day_bounds(date, offset);
+            let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
             sleep_secs_in_range(events, start, end, now)
         })
         .sum();
@@ -2452,7 +2584,7 @@ pub fn build_insight_cards(
     let mut nap_total = 0i64;
     for index in 0..days {
         let date = start_date + Duration::days(index);
-        let (start, end) = day_bounds(date, offset);
+        let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
         nap_total += events
             .iter()
             .filter(|event| {
@@ -2909,6 +3041,33 @@ mod tests {
     }
 
     #[test]
+    fn day_bounds_with_start_shifts_window() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let (start, end) = day_bounds_with_start(date, 0, 4);
+        assert_eq!(end - start, 86400);
+        assert_eq!(format_local_input(start, 0), "2026-12-17T04:00");
+        assert_eq!(format_local_input(end, 0), "2026-12-18T04:00");
+        // A timestamp before the boundary belongs to the previous logical day.
+        let early = parse_local_datetime("2026-12-18T02:00", 0).unwrap();
+        assert_eq!(logical_local_date(early, 0, 4), date);
+        let after = parse_local_datetime("2026-12-18T05:00", 0).unwrap();
+        assert_eq!(logical_local_date(after, 0, 4), date + Duration::days(1));
+        assert_eq!(day_window_label(4), "4:00 AM – 4:00 AM");
+        assert_eq!(day_window_label(0), "");
+    }
+
+    #[test]
+    fn day_night_split_keeps_clock_hours_with_shifted_boundary() {
+        // Day window starts at 4:00 AM local; day/night still split at 06:00/19:00.
+        let day_start = parse_local_datetime("2026-12-17T04:00", 0).unwrap();
+        let events = vec![sleep(1, day_start + 3600, Some(day_start + 3 * 3600))];
+        let now = day_start + 20 * 3600;
+        let (day, night) = day_night_sleep_secs(&events, day_start, now, 4);
+        assert_eq!(day, 3600);
+        assert_eq!(night, 3600);
+    }
+
+    #[test]
     fn sweetspot_waits_after_a_completed_sleep() {
         let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
         let last = sleep(1, now - 2 * 3600, Some(now - 3600));
@@ -3004,6 +3163,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -3036,7 +3196,7 @@ mod tests {
             sleep(2, at(9), Some(at(11))),
             sleep(3, at(20), Some(at(22))),
         ];
-        let (day, night) = day_night_sleep_secs(&events, day_start, at(23));
+        let (day, night) = day_night_sleep_secs(&events, day_start, at(23), 0);
         assert_eq!(day, 7200);
         assert_eq!(night, 5 * 3600 + 7200);
 
@@ -3051,6 +3211,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),
@@ -3059,6 +3220,73 @@ mod tests {
         child.sleep_goal_day_minutes = None;
         child.sleep_goal_night_minutes = None;
         assert_eq!(sleep_goal_line(&child, day, night), None);
+    }
+
+    #[test]
+    fn sleep_goal_targets_line_formats_configured_goals() {
+        let mut child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: Some(720),
+            sleep_goal_night_minutes: Some(600),
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+            feed_goal_ml: None,
+        };
+        assert_eq!(
+            sleep_goal_targets_line(&child).as_deref(),
+            Some("day 12h, night 10h")
+        );
+        child.sleep_goal_night_minutes = None;
+        assert_eq!(sleep_goal_targets_line(&child).as_deref(), Some("day 12h"));
+        child.sleep_goal_day_minutes = None;
+        child.sleep_goal_night_minutes = Some(630);
+        assert_eq!(
+            sleep_goal_targets_line(&child).as_deref(),
+            Some("night 10h 30m")
+        );
+        child.sleep_goal_night_minutes = None;
+        assert_eq!(sleep_goal_targets_line(&child), None);
+    }
+
+    #[test]
+    fn feed_goal_helpers_format_parse_and_describe_progress() {
+        assert_eq!(parse_feed_goal_input("", false), Ok(None));
+        assert_eq!(parse_feed_goal_input("20", false), Ok(Some(591)));
+        assert_eq!(parse_feed_goal_input("120", true), Ok(Some(120)));
+        assert!(parse_feed_goal_input("0", false).is_err());
+        assert!(parse_feed_goal_input("abc", false).is_err());
+        assert_eq!(feed_goal_input(Some(591), false), "20");
+        assert_eq!(feed_goal_input(Some(120), true), "120");
+        assert_eq!(feed_goal_label(Some(591), false), "Daily bottle goal: 20 oz");
+        assert_eq!(feed_goal_label(None, false), "No daily bottle goal set");
+
+        let child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+            feed_goal_ml: Some(591),
+        };
+        assert_eq!(
+            feed_goal_line(&child, 118, false).as_deref(),
+            Some("4 oz / 20 oz today")
+        );
+        let no_goal = Child {
+            feed_goal_ml: None,
+            ..child
+        };
+        assert_eq!(feed_goal_line(&no_goal, 118, false), None);
     }
 
     #[test]
@@ -3130,7 +3358,7 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
-        let cards = build_insight_cards(&[], today, 0, now, false, &flags);
+        let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
         assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
     }
@@ -3146,7 +3374,7 @@ mod tests {
             Event { id: 3, kind: "diaper".to_string(), started_at: start + 10800, subtype: Some("both".to_string()), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let diaper = cards.iter().find(|card| card.label == "Diapers / day").unwrap();
         assert_eq!(diaper.hint, "3 changes · 2 wet · 2 dirty");
     }
@@ -3170,7 +3398,7 @@ mod tests {
             "temperature".to_string(),
             "milestone".to_string(),
         ]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let sleep_card = cards.iter().find(|card| card.label == "Avg sleep / day").unwrap();
         // 2 hours overlapped into the 7-day window => 2/7 = 0.2857h/day
         assert_eq!(sleep_card.value, "0.3h");
@@ -3191,7 +3419,7 @@ mod tests {
             sleep(4, day(9, 1, 0), Some(day(9, 9, 0))),
         ];
         let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let longest = cards
             .iter()
             .find(|card| card.label == "Longest sleep")
@@ -3230,7 +3458,7 @@ mod tests {
             },
         ];
         let flags = TrackingFlags::from_kinds(&["pumping".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, true, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, true, &flags, 0);
         let pumping = cards
             .iter()
             .find(|card| card.label == "Avg pumping")
@@ -3256,7 +3484,7 @@ mod tests {
             Event { id: 5, kind: "solids".to_string(), started_at: day(17, 13), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string(), "solids".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let feeds = cards.iter().find(|card| card.label == "Feeds / day").expect("feeds card");
         assert_eq!(feeds.value, "0.4"); // 3 feeds / 7 days
         assert_eq!(feeds.hint, "Nursing + bottles, last 7 days");
@@ -3279,7 +3507,7 @@ mod tests {
             sleep(4, day(9, 9, 0), Some(day(9, 10, 0))),
         ];
         let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let avg = cards
             .iter()
             .find(|card| card.label == "Avg sleep session")
@@ -3303,7 +3531,7 @@ mod tests {
             Event { id: 4, kind: "solids".to_string(), started_at: day(9, 9), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["solids".to_string(), "medicine".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let solids = cards.iter().find(|card| card.label == "Solids / day").expect("solids card");
         assert_eq!(solids.value, "0.3"); // 2 / 7
         assert_eq!(solids.hint, "Solid meals, last 7 days");
@@ -3671,11 +3899,19 @@ mod tests {
             "diaper".to_string(),
             "solids".to_string(),
         ]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "Day goal 12h · 2h done");
+        let text = today_summary_text(
+            "Berry",
+            "Friday, December 25",
+            &summary,
+            &tracking,
+            "Day goal 12h · 2h done",
+            "4 oz / 20 oz today",
+        );
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
         assert!(text.contains("🌙 Goal: Day goal 12h · 2h done"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
+        assert!(text.contains("🍼 Bottle goal: 4 oz / 20 oz today"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(text.contains("Solids: 2 (2 meals)"));
         assert!(!text.contains("Pumping"));
@@ -3687,9 +3923,10 @@ mod tests {
     fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
         let summary = TodaySummary::default();
         let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "");
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "", "");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(!text.contains("No trackers enabled."));
+        assert!(!text.contains("Bottle goal"));
     }
 
     #[test]

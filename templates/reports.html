@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">Reports</span>
     <h1>Day timeline</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}{% if reports.day_window_label %} · Day window {{ reports.day_window_label }}{% endif %}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
@@ -47,6 +47,7 @@
     <span class="today-label">Feeds</span>
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
+    {% if reports.feed_goal_line %}<small class="feed-goal-line">{{ reports.feed_goal_line }}</small>{% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.diaper %}
@@ -212,7 +213,7 @@
             <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
           </form>
           <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next={{ reports.return_path_encoded }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-          <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
+          <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-target="closest .log-row" hx-swap="outerHTML">
             <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
           </form>
         </div>

@@ -139,7 +139,7 @@
           <button type="submit" class="icon-btn" aria-label="Log growth again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
         </form>
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit growth entry"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+        <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete growth entry"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
@@ -184,7 +184,7 @@
           <button type="submit" class="icon-btn" aria-label="Log milestone again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
         </form>
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit milestone"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+        <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>

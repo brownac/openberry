@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('reports page offers a print day action', async ({ page }) => {
+test('export page offers a print day action', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/signup');
@@ -17,6 +17,8 @@ test('reports page offers a print day action', async ({ page }) => {
 
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
 
   const printBtn = page.getByRole('button', { name: 'Print day' });
   await expect(printBtn).toBeVisible();
