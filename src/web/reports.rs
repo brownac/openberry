@@ -1378,7 +1378,14 @@ fn build_visit_summary_text(
         lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day)"));
     }
     if tracking.feeds {
-        lines.push(format!("Feeds: {feed_total} total ({feed_avg}) · Nursing {nursing_total} · Bottle {bottle_total}"));
+        let mut parts = vec![format!("Feeds: {feed_total} total ({feed_avg})")];
+        if tracking.nursing {
+            parts.push(format!("Nursing {nursing_total}"));
+        }
+        if tracking.bottle {
+            parts.push(format!("Bottle {bottle_total}"));
+        }
+        lines.push(parts.join(" · "));
     }
     if tracking.diaper {
         lines.push(format!("Diapers: {diaper_total} total ({diaper_avg})"));
@@ -2070,5 +2077,62 @@ mod tests {
         assert!(!text.contains("Feeds:"));
         assert!(!text.contains("Medicines:"));
         assert!(!text.contains("Temperatures:"));
+    }
+
+    #[test]
+    fn build_visit_summary_text_omits_untracked_feed_subtypes() {
+        let nursing_only = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let text = build_visit_summary_text(
+            "Berry",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &nursing_only,
+            "0m",
+            "0m",
+            3,
+            "0.4/day",
+            "1h 20m",
+            "0",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Feeds: 3 total (0.4/day)"));
+        assert!(text.contains("Nursing 1h 20m"));
+        assert!(!text.contains("Bottle"));
+
+        let bottle_only = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let text = build_visit_summary_text(
+            "Berry",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &bottle_only,
+            "0m",
+            "0m",
+            2,
+            "0.3/day",
+            "0m",
+            "120 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Feeds: 2 total (0.3/day)"));
+        assert!(text.contains("Bottle 120 ml"));
+        assert!(!text.contains("Nursing"));
     }
 }
