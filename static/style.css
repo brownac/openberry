@@ -846,6 +846,7 @@ button, input, select, textarea {
   font-size: var(--text-sm);
   cursor: pointer;
   text-align: left;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .link-btn:hover {
@@ -868,6 +869,7 @@ button, input, select, textarea {
   text-decoration: none;
   font-size: var(--text-xl);
   line-height: var(--leading-none);
+  transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
 }
 
 .icon-btn svg {
@@ -895,6 +897,7 @@ button, input, select, textarea {
   font-weight: var(--weight-bold);
   font-size: var(--text-sm);
   text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .text-link:hover {
@@ -1773,6 +1776,7 @@ input[type=radio]:focus-visible {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .quick-picks button:hover {
@@ -1916,6 +1920,11 @@ input[type=radio]:focus-visible {
    update on tap, then the real page fragment replaces the skeleton. */
 .content:focus {
   outline: none;
+}
+
+.content:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
 .content > * {
@@ -3235,6 +3244,7 @@ button.tile .tile-plus {
   font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
 }
 
 .sleep-action svg {
@@ -3247,9 +3257,17 @@ button.tile .tile-plus {
   stroke-linejoin: round;
 }
 
+.sleep-action:hover {
+  background: var(--color-highlight-hover);
+}
+
 .sleep-action.is-awake {
   background: var(--color-surface);
   color: var(--color-text-strong);
+}
+
+.sleep-action.is-awake:hover {
+  background: var(--color-field);
 }
 
 .sleep-timer {
@@ -3314,6 +3332,7 @@ button.tile .tile-plus {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .nursing-side.is-active {
@@ -3389,6 +3408,7 @@ button.tile .tile-plus {
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .quick-row {
@@ -3412,6 +3432,7 @@ button.tile .tile-plus {
   font-weight: var(--weight-bold);
   font-size: var(--text-xs);
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .chip-btn:hover {
@@ -3675,10 +3696,18 @@ button.tile .tile-plus {
   stroke-width: 2.5;
 }
 
-.growth-point:hover,
-.growth-point:focus {
+.growth-point:hover {
   fill: var(--kind-growth);
+}
+
+.growth-point:focus {
   outline: none;
+}
+
+.growth-point:focus-visible {
+  fill: var(--kind-growth);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
 .growth-chart-axis {
@@ -4252,6 +4281,7 @@ button.tile .tile-plus {
   cursor: pointer;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .settings-tab:hover {

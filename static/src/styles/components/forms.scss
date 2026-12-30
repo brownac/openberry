@@ -259,6 +259,7 @@ input[type="radio"]:focus-visible {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .quick-picks button:hover {
