@@ -9,6 +9,7 @@ use super::error::render;
 use super::helpers::{is_htmx, set_header};
 use super::AppState;
 use crate::dev;
+use crate::version::VERSION;
 
 pub(super) async fn offline_page(State(state): State<AppState>) -> Response {
     match render(
@@ -33,7 +34,7 @@ pub(super) async fn health(State(state): State<AppState>) -> Response {
     };
     let body = serde_json::json!({
         "status": if db_ok { "ok" } else { "error" },
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": VERSION,
         "db": if db_ok { "ok" } else { "error" },
     })
     .to_string();
@@ -255,7 +256,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "ok");
         assert_eq!(json["db"], "ok");
-        assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(json["version"], VERSION);
     }
 
     #[tokio::test]

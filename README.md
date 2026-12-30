@@ -72,6 +72,13 @@ docker compose up -d --build
 docker compose logs -f    # then open http://localhost:3000
 ```
 
+A prebuilt image from the release workflow is also published to the GitHub container registry (replace the version with a tag from the Releases page; `latest` also works):
+
+```bash
+docker pull ghcr.io/brownac/openberry:latest
+docker run -d --name openberry -p 3000:8080 -v openberry-data:/data ghcr.io/brownac/openberry:latest
+```
+
 The image listens on port 8080 (`PORT=8080`; override with `-e PORT=3000 -p 3000:3000` or `-e BIND_ADDR=0.0.0.0:3000`), runs as a non-root user, and stores its local database at `/data/openberry.db`. The container exposes a health check at `/healthz` that verifies database connectivity (returns `503` when the database is unavailable).
 
 > **Production:** always serve it over HTTPS (the PWA install prompt and service worker require it, `localhost` excepted) — see [Hosting](#hosting). Set `COOKIE_SECURE=1` when you do.
@@ -244,7 +251,8 @@ Notes:
 
 ```bash
 git pull
-docker compose up -d --build      # Docker/Compose installs
+docker compose up -d --build      # Docker/Compose installs built from source
+# or: docker pull ghcr.io/brownac/openberry:latest   # prebuilt image (then restart)
 # or: make build && systemctl restart openberry   # cargo/binary installs
 ```
 
@@ -270,37 +278,27 @@ Tests live in `e2e/` and run headless by default. To watch a run, use
 `npx playwright test --headed`; for the interactive runner, use
 `npx playwright test --ui`.
 
-### Suggested CI (optional)
+### CI and releases
 
-OpenBerry ships without CI configuration; add your own if you want it. A minimal GitHub Actions workflow (`.github/workflows/ci.yml`) that runs the same checks:
+Two GitHub Actions workflows are included:
 
-```yaml
-name: CI
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test
-      - run: cargo check
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npm run check:js
-      - run: npm run build:js && git diff --exit-code static/app.js
-      - run: npm run build:css && git diff --exit-code static/style.css
-      - run: node --check static/app.js && node --check static/sw.js
-      - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8'))"
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t openberry .
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `cargo test`, `cargo check`, the frontend checks from [CONTRIBUTING.md](CONTRIBUTING.md), and `docker build`. It uses no secrets, so it works unchanged on forks.
+- **Release** (`.github/workflows/release.yml`) runs when you push a tag that starts with `v` (for example `v2026.12.30-1605Z`). It checks that the tag matches the version in `Cargo.toml`, builds the Docker image and pushes it to `ghcr.io/<owner>/<repo>` (the GitHub container registry) with two tags: the version and `latest`. It then creates a GitHub release with auto-generated notes. It uses only the built-in `GITHUB_TOKEN`, so a fork that pushes its own tag publishes to its own registry name with no setup and no secrets.
+
+#### Versioning
+
+Versions are UTC timestamps: `YYYY.MM.DD-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release:
+
+```bash
+make version                  # prints the timestamp to put in Cargo.toml
+git commit -am "Release <version>"
+git tag "v<version>"
+git push --follow-tags
 ```
 
-Equivalent GitLab CI / host-native pipelines just need those same commands (plus `docker build` if you ship the image anywhere).
+The binary appends the short commit as build metadata when it is known: `2026.12.30-1605Z+gf409c04`. That is what **Settings → Version**, `/healthz` and MCP show. Local builds get the commit from `git`; Docker builds get it from the `GIT_SHA` build argument in the release workflow. Without git or that argument (a source tarball), only the Cargo.toml version is shown.
+
+Forks do not need to change any of this. They can keep the upstream version, or bump and tag releases under their own registry name. The old CircleCI config (`.circleci/config.yml`) still deploys `main` to Vercel and is independent of these workflows.
 
 ## PWA behavior
 
