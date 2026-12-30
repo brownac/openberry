@@ -110,6 +110,7 @@
   font-size: var(--text-sm);
   cursor: pointer;
   text-align: left;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .link-btn:hover {
@@ -132,6 +133,7 @@
   text-decoration: none;
   font-size: var(--text-xl);
   line-height: var(--leading-none);
+  transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
 }
 
 .icon-btn svg {
@@ -159,6 +161,7 @@
   font-weight: var(--weight-bold);
   font-size: var(--text-sm);
   text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .text-link:hover {

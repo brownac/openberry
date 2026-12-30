@@ -7,6 +7,11 @@
   outline: none;
 }
 
+.content:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
 .content > * {
   animation: page-in var(--duration-base) var(--ease-standard) both;
 }

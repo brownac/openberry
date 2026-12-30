@@ -104,10 +104,18 @@
   stroke-width: 2.5;
 }
 
-.growth-point:hover,
-.growth-point:focus {
+.growth-point:hover {
   fill: var(--kind-growth);
+}
+
+.growth-point:focus {
   outline: none;
+}
+
+.growth-point:focus-visible {
+  fill: var(--kind-growth);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
 .growth-chart-axis {
