@@ -48,10 +48,20 @@ struct ConnectionView {
 }
 
 #[derive(Clone, Debug, Serialize)]
+struct DayStartOptionView {
+    value: u32,
+    label: String,
+    selected: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct SettingsView {
     members: Vec<MemberView>,
     children: Vec<domain::ChildView>,
     is_metric: bool,
+    day_start_hour: u32,
+    day_start_label: String,
+    day_start_options: Vec<DayStartOptionView>,
     can_manage_family: bool,
     can_write: bool,
     my_role_label: String,
@@ -116,6 +126,17 @@ fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
         .collect()
 }
 
+fn day_start_option_views(current: u32) -> Vec<DayStartOptionView> {
+    db::DAY_START_HOUR_CHOICES
+        .iter()
+        .map(|&hour| DayStartOptionView {
+            value: hour,
+            label: db::day_start_hour_label(hour).to_string(),
+            selected: hour == current,
+        })
+        .collect()
+}
+
 pub(super) async fn render_settings_page(
     state: &AppState,
     user: &CurrentUser,
@@ -171,6 +192,9 @@ pub(super) async fn render_settings_page(
             members,
             children,
             is_metric: user.is_metric(),
+            day_start_hour: user.day_start_hour(),
+            day_start_label: db::day_start_hour_label(user.day_start_hour()).to_string(),
+            day_start_options: day_start_option_views(user.day_start_hour()),
             can_manage_family: user.is_owner(),
             can_write: user.can_write(),
             my_role_label: user.role_label().to_string(),
@@ -539,6 +563,36 @@ pub(super) async fn delete_child(
         append_header(&mut response, "set-cookie", &clear_child_cookie());
     }
     response
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct DayStartForm {
+    day_start_hour: Option<i64>,
+}
+
+pub(super) async fn update_day_start_hour(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<DayStartForm>,
+) -> Response {
+    let hour = form.day_start_hour.unwrap_or(0);
+    match auth::update_day_start_hour(&state.db, &user, hour).await {
+        Ok(_) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
 }
 
 #[derive(Deserialize, Default)]

@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">Reports</span>
     <h1>Day timeline</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}{% if reports.day_window_label %} · Day window {{ reports.day_window_label }}{% endif %}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>

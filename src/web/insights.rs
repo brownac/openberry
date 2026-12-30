@@ -15,9 +15,10 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
-    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds, event_view,
-    filter_tracked_events, format_local_input, growth_summary_for_child, guidance_for_age, local_date,
-    tz_offset, DayBar, EventView, GrowthSummary, Guidance, InsightCard, TrackingFlags,
+    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds_with_start, event_view,
+    filter_tracked_events, format_local_input, growth_summary_for_child, guidance_for_age,
+    local_date, logical_local_date, tz_offset, DayBar, EventView, GrowthSummary, Guidance,
+    InsightCard, TrackingFlags,
 };
 
 fn build_insights_summary_text(
@@ -71,10 +72,11 @@ pub(crate) async fn build_insights_view(
 ) -> Result<InsightsView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
     let start_date = today - Duration::days(6);
-    let (week_start, _) = day_bounds(start_date, offset);
-    let (_, week_end) = day_bounds(today, offset);
+    let (week_start, _) = day_bounds_with_start(start_date, offset, day_start_hour);
+    let (_, week_end) = day_bounds_with_start(today, offset, day_start_hour);
     let raw_events = db::events_in_range(
         conn,
         user.family_id,
@@ -99,7 +101,7 @@ pub(crate) async fn build_insights_view(
         &tracking,
     );
     let cards =
-        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking);
+        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking, day_start_hour);
     let sleep_events: Vec<Event> = raw_events
         .into_iter()
         .filter(|event| {
@@ -111,7 +113,7 @@ pub(crate) async fn build_insights_view(
         })
         .collect();
     let week = if tracking.sleep {
-        build_week_bars(&sleep_events, today, 7, offset, now, None)
+        build_week_bars(&sleep_events, today, 7, offset, now, None, day_start_hour)
     } else {
         Vec::new()
     };
@@ -119,7 +121,7 @@ pub(crate) async fn build_insights_view(
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = start_date + Duration::days(index);
-                let (start, end) = day_bounds(date, offset);
+                let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
                 domain::sleep_secs_in_range(&sleep_events, start, end, now)
             })
             .sum();

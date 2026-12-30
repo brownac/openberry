@@ -198,6 +198,28 @@
       {% endif %}
     </section>
 
+    <section class="card day-start-card">
+      <div class="card-head">
+        <h2>Report day starts at</h2>
+        <span>Used for daily totals</span>
+      </div>
+      {% if settings.can_manage_family %}
+      <form method="post" action="/settings/day-start" class="unit-form" data-settings-form>
+        <label class="segment">
+          <select name="day_start_hour">
+            {% for option in settings.day_start_options %}
+            <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-secondary">Save day start</button>
+      </form>
+      <p class="field-hint">A day runs from this time to the same time the next day. Leave at midnight for calendar days.</p>
+      {% else %}
+      <p class="field-hint">{{ settings.day_start_label }}</p>
+      {% endif %}
+    </section>
+
     <section class="card tracking-card">
       <div class="card-head">
         <h2>What to track</h2>

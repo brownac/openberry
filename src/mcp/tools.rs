@@ -2207,6 +2207,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: vec!["sleep".to_string(), "bottle".to_string()],
+            day_start_hour: 0,
             initial: "A".to_string(),
         };
         let kinds = visible_event_kinds(&user);
@@ -2238,6 +2239,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: crate::db::default_tracked_kinds(),
+            day_start_hour: 0,
             initial: "A".to_string(),
         };
         let child = Child {
@@ -2286,6 +2288,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: crate::db::default_tracked_kinds(),
+            day_start_hour: 0,
             initial: "A".to_string(),
         };
         let child = Child {

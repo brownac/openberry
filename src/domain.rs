@@ -43,14 +43,54 @@ pub fn format_local_input(ts: i64, offset: i32) -> String {
     local_dt(ts, offset).format("%Y-%m-%dT%H:%M").to_string()
 }
 
-pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
-    let start_local = date.and_hms_opt(0, 0, 0).unwrap();
-    let end_local = (date + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap();
+/// Start/end (unix seconds, exclusive end) of a logical "day" for reports.
+///
+/// `day_start_hour` shifts the boundary from midnight (0) to a caregiver-chosen
+/// hour (e.g. 4 means the day runs 04:00 local -> 04:00 local the next day).
+/// Values outside 0..=23 are treated as 0.
+pub fn day_bounds_with_start(date: NaiveDate, offset: i32, day_start_hour: u32) -> (i64, i64) {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    let start_local = date.and_hms_opt(hour, 0, 0).unwrap();
+    let end_local = (date + Duration::days(1)).and_hms_opt(hour, 0, 0).unwrap();
     let shift = offset as i64 * 60;
     (
         start_local.and_utc().timestamp() + shift,
         end_local.and_utc().timestamp() + shift,
     )
+}
+
+/// Midnight-based day bounds (default behavior).
+pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
+    day_bounds_with_start(date, offset, 0)
+}
+
+/// The logical report date for a timestamp, respecting a non-midnight day start.
+/// For example at 02:00 with a 04:00 boundary this returns the previous calendar
+/// date, because the 04:00-04:00 "day" has not rolled over yet.
+pub fn logical_local_date(ts: i64, offset: i32, day_start_hour: u32) -> NaiveDate {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    let shifted = ts - (hour as i64 * 3600);
+    local_date(shifted, offset)
+}
+
+/// Returns a human label for the configured day window, e.g. "4:00 AM – 4:00 AM".
+/// Empty when the boundary is midnight (default).
+pub fn day_window_label(day_start_hour: u32) -> String {
+    let hour = if day_start_hour <= 23 { day_start_hour } else { 0 };
+    if hour == 0 {
+        return String::new();
+    }
+    let label = format_hour_ampm(hour);
+    format!("{label} – {label}")
+}
+
+fn format_hour_ampm(hour: u32) -> String {
+    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let hour12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    format!("{hour12}:00 {suffix}")
 }
 
 pub fn format_time(ts: i64, offset: i32) -> String {
@@ -1793,10 +1833,15 @@ pub fn longest_sleep_secs_in_range(
         .unwrap_or(0)
 }
 
-/// Splits sleep in a local day into day (06:00–19:00) and night (the rest).
-pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64) -> (i64, i64) {
-    let day_begin = day_start + 6 * 3600;
-    let night_begin = day_start + 19 * 3600;
+/// Splits sleep in a local day into day (06:00–19:00 local clock) and night (the rest).
+///
+/// `day_start_hour` is the family's configured report-day boundary (0 for midnight).
+/// Day/night are anchored to local clock hours, not the boundary, so a 4:00 AM
+/// boundary still counts daytime sleep as 06:00–19:00.
+pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64, day_start_hour: u32) -> (i64, i64) {
+    let hour = if day_start_hour <= 23 { day_start_hour as i64 } else { 0 };
+    let day_begin = day_start + (6 - hour) * 3600;
+    let night_begin = day_start + (19 - hour) * 3600;
     let day_end = day_start + 86400;
     let day_secs = sleep_secs_in_range(events, day_begin, night_begin, now);
     let night_secs = sleep_secs_in_range(events, day_start, day_begin, now)
@@ -2344,14 +2389,15 @@ pub fn build_week_bars(
     offset: i32,
     now: i64,
     selected: Option<NaiveDate>,
+    day_start_hour: u32,
 ) -> Vec<DayBar> {
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, day_start_hour);
     let start_date = end_date - Duration::days(days - 1);
     let mut hours_per_day = Vec::new();
     let mut max_hours: f64 = 14.0;
     for index in 0..days {
         let date = start_date + Duration::days(index);
-        let (start, end) = day_bounds(date, offset);
+        let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
         let secs = sleep_secs_in_range(sleep_events, start, end, now);
         let hours = secs as f64 / 3600.0;
         max_hours = max_hours.max(hours);
@@ -2456,16 +2502,17 @@ pub fn build_insight_cards(
     now: i64,
     metric: bool,
     tracking: &TrackingFlags,
+    day_start_hour: u32,
 ) -> Vec<InsightCard> {
     let days = 7i64;
     let start_date = end_date - Duration::days(days - 1);
-    let (_, week_end) = day_bounds(end_date, offset);
-    let (week_start, _) = day_bounds(start_date, offset);
+    let (_, week_end) = day_bounds_with_start(end_date, offset, day_start_hour);
+    let (week_start, _) = day_bounds_with_start(start_date, offset, day_start_hour);
 
     let total_sleep: i64 = (0..days)
         .map(|index| {
             let date = start_date + Duration::days(index);
-            let (start, end) = day_bounds(date, offset);
+            let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
             sleep_secs_in_range(events, start, end, now)
         })
         .sum();
@@ -2474,7 +2521,7 @@ pub fn build_insight_cards(
     let mut nap_total = 0i64;
     for index in 0..days {
         let date = start_date + Duration::days(index);
-        let (start, end) = day_bounds(date, offset);
+        let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
         nap_total += events
             .iter()
             .filter(|event| {
@@ -2931,6 +2978,33 @@ mod tests {
     }
 
     #[test]
+    fn day_bounds_with_start_shifts_window() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let (start, end) = day_bounds_with_start(date, 0, 4);
+        assert_eq!(end - start, 86400);
+        assert_eq!(format_local_input(start, 0), "2026-12-17T04:00");
+        assert_eq!(format_local_input(end, 0), "2026-12-18T04:00");
+        // A timestamp before the boundary belongs to the previous logical day.
+        let early = parse_local_datetime("2026-12-18T02:00", 0).unwrap();
+        assert_eq!(logical_local_date(early, 0, 4), date);
+        let after = parse_local_datetime("2026-12-18T05:00", 0).unwrap();
+        assert_eq!(logical_local_date(after, 0, 4), date + Duration::days(1));
+        assert_eq!(day_window_label(4), "4:00 AM – 4:00 AM");
+        assert_eq!(day_window_label(0), "");
+    }
+
+    #[test]
+    fn day_night_split_keeps_clock_hours_with_shifted_boundary() {
+        // Day window starts at 4:00 AM local; day/night still split at 06:00/19:00.
+        let day_start = parse_local_datetime("2026-12-17T04:00", 0).unwrap();
+        let events = vec![sleep(1, day_start + 3600, Some(day_start + 3 * 3600))];
+        let now = day_start + 20 * 3600;
+        let (day, night) = day_night_sleep_secs(&events, day_start, now, 4);
+        assert_eq!(day, 3600);
+        assert_eq!(night, 3600);
+    }
+
+    #[test]
     fn sweetspot_waits_after_a_completed_sleep() {
         let now = parse_local_datetime("2026-12-17T10:00", 0).unwrap();
         let last = sleep(1, now - 2 * 3600, Some(now - 3600));
@@ -3058,7 +3132,7 @@ mod tests {
             sleep(2, at(9), Some(at(11))),
             sleep(3, at(20), Some(at(22))),
         ];
-        let (day, night) = day_night_sleep_secs(&events, day_start, at(23));
+        let (day, night) = day_night_sleep_secs(&events, day_start, at(23), 0);
         assert_eq!(day, 7200);
         assert_eq!(night, 5 * 3600 + 7200);
 
@@ -3182,7 +3256,7 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
-        let cards = build_insight_cards(&[], today, 0, now, false, &flags);
+        let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
         assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
     }
@@ -3198,7 +3272,7 @@ mod tests {
             Event { id: 3, kind: "diaper".to_string(), started_at: start + 10800, subtype: Some("both".to_string()), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let diaper = cards.iter().find(|card| card.label == "Diapers / day").unwrap();
         assert_eq!(diaper.hint, "3 changes · 2 wet · 2 dirty");
     }
@@ -3222,7 +3296,7 @@ mod tests {
             "temperature".to_string(),
             "milestone".to_string(),
         ]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let sleep_card = cards.iter().find(|card| card.label == "Avg sleep / day").unwrap();
         // 2 hours overlapped into the 7-day window => 2/7 = 0.2857h/day
         assert_eq!(sleep_card.value, "0.3h");
@@ -3243,7 +3317,7 @@ mod tests {
             sleep(4, day(9, 1, 0), Some(day(9, 9, 0))),
         ];
         let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let longest = cards
             .iter()
             .find(|card| card.label == "Longest sleep")
@@ -3282,7 +3356,7 @@ mod tests {
             },
         ];
         let flags = TrackingFlags::from_kinds(&["pumping".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, true, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, true, &flags, 0);
         let pumping = cards
             .iter()
             .find(|card| card.label == "Avg pumping")
@@ -3308,7 +3382,7 @@ mod tests {
             Event { id: 5, kind: "solids".to_string(), started_at: day(17, 13), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string(), "solids".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let feeds = cards.iter().find(|card| card.label == "Feeds / day").expect("feeds card");
         assert_eq!(feeds.value, "0.4"); // 3 feeds / 7 days
         assert_eq!(feeds.hint, "Nursing + bottles, last 7 days");
@@ -3331,7 +3405,7 @@ mod tests {
             sleep(4, day(9, 9, 0), Some(day(9, 10, 0))),
         ];
         let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let avg = cards
             .iter()
             .find(|card| card.label == "Avg sleep session")
@@ -3355,7 +3429,7 @@ mod tests {
             Event { id: 4, kind: "solids".to_string(), started_at: day(9, 9), ..Default::default() },
         ];
         let flags = TrackingFlags::from_kinds(&["solids".to_string(), "medicine".to_string()]);
-        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let solids = cards.iter().find(|card| card.label == "Solids / day").expect("solids card");
         assert_eq!(solids.value, "0.3"); // 2 / 7
         assert_eq!(solids.hint, "Solid meals, last 7 days");
