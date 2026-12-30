@@ -231,6 +231,13 @@ Notes:
   docker run --rm -v openberry-data:/data -v "$PWD":/backup alpine cp /data/openberry.db /backup/openberry-backup.db
   ```
 
+- **Scheduled local JSON backups (optional):** for self-hosted deployments, set `OPENBERRY_BACKUP_DIR` to a writable directory (ideally a mounted volume). OpenBerry will periodically write a timestamped full-family backup JSON file per family (`openberry-backup-family-<id>-<timestamp>.json`). Configure with:
+  - `OPENBERRY_BACKUP_DIR` — enables scheduled backups
+  - `OPENBERRY_BACKUP_INTERVAL_HOURS` — run interval in hours (default: `24`); `OPENBERRY_BACKUP_INTERVAL_MINUTES` overrides this when set
+  - `OPENBERRY_BACKUP_RETENTION` — number of backup files to keep per family (default: `7`)
+
+  These files contain family data (names, logs, photos) — treat them like the database. This is a local-only first slice (no external upload/encryption); for off-machine copies, sync the backup directory with your own tooling.
+
 - **Turso:** use Turso's backup/export tooling (`turso db export --help`), or rely on Turso point-in-time recovery for your plan.
 
 ### Updating
