@@ -101,6 +101,7 @@
             <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
             <small class="sleep-plan-status">{{ child.feed_interval_label }}</small>
+            <small class="sleep-plan-status">{{ child.feed_goal_label }}</small>
             {% if settings.can_manage_family %}
             <details class="child-edit-details">
               <summary>Edit {{ child.name }}</summary>
@@ -134,6 +135,10 @@
                   </select>
                 </label>
                 <p class="field-hint">Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device.</p>
+                <label>Daily bottle goal ({{ 'ml' if settings.is_metric else 'oz' }}, optional)
+                  <input type="number" name="feed_goal" value="{{ child.feed_goal_input }}" min="0" step="{{ '1' if settings.is_metric else '0.1' }}" inputmode="decimal" placeholder="None">
+                </label>
+                <p class="field-hint">Shows bottle progress toward this daily goal on Today and in the day summary. Leave blank for no goal.</p>
                 <div class="avatar-field">
                   <label>Photo (optional)
                     <input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-input>

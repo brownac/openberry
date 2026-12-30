@@ -170,6 +170,60 @@ pub fn input_volume_to_ml(value: f64, metric: bool) -> i64 {
     }
 }
 
+pub fn feed_goal_input(goal_ml: Option<i64>, metric: bool) -> String {
+    match goal_ml.filter(|v| *v > 0) {
+        Some(ml) if metric => ml.to_string(),
+        Some(ml) => trim_decimal(ml as f64 / 29.573_529_562_5, 1),
+        None => String::new(),
+    }
+}
+
+pub fn feed_goal_label(goal_ml: Option<i64>, metric: bool) -> String {
+    match goal_ml.filter(|v| *v > 0) {
+        Some(ml) => format!("Daily bottle goal: {}", volume_ml_text(ml, metric)),
+        None => "No daily bottle goal set".to_string(),
+    }
+}
+
+pub fn parse_feed_goal_input(raw: &str, metric: bool) -> Result<Option<i64>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let amount: f64 = value
+        .parse()
+        .map_err(|_| "Daily bottle goal must be a number.".to_string())?;
+    if !amount.is_finite() || amount <= 0.0 {
+        return Err("Daily bottle goal must be greater than zero.".to_string());
+    }
+    let ml = input_volume_to_ml(amount, metric);
+    if !(1..=10_000).contains(&ml) {
+        return Err("Daily bottle goal is out of range.".to_string());
+    }
+    Ok(Some(ml))
+}
+
+pub fn bottle_ml_in_range(events: &[Event], day_start: i64, day_end: i64) -> i64 {
+    events
+        .iter()
+        .filter(|event| {
+            event.kind == "bottle" && event.started_at >= day_start && event.started_at < day_end
+        })
+        .filter_map(|event| event.amount_ml)
+        .sum()
+}
+
+/// Describes today's bottle volume against the child's optional daily goal.
+/// Returns `None` when the child has no bottle goal set.
+pub fn feed_goal_line(child: &Child, bottle_ml_today: i64, metric: bool) -> Option<String> {
+    let goal_ml = child.feed_goal_ml.filter(|v| *v > 0)?;
+    Some(format!(
+        "{} / {} today",
+        volume_ml_text(bottle_ml_today.max(0), metric),
+        volume_ml_text(goal_ml, metric)
+    ))
+}
+
 pub fn input_weight_to_g(value: f64, metric: bool) -> i64 {
     if metric {
         (value * 1000.0).round() as i64
@@ -349,6 +403,8 @@ pub struct ChildView {
     pub avatar_url: Option<String>,
     pub feed_interval_hours: String,
     pub feed_interval_label: String,
+    pub feed_goal_input: String,
+    pub feed_goal_label: String,
 }
 
 /// Validates the optional sex field stored on a child profile.
@@ -466,6 +522,7 @@ pub fn child_views(
     selected_id: Option<i64>,
     offset: i32,
     now: i64,
+    metric: bool,
 ) -> Vec<ChildView> {
     let today = local_date(now, offset);
     children
@@ -491,6 +548,8 @@ pub fn child_views(
                 .map(feed_interval_hours_input)
                 .unwrap_or_default(),
             feed_interval_label: feed_interval_label(child.feed_interval_minutes),
+            feed_goal_input: feed_goal_input(child.feed_goal_ml, metric),
+            feed_goal_label: feed_goal_label(child.feed_goal_ml, metric),
         })
         .collect()
 }
@@ -1886,6 +1945,7 @@ pub fn today_summary_text(
     summary: &TodaySummary,
     tracking: &TrackingFlags,
     sleep_goal_line: &str,
+    feed_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
@@ -1897,6 +1957,9 @@ pub fn today_summary_text(
     }
     if tracking.feeds {
         lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        if !feed_goal_line.is_empty() {
+            lines.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+        }
     }
     if tracking.diaper {
         lines.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
@@ -3009,6 +3072,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -3056,6 +3120,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),
@@ -3064,6 +3129,42 @@ mod tests {
         child.sleep_goal_day_minutes = None;
         child.sleep_goal_night_minutes = None;
         assert_eq!(sleep_goal_line(&child, day, night), None);
+    }
+
+    #[test]
+    fn feed_goal_helpers_format_parse_and_describe_progress() {
+        assert_eq!(parse_feed_goal_input("", false), Ok(None));
+        assert_eq!(parse_feed_goal_input("20", false), Ok(Some(591)));
+        assert_eq!(parse_feed_goal_input("120", true), Ok(Some(120)));
+        assert!(parse_feed_goal_input("0", false).is_err());
+        assert!(parse_feed_goal_input("abc", false).is_err());
+        assert_eq!(feed_goal_input(Some(591), false), "20");
+        assert_eq!(feed_goal_input(Some(120), true), "120");
+        assert_eq!(feed_goal_label(Some(591), false), "Daily bottle goal: 20 oz");
+        assert_eq!(feed_goal_label(None, false), "No daily bottle goal set");
+
+        let child = Child {
+            id: 1,
+            family_id: 1,
+            name: "Berry".to_string(),
+            birth_date: "2026-12-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+            feed_goal_ml: Some(591),
+        };
+        assert_eq!(
+            feed_goal_line(&child, 118, false).as_deref(),
+            Some("4 oz / 20 oz today")
+        );
+        let no_goal = Child {
+            feed_goal_ml: None,
+            ..child
+        };
+        assert_eq!(feed_goal_line(&no_goal, 118, false), None);
     }
 
     #[test]
@@ -3676,11 +3777,19 @@ mod tests {
             "diaper".to_string(),
             "solids".to_string(),
         ]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "Day goal 12h · 2h done");
+        let text = today_summary_text(
+            "Berry",
+            "Friday, December 25",
+            &summary,
+            &tracking,
+            "Day goal 12h · 2h done",
+            "4 oz / 20 oz today",
+        );
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
         assert!(text.contains("🌙 Goal: Day goal 12h · 2h done"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
+        assert!(text.contains("🍼 Bottle goal: 4 oz / 20 oz today"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(text.contains("Solids: 2 (2 meals)"));
         assert!(!text.contains("Pumping"));
@@ -3692,9 +3801,10 @@ mod tests {
     fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
         let summary = TodaySummary::default();
         let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "");
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "", "");
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(!text.contains("No trackers enabled."));
+        assert!(!text.contains("Bottle goal"));
     }
 
     #[test]
