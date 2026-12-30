@@ -4557,7 +4557,8 @@ button.tile .tile-plus {
   color: var(--color-on-dark-soft);
 }
 
-.sleep-goal-line {
+.sleep-goal-line,
+.feed-goal-line {
   display: block;
   margin-top: var(--space-2xs);
   white-space: normal;

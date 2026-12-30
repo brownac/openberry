@@ -222,6 +222,7 @@ async fn render_notifications_page(
         selected.as_ref().map(|child| child.id),
         offset,
         now,
+        user.is_metric(),
     );
     let selected_view = selected
         .as_ref()

@@ -64,6 +64,7 @@ pub(crate) struct HomeView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) sweetspot: SweetSpotView,
     pub(crate) sleep_goal_line: String,
+    pub(crate) feed_goal_line: String,
     pub(crate) sleep: SleepTileView,
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
@@ -288,16 +289,17 @@ pub(crate) async fn build_home_view(
         String::new()
     };
 
-    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    // Show today's bottle total and goal progress on the bottle tile so caregivers
+    // can see daily intake at a glance.
+    let mut feed_goal_line = String::new();
     if tracking.bottle {
-        let bottle_ml_today: i64 = today_events
-            .iter()
-            .filter(|event| event.kind == "bottle")
-            .filter_map(|event| event.amount_ml)
-            .sum();
-        if bottle_ml_today > 0 {
-            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
-                if tile.summary != "Tap to log" {
+        let bottle_ml_today = domain::bottle_ml_in_range(&today_events, day_start, day_end);
+        feed_goal_line = domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default();
+        if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+            if tile.summary != "Tap to log" {
+                if !feed_goal_line.is_empty() {
+                    tile.summary = format!("{} · {}", tile.summary, feed_goal_line);
+                } else if bottle_ml_today > 0 {
                     tile.summary = format!(
                         "{} · {} today",
                         tile.summary,
@@ -560,6 +562,7 @@ pub(crate) async fn build_home_view(
         &summary,
         &tracking,
         if tracking.sleep { sleep_goal_line.as_str() } else { "" },
+        if tracking.bottle { feed_goal_line.as_str() } else { "" },
     );
 
     Ok(HomeView {
@@ -574,6 +577,7 @@ pub(crate) async fn build_home_view(
         tracking,
         sweetspot: sweetspot_view,
         sleep_goal_line,
+        feed_goal_line,
         sleep: sleep_tile,
         nursing: nursing_tile,
         tiles,
@@ -607,7 +611,7 @@ async fn render_home_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());

@@ -54,6 +54,8 @@ pub struct BackupChild {
     #[serde(default)]
     pub avatar_data_url: Option<String>,
     #[serde(default)]
+    pub feed_goal_ml: Option<i64>,
+    #[serde(default)]
     pub events: Vec<BackupEvent>,
 }
 
@@ -194,6 +196,7 @@ pub async fn build_snapshot_for_family(
             wake_window_override_minutes: child.wake_window_override_minutes,
             sex: child.sex.clone(),
             avatar_data_url: child.avatar_data_url.clone(),
+            feed_goal_ml: child.feed_goal_ml,
             events: backup_events,
         });
     }
@@ -265,6 +268,14 @@ pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
         {
             if value < 0 || value > 24 * 60 {
                 return Err(format!("{} has an invalid sleep goal in the backup.", child_name));
+            }
+        }
+        if let Some(value) = child.feed_goal_ml {
+            if !(1..=10_000).contains(&value) {
+                return Err(format!(
+                    "{} has an invalid feeding goal in the backup.",
+                    child_name
+                ));
             }
         }
         if let Some(sex) = child.sex.as_deref() {
@@ -395,6 +406,9 @@ pub async fn restore_snapshot(
             )
             .await
             .map_err(|err| format!("database: {err}"))?;
+            db::update_child_feed_goal(conn, family_id, child_id, child.feed_goal_ml)
+                .await
+                .map_err(|err| format!("database: {err}"))?;
             if let Some(sex) = child.sex.as_deref() {
                 let normalized = crate::domain::parse_child_sex(sex)
                     .map_err(|message| message.to_string())?
@@ -587,6 +601,7 @@ mod tests {
                 wake_window_override_minutes: None,
                 sex: Some("female".to_string()),
                 avatar_data_url: None,
+                feed_goal_ml: None,
                 events: vec![BackupEvent {
                     kind: "bottle".to_string(),
                     started_at: 1_700_000_100,

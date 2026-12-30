@@ -1429,6 +1429,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         }
     }
 

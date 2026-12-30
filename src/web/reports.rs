@@ -46,6 +46,7 @@ pub(crate) struct ReportsView {
     pub(crate) tracking: TrackingFlags,
     pub(crate) summary: TodaySummary,
     pub(crate) sleep_goal_line: String,
+    pub(crate) feed_goal_line: String,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
@@ -88,6 +89,7 @@ fn build_summary_text(
     metric: bool,
     birth_date: Option<&str>,
     sleep_goal_line: &str,
+    feed_goal_line: &str,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
@@ -101,6 +103,9 @@ fn build_summary_text(
     }
     if tracking.feeds {
         totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        if !feed_goal_line.is_empty() {
+            totals.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+        }
     }
     if tracking.diaper {
         totals.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
@@ -228,6 +233,12 @@ pub(crate) async fn build_reports_view(
         let (day_secs, night_secs) =
             domain::day_night_sleep_secs(&day_events_asc, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let feed_goal_line = if tracking.bottle {
+        let bottle_ml_today = domain::bottle_ml_in_range(&day_events_asc, day_start, day_end);
+        domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default()
     } else {
         String::new()
     };
@@ -436,6 +447,7 @@ pub(crate) async fn build_reports_view(
         metric,
         Some(&child.birth_date),
         &sleep_goal_line,
+        &feed_goal_line,
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
@@ -461,6 +473,7 @@ pub(crate) async fn build_reports_view(
         has_events: !day_events_asc.is_empty(),
         summary,
         sleep_goal_line,
+        feed_goal_line,
         lanes,
         logs,
         total_logs,
@@ -581,7 +594,7 @@ async fn render_reports_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -640,7 +653,7 @@ async fn render_reports_export_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -1723,7 +1736,7 @@ async fn render_reports_visit_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -2001,14 +2014,14 @@ mod tests {
         ];
         // summary comes from domain::today_summary(), which includes longest/last in the hint
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
         assert!(text.contains("😴 Sleep: 2h ("));
         assert!(text.contains("2 sleeps"));
         assert!(text.contains("longest 1h"));
 
         let empty: Vec<Event> = vec![];
         let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "");
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "", "");
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
     }
@@ -2020,10 +2033,10 @@ mod tests {
         let (day_start, day_end) = crate::domain::day_bounds(date, 0);
         let empty: Vec<Event> = vec![];
         let summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done", "");
         assert!(text.contains("🌙 Goal: Day goal 12h · 0m done"));
 
-        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "");
+        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "", "");
         assert!(!no_goal.contains("🌙 Goal:"));
     }
 
@@ -2040,7 +2053,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "", "");
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
@@ -2064,6 +2077,7 @@ mod tests {
             true,
             None,
             "",
+            "",
         );
         assert!(text.contains("No trackers enabled."));
     }
@@ -2082,7 +2096,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
         assert!(text.contains("— Note: line one line two line three"));
         assert!(!text.contains("line one\n"));
     }

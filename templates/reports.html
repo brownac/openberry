@@ -47,6 +47,7 @@
     <span class="today-label">Feeds</span>
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
+    {% if reports.feed_goal_line %}<small class="feed-goal-line">{{ reports.feed_goal_line }}</small>{% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.diaper %}

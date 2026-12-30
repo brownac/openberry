@@ -176,9 +176,9 @@ pub(crate) async fn build_insights_view(
         let mut night_total = 0i64;
         for index in 0..7 {
             let date = start_date + Duration::days(index);
-            let (ds, de) = day_bounds(date, offset);
+            let (ds, de) = day_bounds_with_start(date, offset, day_start_hour);
             let cap = now.min(de);
-            let (d, n) = domain::day_night_sleep_secs(&sleep_events, ds, cap);
+            let (d, n) = domain::day_night_sleep_secs(&sleep_events, ds, cap, day_start_hour);
             day_total += d;
             night_total += n;
         }
@@ -237,7 +237,7 @@ pub(super) async fn render_insights_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());

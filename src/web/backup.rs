@@ -115,6 +115,7 @@ async fn render_review(
         selected.as_ref().map(|child| child.id),
         offset,
         now,
+        user.is_metric(),
     );
     let selected_view = selected
         .as_ref()

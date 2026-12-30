@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS children (
     sex TEXT,
     avatar_data_url TEXT,
     feed_interval_minutes INTEGER,
+    feed_goal_ml INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -625,6 +626,7 @@ impl Db {
             "sleep_goal_day_minutes",
             "sleep_goal_night_minutes",
             "wake_window_override_minutes",
+            "feed_goal_ml",
         ] {
             if !child_columns.iter().any(|name| name == column) {
                 conn.execute_batch(&format!(
@@ -831,6 +833,8 @@ pub struct Child {
     /// Minutes between feeds for the optional next-feed reminder. NULL/0 = off.
     /// Nursing and bottle events count as feeds; solids do not.
     pub feed_interval_minutes: Option<i64>,
+    /// Optional daily bottle volume goal in ml (canonical). NULL = no goal.
+    pub feed_goal_ml: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -933,7 +937,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url, feed_interval_minutes
+    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -948,6 +952,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         sex: row.get(7)?,
         avatar_data_url: row.get(8)?,
         feed_interval_minutes: row.get(9)?,
+        feed_goal_ml: row.get(10)?,
     })
 }
 
@@ -1079,6 +1084,22 @@ pub async fn update_child_feed_interval(
             "UPDATE children SET feed_interval_minutes = ?1
              WHERE id = ?2 AND family_id = ?3",
             params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_feed_goal(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    feed_goal_ml: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET feed_goal_ml = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![feed_goal_ml, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)

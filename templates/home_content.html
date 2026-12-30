@@ -182,6 +182,7 @@
             <span class="today-label">Feeds</span>
             <strong>{{ home.today.feeds }}</strong>
             <small>{{ home.today.feeds_hint }}</small>
+            {% if home.feed_goal_line %}<small class="feed-goal-line">{{ home.feed_goal_line }}</small>{% endif %}
             {% if home.feed_reminder_line %}<small class="feed-reminder{% if home.feed_reminder_due %} is-due{% endif %}">{{ home.feed_reminder_line }}</small>{% endif %}
           </div>
           {% endif %}
