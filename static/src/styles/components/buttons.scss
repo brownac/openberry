@@ -5,6 +5,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--gap-inline);
+  min-height: var(--touch-target);
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);

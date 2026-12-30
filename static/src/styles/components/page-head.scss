@@ -116,9 +116,3 @@
     align-items: flex-start;
   }
 }
-
-@include m.down(m.$tiny) {
-  .page-head h1 {
-    font-size: var(--text-page);
-  }
-}
