@@ -58,6 +58,18 @@ document.body.addEventListener("htmx:afterSwap", (event) => {
   }
 });
 
+// Closing a modal restores focus to the element that had focus before it
+// opened. After a tab switch that is the app content container (#app-content),
+// which has tabindex="-1". On mobile that restored focus can match
+// :focus-visible, drawing the container outline as a blue line below the top
+// bar. Drop that focus so the outline does not stay after the dialog closes.
+const clearRestoredContentFocus = (): void => {
+  const main = document.getElementById("app-content");
+  if (main && document.activeElement === main) {
+    main.blur();
+  }
+};
+
 document.addEventListener(
   "close",
   (event) => {
@@ -65,6 +77,7 @@ document.addEventListener(
     if (target && target.id === "edit-dialog") {
       target.innerHTML = "";
     }
+    clearRestoredContentFocus();
   },
   true
 );
