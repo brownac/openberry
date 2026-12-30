@@ -239,7 +239,7 @@
             <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
-              <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at and event.kind == 'milestone' %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</span>
+              <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</span>
               {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
               {% if event.photo_id %}
               <a class="attachment-link" href="/attachments/{{ event.photo_id }}/photo" target="_blank" rel="noopener">
@@ -458,7 +458,7 @@
       </div>
       <div class="form-error" id="error-growth" aria-live="polite"></div>
       <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-      <div class="field-row three">
+      <div class="field-row three compact-mobile">
         <label>Weight
           <span class="input-unit">
             <input type="number" name="weight" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}6.35{% else %}14.0{% endif %}">

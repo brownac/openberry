@@ -224,16 +224,4 @@
   }
 }
 
-@include m.down(m.$phone) {
-  /* Notification settings stack into one column on phones like the
-     other settings fields; the compact 3-up layout is only for log forms. */
-  .push-form .field-row.three {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
-  }
-  .push-form .field-row.three input {
-    padding-left: var(--space-md);
-    padding-right: var(--space-md);
-    font-size: var(--text-md);
-  }
-}
+

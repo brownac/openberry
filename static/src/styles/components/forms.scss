@@ -294,16 +294,18 @@ input[type="radio"]:focus-visible {
   .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .field-row.three {
+  /* Compact numeric rows (e.g. growth measurements) stay 3-up on phones;
+     other .field-row.three groups (like notification settings) stack. */
+  .field-row.three.compact-mobile {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-xs);
   }
-  .field-row.three input {
+  .field-row.three.compact-mobile input {
     padding-left: var(--space-xs);
     padding-right: var(--pad-input-unit-sm);
     font-size: var(--text-sm);
   }
-  .field-row.three .input-unit > span {
+  .field-row.three.compact-mobile .input-unit > span {
     right: var(--space-xs);
     font-size: var(--text-2xs);
   }

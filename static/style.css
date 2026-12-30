@@ -1810,16 +1810,18 @@ input[type=radio]:focus-visible {
   .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .field-row.three {
+  /* Compact numeric rows (e.g. growth measurements) stay 3-up on phones;
+     other .field-row.three groups (like notification settings) stack. */
+  .field-row.three.compact-mobile {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-xs);
   }
-  .field-row.three input {
+  .field-row.three.compact-mobile input {
     padding-left: var(--space-xs);
     padding-right: var(--pad-input-unit-sm);
     font-size: var(--text-sm);
   }
-  .field-row.three .input-unit > span {
+  .field-row.three.compact-mobile .input-unit > span {
     right: var(--space-xs);
     font-size: var(--text-2xs);
   }
@@ -2800,6 +2802,10 @@ input[type=radio]:focus-visible {
 
 .tl-block.tl-milestone, .tl-dot.tl-milestone {
   background: var(--kind-milestone);
+}
+
+.tl-block.tl-activity, .tl-dot.tl-activity {
+  background: var(--kind-activity);
 }
 
 .tl-now {
@@ -4053,19 +4059,6 @@ button.tile .tile-plus {
 @media (max-width: 980px) {
   .notifications-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 560px) {
-  /* Notification settings stack into one column on phones like the
-     other settings fields; the compact 3-up layout is only for log forms. */
-  .push-form .field-row.three {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
-  }
-  .push-form .field-row.three input {
-    padding-left: var(--space-md);
-    padding-right: var(--space-md);
-    font-size: var(--text-md);
   }
 }
 /* ------------------------------------------------------------------ Reports & charts */

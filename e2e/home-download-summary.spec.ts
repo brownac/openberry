@@ -25,7 +25,7 @@ test('home page can download today summary as plain text', async ({ page }) => {
   const todayCard = page.locator('.today-card');
   await todayCard.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export/);
-  const downloadLink = page.getByRole('link', { name: 'Download summary (.txt)' });
+  const downloadLink = page.locator('a[href*="/reports/summary.txt?date="]').filter({ hasText: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
   await expect(downloadLink).toHaveAttribute('href', /\/reports\/summary\.txt\?date=/);
 
