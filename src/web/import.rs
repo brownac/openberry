@@ -562,6 +562,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: Vec::new(),
+            day_start_hour: 0,
             initial: "A".to_string(),
         }
     }

@@ -16,9 +16,10 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
-    self, build_timeline, build_week_bars, child_views, day_bounds, event_view, events_for_day,
-    filter_tracked_events, format_date_long, local_date, parse_date, today_summary, tz_offset,
-    DayBar, EventView, TimelineLane, TodaySummary, TrackingFlags,
+    self, build_timeline, build_week_bars, child_views, day_bounds_with_start, day_window_label,
+    event_view, events_for_day, filter_tracked_events, format_date_long, logical_local_date,
+    parse_date, today_summary, tz_offset, DayBar, EventView, TimelineLane, TodaySummary,
+    TrackingFlags,
 };
 
 #[derive(Deserialize, Default)]
@@ -72,6 +73,8 @@ pub(crate) struct ReportsView {
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
 }
 
 fn build_summary_text(
@@ -204,8 +207,9 @@ pub(crate) async fn build_reports_view(
 ) -> Result<ReportsView, AppError> {
     let metric = user.is_metric();
     let mut tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (day_start, day_end) = day_bounds(selected_date, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
+    let (day_start, day_end) = day_bounds_with_start(selected_date, offset, day_start_hour);
 
     let raw_events = db::events_in_range(
         conn,
@@ -222,7 +226,7 @@ pub(crate) async fn build_reports_view(
     let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
     let sleep_goal_line = if tracking.sleep {
         let (day_secs, night_secs) =
-            domain::day_night_sleep_secs(&day_events_asc, day_start, now);
+            domain::day_night_sleep_secs(&day_events_asc, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()
@@ -274,7 +278,7 @@ pub(crate) async fn build_reports_view(
         week_start_date.format("%b %-d"),
         selected_date.format("%b %-d")
     );
-    let (week_start, _) = day_bounds(week_start_date, offset);
+    let (week_start, _) = day_bounds_with_start(week_start_date, offset, day_start_hour);
     let sleep_raw = db::events_in_range(
         conn,
         user.family_id,
@@ -364,6 +368,7 @@ pub(crate) async fn build_reports_view(
             offset,
             now,
             Some(selected_date),
+            day_start_hour,
         )
     } else {
         Vec::new()
@@ -372,7 +377,7 @@ pub(crate) async fn build_reports_view(
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
-                let (start, end) = day_bounds(date, offset);
+                let (start, end) = day_bounds_with_start(date, offset, user.day_start_hour());
                 domain::sleep_secs_in_range(&sleep_events, start, end, now)
             })
             .sum();
@@ -419,7 +424,7 @@ pub(crate) async fn build_reports_view(
         None
     };
 
-    let today_for_age = local_date(now, offset);
+    let today_for_age = logical_local_date(now, offset, user.day_start_hour());
     let summary_text = build_summary_text(
         &child.name,
         selected_date,
@@ -485,6 +490,7 @@ pub(crate) async fn build_reports_view(
         week_medicines_total,
         now_pct,
         summary_text,
+        day_window_label: day_window_label(day_start_hour),
     })
 }
 
@@ -567,7 +573,7 @@ async fn render_reports_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -626,7 +632,7 @@ async fn render_reports_export_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -744,7 +750,7 @@ async fn render_export_csv(
     days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
-    let today = local_date(auth::now_ts(), offset);
+    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
@@ -755,7 +761,7 @@ async fn render_export_csv(
     let now = auth::now_ts();
     let events = match window {
         ExportWindow::Day(selected_date) => {
-            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let (day_start, day_end) = day_bounds_with_start(selected_date, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -767,8 +773,8 @@ async fn render_export_csv(
             filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
         }
         ExportWindow::LastDays { start, end, .. } => {
-            let (range_start, _) = day_bounds(start, offset);
-            let (_, range_end) = day_bounds(end, offset);
+            let (range_start, _) = day_bounds_with_start(start, offset, user.day_start_hour());
+            let (_, range_end) = day_bounds_with_start(end, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -894,7 +900,7 @@ async fn render_export_json(
     days_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let offset = tz_offset(headers);
-    let today = local_date(auth::now_ts(), offset);
+    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
@@ -905,7 +911,7 @@ async fn render_export_json(
     let now = auth::now_ts();
     let events = match window {
         ExportWindow::Day(selected_date) => {
-            let (day_start, day_end) = day_bounds(selected_date, offset);
+            let (day_start, day_end) = day_bounds_with_start(selected_date, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -917,8 +923,8 @@ async fn render_export_json(
             filter_tracked_events(&events_for_day(&raw, day_start, day_end, now), &tracking)
         }
         ExportWindow::LastDays { start, end, .. } => {
-            let (range_start, _) = day_bounds(start, offset);
-            let (_, range_end) = day_bounds(end, offset);
+            let (range_start, _) = day_bounds_with_start(start, offset, user.day_start_hour());
+            let (_, range_end) = day_bounds_with_start(end, offset, user.day_start_hour());
             let raw = db::events_in_range(
                 &conn,
                 user.family_id,
@@ -981,7 +987,7 @@ async fn render_export_summary_txt(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let selected_date = date_raw
         .and_then(parse_date)
         .filter(|date| *date <= today)
@@ -1146,9 +1152,9 @@ pub(crate) async fn build_visit_summary_view(
 ) -> Result<VisitSummaryView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (range_start_ts, _) = day_bounds(start_date, offset);
-    let (_, range_end_ts) = day_bounds(end_date, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
+    let (range_start_ts, _) = day_bounds_with_start(start_date, offset, user.day_start_hour());
+    let (_, range_end_ts) = day_bounds_with_start(end_date, offset, user.day_start_hour());
     let range_days = (end_date - start_date).num_days() + 1;
 
     // Include lookback for sleeps that started before the range but overlap it.
@@ -1228,7 +1234,7 @@ pub(crate) async fn build_visit_summary_view(
     let mut days: Vec<VisitDayRow> = Vec::new();
     for i in 0..range_days {
         let date = start_date + Duration::days(i);
-        let (day_start, day_end) = day_bounds(date, offset);
+        let (day_start, day_end) = day_bounds_with_start(date, offset, user.day_start_hour());
         let day_events_asc = filter_tracked_events(&events_for_day(&tracked, day_start, day_end, now), &tracking);
         let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
         let day_sleep_secs = domain::sleep_secs_in_range(&tracked, day_start, day_end, now);
@@ -1478,7 +1484,7 @@ async fn render_export_visit_summary_txt(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),
@@ -1559,7 +1565,7 @@ async fn visit_range_events(
 ) -> Result<Option<(Child, chrono::NaiveDate, chrono::NaiveDate, Vec<Event>)>, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),
@@ -1573,8 +1579,8 @@ async fn visit_range_events(
         return Ok(None);
     };
 
-    let (range_start_ts, _) = day_bounds(start_date, offset);
-    let (_, range_end_ts) = day_bounds(end_date, offset);
+    let (range_start_ts, _) = day_bounds_with_start(start_date, offset, user.day_start_hour());
+    let (_, range_end_ts) = day_bounds_with_start(end_date, offset, user.day_start_hour());
     let raw = db::events_in_range(
         &conn,
         user.family_id,
@@ -1694,7 +1700,7 @@ async fn render_reports_visit_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = local_date(now, offset);
+    let today = logical_local_date(now, offset, user.day_start_hour());
     let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
         today,
         query.range.as_deref(),

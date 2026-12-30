@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS families (
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
     tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
+    day_start_hour INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
 
@@ -385,6 +386,40 @@ pub async fn get_family_tracked_kinds(
     }
 }
 
+/// Allowed report-day boundary hours (local clock). 0 = midnight (default).
+pub const DAY_START_HOUR_CHOICES: &[u32] = &[0, 1, 2, 3, 4, 5, 6];
+
+pub fn normalize_day_start_hour(raw: i64) -> u32 {
+    let raw = raw.clamp(0, 23) as u32;
+    if DAY_START_HOUR_CHOICES.contains(&raw) { raw } else { 0 }
+}
+
+pub fn day_start_hour_label(hour: u32) -> &'static str {
+    match hour {
+        1 => "1:00 AM",
+        2 => "2:00 AM",
+        3 => "3:00 AM",
+        4 => "4:00 AM",
+        5 => "5:00 AM",
+        6 => "6:00 AM",
+        _ => "12:00 AM (midnight)",
+    }
+}
+
+pub async fn set_family_day_start_hour(
+    conn: &Connection,
+    family_id: i64,
+    hour: u32,
+) -> libsql::Result<()> {
+    let hour = normalize_day_start_hour(hour as i64) as i64;
+    conn.execute(
+        "UPDATE families SET day_start_hour = ?1 WHERE id = ?2",
+        params![hour, family_id],
+    )
+    .await?;
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Database>,
@@ -465,9 +500,10 @@ impl Db {
         conn.execute_batch(SCHEMA)
             .await
             .map_err(|err| format!("could not apply database schema: {err}"))?;
-        // Families created before tracked_kinds existed gain the column
-        // with every tracker on.
+        // Families created before tracked_kinds/day_start_hour existed gain the
+        // columns with defaults (all trackers on, midnight day boundary).
         let mut has_tracked_kinds = false;
+        let mut has_day_start_hour = false;
         let mut columns = conn
             .query("PRAGMA table_info(families)", ())
             .await
@@ -481,6 +517,9 @@ impl Db {
             if name == "tracked_kinds" {
                 has_tracked_kinds = true;
             }
+            if name == "day_start_hour" {
+                has_day_start_hour = true;
+            }
         }
         if !has_tracked_kinds {
             conn.execute_batch(&format!(
@@ -488,6 +527,13 @@ impl Db {
             ))
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
+        }
+        if !has_day_start_hour {
+            conn.execute_batch(
+                "ALTER TABLE families ADD COLUMN day_start_hour INTEGER NOT NULL DEFAULT 0"
+            )
+            .await
+            .map_err(|err| format!("could not add day_start_hour column: {err}"))?;
         }
         // Caregivers created before roles existed become family owners, so
         // nobody loses access when roles are introduced.
@@ -2744,4 +2790,3 @@ mod tests {
         assert_eq!(count, 0);
     }
 }
-

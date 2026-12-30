@@ -19,9 +19,10 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
-    self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
+    self, age_days, child_views, day_bounds_with_start, event_view, events_for_day, filter_tracked_events,
     format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
-    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary,
+    input_volume_from_ml, local_date, logical_local_date, parse_date, sweetspot_with_window,
+    tile_summary,
     today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
     TrackingFlags,
 };
@@ -112,8 +113,9 @@ pub(crate) async fn build_home_view(
 ) -> Result<HomeView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (day_start, day_end) = day_bounds(today, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
+    let (day_start, day_end) = day_bounds_with_start(today, offset, day_start_hour);
 
     let active = db::active_sleep(conn, user.family_id, child.id).await?;
     let recent_sleeps = if tracking.sleep {
@@ -280,7 +282,7 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
     let sleep_goal_line = if tracking.sleep {
-        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now);
+        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()

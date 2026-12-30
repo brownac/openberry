@@ -1412,6 +1412,7 @@ mod tests {
             invite_code: "abc".to_string(),
             units: "imperial".to_string(),
             tracked_kinds: crate::db::default_tracked_kinds(),
+            day_start_hour: 0,
             initial: "T".to_string(),
         }
     }

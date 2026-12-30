@@ -46,12 +46,17 @@ pub struct CurrentUser {
     pub invite_code: String,
     pub units: String,
     pub tracked_kinds: Vec<String>,
+    pub day_start_hour: u32,
     pub initial: String,
 }
 
 impl CurrentUser {
     pub fn is_metric(&self) -> bool {
         self.units == "metric"
+    }
+
+    pub fn day_start_hour(&self) -> u32 {
+        self.day_start_hour
     }
 
     pub fn tracks(&self, kind: &str) -> bool {
@@ -256,7 +261,7 @@ pub(crate) async fn load_user_by_id_conn(
 ) -> Result<Option<CurrentUser>, String> {
     let mut rows = conn
         .query(
-            "SELECT u.id, u.family_id, u.name, u.email, u.role, f.name, f.invite_code, f.units, f.tracked_kinds
+            "SELECT u.id, u.family_id, u.name, u.email, u.role, f.name, f.invite_code, f.units, f.tracked_kinds, f.day_start_hour
              FROM users u JOIN families f ON f.id = u.family_id
              WHERE u.id = ?1 LIMIT 1",
             [user_id],
@@ -275,6 +280,7 @@ pub(crate) async fn load_user_by_id_conn(
     let name: String = row.get(2).map_err(internal_user_error)?;
     let role_raw: String = row.get(4).map_err(internal_user_error)?;
     let tracked_raw: Option<String> = row.get(8).map_err(internal_user_error)?;
+    let day_start_hour_raw: i64 = row.get::<i64>(9).unwrap_or(0);
     Ok(Some(CurrentUser {
         id: row.get(0).map_err(internal_user_error)?,
         family_id: row.get(1).map_err(internal_user_error)?,
@@ -289,6 +295,7 @@ pub(crate) async fn load_user_by_id_conn(
             .as_deref()
             .map(db::parse_tracked_kinds)
             .unwrap_or_else(db::default_tracked_kinds),
+        day_start_hour: db::normalize_day_start_hour(day_start_hour_raw),
     }))
 }
 
@@ -564,6 +571,21 @@ pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<()
     .await
     .map_err(internal_user_error)?;
     Ok(())
+}
+
+pub async fn update_day_start_hour(db: &Db, user: &CurrentUser, hour: i64) -> Result<u32, String> {
+    if !(0..=6).contains(&hour) {
+        return Err("Choose a valid day start time.".to_string());
+    }
+    let normalized = db::normalize_day_start_hour(hour);
+    let conn = db.conn().map_err(|err| {
+        tracing::error!(error = %err, "database connection failed");
+        "Something went wrong. Try again.".to_string()
+    })?;
+    db::set_family_day_start_hour(&conn, user.family_id, normalized)
+        .await
+        .map_err(internal_user_error)?;
+    Ok(normalized)
 }
 
 /// Validates a password change: the new password follows the signup rules
@@ -942,6 +964,7 @@ mod tests {
             invite_code: "ABCD-EFGH".to_string(),
             units: "metric".to_string(),
             tracked_kinds: Vec::new(),
+            day_start_hour: 0,
             initial: "A".to_string(),
         };
         assert!(!user.can_write());
