@@ -208,11 +208,21 @@ pub fn router(state: AppState) -> Router {
         .route("/mcp", post(mcp::handle_mcp).get(mcp::method_not_allowed).delete(mcp::method_not_allowed).layer(DefaultBodyLimit::max(1024 * 1024)))
         .merge(protected)
         .fallback(not_found)
+        .layer(middleware::from_fn(noindex_headers))
         .layer(TraceLayer::new_for_http());
     if state.dev_reload {
         router = router.route("/__dev/version", get(dev_version));
     }
     router.with_state(state)
+}
+
+async fn noindex_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        axum::http::header::HeaderName::from_static("x-robots-tag"),
+        axum::http::HeaderValue::from_static("noindex, nofollow, noarchive"),
+    );
+    response
 }
 
 // ---------------------------------------------------------------------------
