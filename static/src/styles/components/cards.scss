@@ -263,6 +263,10 @@
   margin-bottom: var(--gap-section);
 }
 
+.card .summary-grid {
+  margin-bottom: 0;
+}
+
 .summary-card,
 .stat-card {
   min-width: 0;

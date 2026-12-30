@@ -21,10 +21,3 @@
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
 }
-
-.log-search input[type="search"]:focus {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: var(--focus-ring);
-  background: var(--color-surface);
-}
