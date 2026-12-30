@@ -12,7 +12,7 @@
   width: auto;
   min-width: 0;
   min-height: var(--touch-target);
-  border: 1px solid var(--color-field-border);
+  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
   background: var(--color-field);

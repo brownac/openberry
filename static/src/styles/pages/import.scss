@@ -21,7 +21,7 @@
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--row-pad-y) 0;
-  border-top: 1px solid var(--color-border);
+  border-top: var(--border-width) solid var(--color-border);
   font-size: var(--text-md);
   text-transform: capitalize;
 }
