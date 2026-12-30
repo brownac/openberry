@@ -54,7 +54,12 @@ pub fn day_bounds(date: NaiveDate, offset: i32) -> (i64, i64) {
 }
 
 pub fn format_time(ts: i64, offset: i32) -> String {
-    local_dt(ts, offset).format("%-I:%M %p").to_string()
+    let dt = local_dt(ts, offset);
+    let hour = dt.hour();
+    let minute = dt.minute();
+    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let hour12 = if hour == 0 { 12 } else { hour % 12 };
+    format!("{hour12}:{minute:02} {suffix}")
 }
 
 pub fn format_date_long(date: NaiveDate) -> String {
@@ -385,7 +390,7 @@ pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
         return Err("Photo data is not valid image data.".to_string());
     }
     let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
-    let decoded_bytes = data.len() / 4 * 3 - padding.min(2);
+    let decoded_bytes = data.len() / 4 * 3 - padding;
     if decoded_bytes > MAX_AVATAR_BYTES {
         return Err("Photo is too large. Choose an image under 200 KB.".to_string());
     }
