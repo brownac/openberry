@@ -61,7 +61,7 @@
     <div class="summary-card">
       <span class="today-label">Feeds</span>
       <strong>{{ visit.feed_total }}</strong>
-      <small>{{ visit.feed_avg }} · {{ visit.nursing_total }} nursing · {{ visit.bottle_total }} bottle</small>
+      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ visit.nursing_total }} nursing{% endif %}{% if visit.tracking.bottle %} · {{ visit.bottle_total }} bottle{% endif %}</small>
     </div>
     {% endif %}
     {% if visit.tracking.diaper %}
