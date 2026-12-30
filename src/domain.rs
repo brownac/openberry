@@ -2562,12 +2562,40 @@ pub fn build_insight_cards(
         .filter(|event| event.started_at >= week_start && event.started_at < week_end)
         .count();
 
+    let completed_sleep_durations: Vec<i64> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "sleep"
+                && event.started_at >= week_start
+                && event.started_at < week_end
+        })
+        .filter_map(|event| event.ended_at.map(|end| (end - event.started_at).max(0)))
+        .filter(|secs| *secs > 0)
+        .collect();
+    let (avg_sleep_session, avg_sleep_session_hint) = if completed_sleep_durations.is_empty() {
+        ("—".to_string(), "No completed sleeps".to_string())
+    } else {
+        let total: i64 = completed_sleep_durations.iter().sum();
+        let avg = total / completed_sleep_durations.len() as i64;
+        let hint = format!(
+            "{} completed sleep{}",
+            completed_sleep_durations.len(),
+            if completed_sleep_durations.len() == 1 { "" } else { "s" }
+        );
+        (format_duration_short(avg), hint)
+    };
+
     let mut cards = Vec::new();
     if tracking.sleep {
         cards.push(InsightCard {
             label: "Avg sleep / day".to_string(),
             value: format!("{avg_sleep_hours:.1}h"),
             hint: "Last 7 days".to_string(),
+        });
+        cards.push(InsightCard {
+            label: "Avg sleep session".to_string(),
+            value: avg_sleep_session,
+            hint: avg_sleep_session_hint,
         });
         cards.push(InsightCard {
             label: "Avg naps / day".to_string(),
@@ -3138,6 +3166,32 @@ mod tests {
         let feeds = cards.iter().find(|card| card.label == "Feeds / day").expect("feeds card");
         assert_eq!(feeds.value, "0.4"); // 3 feeds / 7 days
         assert_eq!(feeds.hint, "Nursing + bottles, last 7 days");
+    }
+
+    #[test]
+    fn insight_cards_include_average_sleep_session() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32, m: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:{m:02}"), 0).unwrap()
+        };
+        let events = vec![
+            // Completed sleeps in the week: 45m and 75m => avg 1h.
+            sleep(1, day(16, 9, 0), Some(day(16, 9, 45))),
+            sleep(2, day(17, 8, 0), Some(day(17, 9, 15))),
+            // In-progress sleep should not count as a completed session.
+            sleep(3, day(17, 11, 0), None),
+            // Outside the 7-day window (started 8 days ago).
+            sleep(4, day(9, 9, 0), Some(day(9, 10, 0))),
+        ];
+        let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags);
+        let avg = cards
+            .iter()
+            .find(|card| card.label == "Avg sleep session")
+            .expect("avg sleep session card");
+        assert_eq!(avg.value, "1h");
+        assert_eq!(avg.hint, "2 completed sleeps");
     }
 
     #[test]
