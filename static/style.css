@@ -2155,9 +2155,6 @@ input[type=radio]:focus-visible {
   .error-shell {
     padding: calc(var(--space-lg) + env(safe-area-inset-top, 0px)) calc(var(--space-md) + env(safe-area-inset-right, 0px)) calc(var(--space-lg) + env(safe-area-inset-bottom, 0px)) calc(var(--space-md) + env(safe-area-inset-left, 0px));
   }
-  .error-card {
-    padding: var(--card-pad);
-  }
   .error-page {
     padding: var(--space-md);
   }
@@ -2642,20 +2639,11 @@ input[type=radio]:focus-visible {
     gap: var(--gap-stack);
     border-radius: var(--radius-xl);
   }
-  .sweetspot h1 {
-    font-size: var(--text-hero);
-  }
   .ring {
     --size: var(--ring-size-md);
   }
-  .ring-inner {
-    padding: var(--space-xs);
-  }
   .ring-label {
     font-size: var(--text-lg);
-  }
-  .ring-caption {
-    font-size: var(--text-2xs);
   }
 }
 @media (max-width: 560px) {
@@ -3463,7 +3451,6 @@ button.tile .tile-plus {
     gap: var(--space-sm);
   }
   .tile {
-    min-height: var(--tile-min-height);
     padding: var(--space-md);
     border-radius: var(--radius-lg);
   }
@@ -3484,7 +3471,6 @@ button.tile .tile-plus {
 }
 @media (max-width: 440px) {
   .tile {
-    min-height: var(--tile-min-height);
     padding: var(--space-sm);
   }
   button.tile .tile-plus {
