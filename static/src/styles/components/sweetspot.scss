@@ -132,20 +132,11 @@
     gap: var(--gap-stack);
     border-radius: var(--radius-xl);
   }
-  .sweetspot h1 {
-    font-size: var(--text-hero);
-  }
   .ring {
     --size: var(--ring-size-md);
   }
-  .ring-inner {
-    padding: var(--space-xs);
-  }
   .ring-label {
     font-size: var(--text-lg);
-  }
-  .ring-caption {
-    font-size: var(--text-2xs);
   }
 }
 
