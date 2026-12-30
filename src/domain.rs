@@ -2481,15 +2481,36 @@ pub fn build_insight_cards(
         .map(|(secs, _)| format_duration_short(secs))
         .unwrap_or_else(|| "—".to_string());
 
-    let feeds_week = events
+    let mut week_feed_times: Vec<i64> = events
         .iter()
         .filter(|event| {
             (event.kind == "nursing" || event.kind == "bottle")
                 && event.started_at >= week_start
                 && event.started_at < week_end
         })
-        .count() as f64;
+        .map(|event| event.started_at)
+        .collect();
+    week_feed_times.sort_unstable();
+    let feeds_week = week_feed_times.len() as f64;
     let avg_feeds = feeds_week / days as f64;
+    let (avg_feed_interval, avg_feed_interval_hint) = if week_feed_times.len() < 2 {
+        ("—".to_string(), "Need 2+ feeds to measure".to_string())
+    } else {
+        let gaps: Vec<i64> = week_feed_times
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).max(0))
+            .collect();
+        let avg_gap = gaps.iter().sum::<i64>() / gaps.len() as i64;
+        (
+            format_duration_short(avg_gap),
+            format!(
+                "{} interval{} across {} feeds",
+                gaps.len(),
+                if gaps.len() == 1 { "" } else { "s" },
+                week_feed_times.len()
+            ),
+        )
+    };
 
     let week_bottles: Vec<&Event> = events
         .iter()
@@ -2627,6 +2648,11 @@ pub fn build_insight_cards(
             label: "Feeds / day".to_string(),
             value: format!("{avg_feeds:.1}"),
             hint: "Nursing + bottles, last 7 days".to_string(),
+        });
+        cards.push(InsightCard {
+            label: "Avg feed interval".to_string(),
+            value: avg_feed_interval,
+            hint: avg_feed_interval_hint,
         });
     }
     if tracking.bottle {
