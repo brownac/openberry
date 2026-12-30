@@ -19,6 +19,7 @@ test('family owner sets a report day boundary and Reports shows the day window',
   await expect(page.locator('.page-sub')).not.toContainText('Day window');
 
   await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Tracking' }).click();
   await page.locator('select[name="day_start_hour"]').selectOption('4');
   await page.locator('form:has(select[name="day_start_hour"]) button[type="submit"]').click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -27,6 +28,7 @@ test('family owner sets a report day boundary and Reports shows the day window',
   await expect(page.locator('.page-sub')).toContainText('Day window 4:00 AM – 4:00 AM');
 
   await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Tracking' }).click();
   await expect(page.locator('select[name="day_start_hour"]')).toHaveValue('4');
   await page.locator('select[name="day_start_hour"]').selectOption('0');
   await page.locator('form:has(select[name="day_start_hour"]) button[type="submit"]').click();
