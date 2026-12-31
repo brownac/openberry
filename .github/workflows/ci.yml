@@ -1,0 +1,34 @@
+name: CI
+
+# Runs on every branch, tag and pull request. Uses no secrets, so it works
+# unchanged on forks.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:js
+      - run: npm run build:js && git diff --exit-code static/app.js
+      - run: npm run build:css && git diff --exit-code static/style.css
+      - run: node --check static/app.js && node --check static/sw.js
+      - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t openberry .

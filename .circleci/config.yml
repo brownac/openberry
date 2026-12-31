@@ -38,6 +38,8 @@ jobs:
       - run:
           name: Check frontend assets
           command: |
+            npm run build:css
+            git diff --exit-code static/style.css
             node --check static/app.js
             node --check static/sw.js
             node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"

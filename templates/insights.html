@@ -9,11 +9,9 @@
     <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · last 7 days</p>
   </div>
   <div class="page-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-summary-text" data-copy-message="Insights summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-title="{{ selected_child.name }} · Insights" data-share-url-origin="/insights">Share summary</button>
+    <a class="btn btn-secondary btn-small" href="/reports/export#insights-share">Export &amp; share</a>
   </div>
 </div>
-<pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
 
 {% if insights.cards %}
 <section class="stat-grid" aria-label="Weekly averages">
@@ -137,8 +135,11 @@
       </div>
       {% if can_write %}
       <div class="log-actions">
+        <form method="post" action="/events/{{ event.id }}/duplicate?next=/insights">
+          <button type="submit" class="icon-btn" aria-label="Log growth again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+        </form>
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit growth entry"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+        <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete growth entry"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
@@ -179,8 +180,11 @@
       </div>
       {% if can_write %}
       <div class="log-actions">
+        <form method="post" action="/events/{{ event.id }}/duplicate?next=/insights">
+          <button type="submit" class="icon-btn" aria-label="Log milestone again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+        </form>
         <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit milestone"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-        <form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
+        <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
           <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>

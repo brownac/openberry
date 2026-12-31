@@ -1,0 +1,67 @@
+/* Log rows shared by reports, insights, import and visit summary */
+
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.log-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--row-pad-y) 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.log-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 0 0 auto;
+}
+
+.log-row:first-child {
+  padding-top: 0;
+}
+
+.log-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.log-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+
+.log-copy strong {
+  font-size: var(--text-sm);
+  color: var(--color-text-strong);
+}
+
+.log-copy span {
+  font-size: var(--text-sm);
+  color: var(--color-text-soft);
+  font-weight: var(--weight-semibold);
+}
+
+.log-copy small {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.log-copy p {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

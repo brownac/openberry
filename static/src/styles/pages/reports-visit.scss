@@ -1,0 +1,99 @@
+@use "../mixins" as m;
+
+/* Pediatrician visit summary */
+.visit-range-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+
+.visit-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: flex-end;
+}
+
+.visit-range-field {
+  gap: var(--space-2xs);
+}
+
+.visit-totals {
+  margin-top: 0;
+}
+
+.visit-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.visit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.visit-table th,
+.visit-table td {
+  padding: var(--space-sm) var(--space-xs);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.visit-table thead th {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+}
+
+.visit-table tbody th {
+  font-weight: var(--weight-medium);
+  color: var(--color-text-strong);
+  white-space: nowrap;
+}
+
+.visit-table tr.is-today th,
+.visit-table tr.is-today td {
+  background: var(--color-tint);
+}
+
+.visit-today-tag {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+@include m.down(m.$small) {
+  .visit-table thead {
+    display: none;
+  }
+
+  .visit-table,
+  .visit-table tbody,
+  .visit-table tr,
+  .visit-table th,
+  .visit-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .visit-table tr {
+    padding: var(--space-sm) 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+
+  .visit-table tbody th,
+  .visit-table td {
+    border-bottom: 0;
+    padding: var(--space-3xs) 0;
+  }
+
+  .visit-table td::before {
+    content: attr(data-label) ": ";
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-muted);
+  }
+}

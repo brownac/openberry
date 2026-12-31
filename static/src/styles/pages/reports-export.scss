@@ -1,0 +1,64 @@
+@use "../mixins" as m;
+
+/* Export & share controls */
+
+.export-details {
+  position: relative;
+}
+
+.export-details summary {
+  list-style: none;
+}
+
+.export-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-details summary::after {
+  content: "▾";
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.export-details[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.export-actions {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.card > .field-hint + .export-actions {
+  margin-top: var(--space-sm);
+}
+
+.export-details .export-actions {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: var(--z-dropdown);
+  width: max-content;
+  min-width: var(--export-menu-min-width);
+  max-width: 100%;
+  padding: var(--space-sm);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.export-details .export-actions .btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+@include m.down(m.$small) {
+  .export-details .export-actions {
+    left: 0;
+    right: auto;
+    width: 100%;
+    max-width: min(100%, var(--export-menu-max-width-sm));
+  }
+}

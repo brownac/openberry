@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
-.PHONY: help run dev build check test test-e2e clean
+.PHONY: help run dev build check test test-e2e clean version
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -12,7 +12,12 @@ run: ## Run the app on BIND_ADDR (default 0.0.0.0:3000); loads .env if present
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cargo run
 
 dev: ## Run with hot reload (backend rebuilds and restarts, browser reloads on changes)
-	@set -a; [ ! -f .env ] || . ./.env; set +a; DEV_RELOAD=1 cargo run
+	@set -a; [ ! -f .env ] || . ./.env; set +a; \
+	WATCH_PIDS=; \
+	if [ -x node_modules/.bin/esbuild ]; then npm run watch:js & WATCH_PIDS="$$WATCH_PIDS $$!"; fi; \
+	if [ -x node_modules/.bin/sass ]; then npm run watch:css & WATCH_PIDS="$$WATCH_PIDS $$!"; fi; \
+	trap 'kill $$WATCH_PIDS 2>/dev/null || true' EXIT INT TERM; \
+	DEV_RELOAD=1 cargo run
 
 build: ## Build the release binary
 	cargo build --release
@@ -28,3 +33,6 @@ test-e2e: ## Run headless browser smoke tests (Playwright)
 
 clean: ## Remove build output and the local database
 	rm -rf target openberry.db openberry.db-shm openberry.db-wal
+
+version: ## Print a new timestamp version (UTC) for Cargo.toml
+	@date -u +%Y.%m.%d-%H%MZ

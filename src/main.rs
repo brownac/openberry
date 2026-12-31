@@ -1,5 +1,6 @@
 mod auth;
 mod backup;
+mod backup_schedule;
 mod db;
 mod dev;
 mod domain;
@@ -12,6 +13,7 @@ mod passkeys;
 mod push;
 mod reminders;
 mod storage;
+mod version;
 mod web;
 
 use std::error::Error;
@@ -63,6 +65,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let state = web::AppState::new(db).map_err(std::io::Error::other)?;
     jobs::spawn_worker(state.db.clone());
+    backup_schedule::spawn_worker(state.db.clone());
     if let Some(push_config) = state.push.clone() {
         push::spawn_worker(state.db.clone(), push_config);
         reminders::spawn_worker(state.db.clone());

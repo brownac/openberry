@@ -1,0 +1,63 @@
+/* Undo delete toast/bar (issue #206) */
+.undo-delete-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--topbar-height) + var(--space-lg) + env(safe-area-inset-bottom));
+  transform: translateX(-50%) translateY(var(--space-2xs));
+  z-index: calc(var(--z-toast) + 1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: min(560px, calc(100vw - var(--space-lg)));
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-inverse-surface);
+  color: var(--color-text-inverse);
+  box-shadow: var(--shadow-toast);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+
+.undo-delete-bar.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
+.undo-delete-bar .undo-delete-message {
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.undo-delete-bar .undo-delete-btn {
+  color: var(--color-text-inverse);
+  border-color: rgba(var(--color-text-inverse), 0.35);
+  white-space: nowrap;
+  min-height: var(--touch-target);
+}
+
+.undo-delete-bar .undo-delete-btn:hover,
+.undo-delete-bar .undo-delete-btn:focus-visible {
+  background: rgba(var(--color-text-inverse), 0.12);
+}
+
+.recent-item.is-delete-pending,
+.log-row.is-delete-pending,
+[data-log-row].is-delete-pending {
+  opacity: 0.45;
+}
+
+@media (max-width: 700px) {
+  .undo-delete-bar {
+    width: calc(100vw - var(--space-lg));
+    max-width: none;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-delete-bar {
+    transition: none;
+  }
+}

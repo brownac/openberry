@@ -306,6 +306,9 @@ fn build_event(
                 return Err("Nursing time must be 600 minutes or less per side.".to_string());
             }
             let ended_at = start + (left + right) * 60;
+            if ended_at > now + 300 {
+                return Err("Nursing end time cannot be in the future.".to_string());
+            }
             out.started_at = start;
             out.ended_at = Some(ended_at);
             out.left_minutes = Some(left);
@@ -503,6 +506,7 @@ fn build_event(
 fn logged_message(kind: &str) -> &'static str {
     match kind {
         "sleep" => "Sleep logged.",
+        "nursing" => "Nursing logged.",
         "bottle" => "Bottle logged.",
         "diaper" => "Diaper logged.",
         "pumping" => "Pumping logged.",
@@ -632,9 +636,19 @@ pub(super) async fn create_event(
         }
     };
 
-    // Save photo if provided (only for supported kinds). On idempotent replay we don't re-save.
-    if inserted {
-        if let Some((bytes, ext)) = input.photo {
+    // Save photo if provided (only for supported kinds). On an idempotent replay,
+    // attach the photo only when the original event has no photo so a partial
+    // failure (event inserted, photo save failed) can be retried safely.
+    if let Some((bytes, ext)) = input.photo {
+        let should_save = if inserted {
+            true
+        } else {
+            match db::get_event_photo(&conn, user.family_id, event_id).await {
+                Ok(existing_photo) => existing_photo.is_none(),
+                Err(err) => return AppError::from(err).into_response(),
+            }
+        };
+        if should_save {
             match crate::storage::save_photo_bytes(&bytes, &ext) {
                 Ok(stored_name) => {
                     let ct = crate::storage::content_type_for_name(&stored_name).to_string();
@@ -650,10 +664,20 @@ pub(super) async fn create_event(
                     .await
                     {
                         crate::storage::delete_photo_file(&stored_name);
+                        // Keep create atomic: don't leave an orphan event when the
+                        // photo step fails. Replays can still attach a missing photo.
+                        if inserted {
+                            let _ = db::delete_event(&conn, user.family_id, event_id).await;
+                        }
                         return AppError::from(err).into_response();
                     }
                 }
-                Err(message) => return AppError::Internal(message).into_response(),
+                Err(message) => {
+                    if inserted {
+                        let _ = db::delete_event(&conn, user.family_id, event_id).await;
+                    }
+                    return AppError::Internal(message).into_response();
+                }
             }
         }
     }
@@ -819,6 +843,7 @@ fn safe_local_path(raw: &str) -> Option<String> {
         && !path.starts_with("//")
         && !path.contains('\\')
         && !path.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        && !path.contains("..")
     {
         Some(path.to_string())
     } else {
@@ -1050,6 +1075,20 @@ pub(super) struct DeleteQuery {
     next: Option<String>,
 }
 
+fn reports_redirect_target(date_raw: Option<&str>, q_raw: Option<&str>) -> String {
+    let mut path = match date_raw.and_then(parse_date) {
+        Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
+        None => "/reports".to_string(),
+    };
+    if let Some(q) = q_raw.map(str::trim).filter(|q| !q.is_empty()) {
+        let sep = if path.contains('?') { '&' } else { '?' };
+        path.push(sep);
+        path.push_str("q=");
+        path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
+    }
+    path
+}
+
 fn safe_next(raw: Option<&str>) -> String {
     raw.and_then(safe_local_path)
         .unwrap_or_else(|| "/app".to_string())
@@ -1093,8 +1132,9 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
             let left = existing.left_minutes.unwrap_or(0).max(0);
             let right = existing.right_minutes.unwrap_or(0).max(0);
             let total = (left + right).max(0);
-            out.started_at = now;
-            out.ended_at = Some(now + total * 60);
+            let duration = (total * 60).max(0);
+            out.started_at = now - duration;
+            out.ended_at = Some(now);
             out.left_minutes = Some(left);
             out.right_minutes = Some(right);
         }
@@ -1104,6 +1144,30 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
         }
     }
     Ok(out)
+}
+
+fn validate_duplicate_event_time(
+    new_event: &NewEvent,
+    child: &Child,
+    offset: i32,
+    now: i64,
+) -> Result<(), String> {
+    let earliest = birth_start_ts(child, offset)?;
+    if new_event.started_at < earliest {
+        return Err("That log can't be duplicated before the birth date.".to_string());
+    }
+    if new_event.started_at > now + 300 {
+        return Err("That log can't be duplicated in the future.".to_string());
+    }
+    if let Some(end) = new_event.ended_at {
+        if end > now + 300 {
+            return Err("That log can't be duplicated in the future.".to_string());
+        }
+        if end < new_event.started_at {
+            return Err("That log can't be duplicated with an invalid time range.".to_string());
+        }
+    }
+    Ok(())
 }
 
 pub(super) async fn duplicate_event(
@@ -1135,10 +1199,41 @@ pub(super) async fn duplicate_event(
         Ok(event) => event,
         Err(message) => return AppError::BadRequest(message).into_response(),
     };
+    let offset = tz_offset(&headers);
+    if let Err(message) = validate_duplicate_event_time(&new_event, &child, offset, now) {
+        return AppError::BadRequest(message).into_response();
+    }
     let new_id = match db::insert_event(&conn, &new_event).await {
         Ok(id) => id,
         Err(err) => return AppError::from(err).into_response(),
     };
+    // Copy photo attachment (if any) so the duplicated log keeps its image.
+    if let Ok(Some(photo)) = db::get_event_photo(&conn, user.family_id, id).await {
+        let src = crate::storage::photo_path(&photo.stored_name);
+        if let Ok(bytes) = std::fs::read(&src) {
+            let ext = std::path::Path::new(&photo.stored_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("jpg");
+            if let Ok(new_name) = crate::storage::save_photo_bytes(&bytes, ext) {
+                let ct = crate::storage::content_type_for_name(&new_name).to_string();
+                if db::upsert_event_photo(
+                    &conn,
+                    user.family_id,
+                    new_id,
+                    &new_name,
+                    &ct,
+                    bytes.len() as i64,
+                    now,
+                )
+                .await
+                .is_err()
+                {
+                    crate::storage::delete_photo_file(&new_name);
+                }
+            }
+        }
+    }
     if let Ok(Some(event)) = db::get_event(&conn, user.family_id, new_id).await {
         push::enqueue_for_event(
             &state.db,
@@ -1154,12 +1249,7 @@ pub(super) async fn duplicate_event(
 
     let mode = query.mode.as_deref().unwrap_or("home");
     if mode == "reports" {
-        let date = query.date.as_deref().unwrap_or("");
-        let mut target = format!("/reports?date={date}");
-        if let Some(q) = query.q.as_deref().filter(|v| !v.trim().is_empty()) {
-            target.push_str("&q=");
-            target.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
-        }
+        let target = reports_redirect_target(query.date.as_deref(), query.q.as_deref());
         if is_htmx(&headers) {
             let mut response = StatusCode::OK.into_response();
             set_header(&mut response, "hx-redirect", &target);
@@ -1210,10 +1300,16 @@ pub(super) async fn delete_event(
         .ok()
         .flatten()
         .map(|a| a.stored_name);
-    // Remove the attachment row before the event so foreign-key enforcement
-    // cannot block the event delete. The file is removed only after the event
-    // row is successfully deleted.
-    let removed_photo = if photo_name.is_some() {
+    match db::delete_event(&conn, user.family_id, id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+    // Remove the attachment row after the event row is gone so a failed event
+    // delete cannot orphan the photo record. If the row was already removed
+    // (for example by a foreign-key cascade), fall back to the name we read
+    // before deletion, but only when no attachment row remains.
+    let removed_photo_row = if photo_name.is_some() {
         db::delete_event_photo(&conn, user.family_id, id)
             .await
             .ok()
@@ -1221,12 +1317,16 @@ pub(super) async fn delete_event(
     } else {
         None
     };
-    match db::delete_event(&conn, user.family_id, id).await {
-        Ok(true) => {}
-        Ok(false) => return AppError::NotFound.into_response(),
-        Err(err) => return AppError::from(err).into_response(),
-    }
-    if let Some(name) = removed_photo.or(photo_name) {
+    let photo_row_still_exists = if photo_name.is_some() && removed_photo_row.is_none() {
+        db::get_event_photo(&conn, user.family_id, id)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+    } else {
+        false
+    };
+    if let Some(name) = photo_file_to_remove(photo_name, removed_photo_row, photo_row_still_exists) {
         crate::storage::delete_photo_file(&name);
     }
     push::cancel_for_event(&state.db, user.family_id, id, "superseded by delete").await;
@@ -1250,17 +1350,7 @@ pub(super) async fn delete_event(
             set_header(&mut response, "hx-refresh", "true");
             return response;
         }
-        let date = query.date.as_deref().and_then(parse_date);
-        let mut path = match date {
-            Some(date) => format!("/reports?date={}", date.format("%Y-%m-%d")),
-            None => "/reports".to_string(),
-        };
-        if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-            let sep = if path.contains('?') { '&' } else { '?' };
-            path.push(sep);
-            path.push_str("q=");
-            path.push_str(&url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>());
-        }
+        let path = reports_redirect_target(query.date.as_deref(), query.q.as_deref());
         return Redirect::to(&path).into_response();
     }
 
@@ -1286,6 +1376,25 @@ pub(super) async fn delete_event(
     }
 }
 
+fn photo_file_to_remove(
+    photo_name_before_delete: Option<String>,
+    removed_row_name: Option<String>,
+    row_still_exists: bool,
+) -> Option<String> {
+    match photo_name_before_delete {
+        None => None,
+        Some(name) => {
+            if let Some(removed) = removed_row_name {
+                Some(removed)
+            } else if row_still_exists {
+                None
+            } else {
+                Some(name)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1303,6 +1412,7 @@ mod tests {
             invite_code: "abc".to_string(),
             units: "imperial".to_string(),
             tracked_kinds: crate::db::default_tracked_kinds(),
+            day_start_hour: 0,
             initial: "T".to_string(),
         }
     }
@@ -1319,6 +1429,7 @@ mod tests {
             sex: None,
             avatar_data_url: None,
             feed_interval_minutes: None,
+            feed_goal_ml: None,
         }
     }
 
@@ -1403,11 +1514,42 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_nursing_preserves_duration_ending_now() {
+        let mut existing = test_event("nursing");
+        existing.started_at = 1_700_000_000;
+        existing.ended_at = Some(1_700_000_900); // original ended 15 min later
+        existing.left_minutes = Some(10);
+        existing.right_minutes = Some(5);
+        let user = test_user();
+        let now = 1_800_000_000;
+        let dup = duplicated_event(&existing, &user, now).expect("duplicate");
+        assert_eq!(dup.ended_at, Some(now));
+        assert_eq!(dup.started_at, now - 15 * 60);
+        assert_eq!(dup.left_minutes, Some(10));
+        assert_eq!(dup.right_minutes, Some(5));
+    }
+
+    #[test]
     fn duplicate_open_sleep_is_rejected() {
         let existing = test_event("sleep");
         let user = test_user();
         let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
         assert!(err.contains("open sleep"));
+    }
+
+    #[test]
+    fn duplicate_rejects_times_before_birth_date() {
+        let mut existing = test_event("sleep");
+        existing.started_at = 1_700_000_000;
+        existing.ended_at = Some(1_700_086_400); // 24h duration
+        let user = test_user();
+        // Child was born 2025-01-01 (UTC offset 0 => earliest 1735689600).
+        // Duplicating "now" at 1735690000 means start would be 1735603600, before birth.
+        let child = test_child();
+        let now = 1_735_690_000;
+        let dup = duplicated_event(&existing, &user, now).expect("duplicate");
+        let err = validate_duplicate_event_time(&dup, &child, 0, now).unwrap_err();
+        assert!(err.contains("before the birth date"));
     }
 
     #[test]
@@ -1525,5 +1667,84 @@ mod tests {
             .unwrap();
         assert_eq!(event.kind, "activity");
         assert_eq!(event.label.as_deref(), Some("Tummy time"));
+    }
+
+    #[test]
+    fn photo_file_to_remove_uses_fallback_when_row_already_gone() {
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), None, false),
+            Some("a.jpg".to_string())
+        );
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), Some("a.jpg".to_string()), false),
+            Some("a.jpg".to_string())
+        );
+        assert_eq!(
+            super::photo_file_to_remove(Some("a.jpg".to_string()), None, true),
+            None
+        );
+        assert_eq!(super::photo_file_to_remove(None, None, false), None);
+    }
+
+    #[test]
+    fn nursing_rejects_end_time_in_future() {
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let start = crate::domain::format_local_input(now - 60, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            started_at: Some(start),
+            left_minutes: Some("120".to_string()),
+            right_minutes: Some("0".to_string()),
+            ..Default::default()
+        };
+        let err = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap_err();
+        assert!(
+            err.contains("cannot be in the future"),
+            "unexpected error: {err}"
+        );
+
+        // A nursing that ends in the past is accepted.
+        let past_start = crate::domain::format_local_input(now - 3600, offset);
+        let ok_form = EventForm {
+            kind: Some("nursing".to_string()),
+            started_at: Some(past_start),
+            left_minutes: Some("10".to_string()),
+            right_minutes: Some("5".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true);
+        assert!(event.is_err()); // sanity: the bad one is still bad
+        let event = build_event(&ok_form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.started_at, now - 3600);
+        assert_eq!(event.ended_at, Some(now - 3600 + 15 * 60));
+        assert_eq!(event.left_minutes, Some(10));
+        assert_eq!(event.right_minutes, Some(5));
+    }
+
+    #[test]
+    fn reports_redirect_target_validates_date_and_encodes_query() {
+        assert_eq!(
+            super::reports_redirect_target(Some("2026-12-30"), Some("  bottle note  ")),
+            "/reports?date=2026-12-30&q=bottle+note"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some("not-a-date"), Some("milk")),
+            "/reports?q=milk"
+        );
+        assert_eq!(
+            super::reports_redirect_target(None, None),
+            "/reports"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some("2026-12-30"), Some("   ")),
+            "/reports?date=2026-12-30"
+        );
+        assert_eq!(
+            super::reports_redirect_target(Some(""), Some("q")),
+            "/reports?q=q"
+        );
     }
 }

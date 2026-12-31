@@ -18,8 +18,12 @@ test('reports day view offers a copyable link to the selected day', async ({ pag
 
   await page.goto('/reports?date=2026-05-10');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
+  const exportLink = page.getByRole('link', { name: 'Export & share' });
+  await expect(exportLink).toHaveAttribute('href', '/reports/export?date=2026-05-10');
+  await exportLink.click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=2026-05-10/);
 
-  const copyBtn = page.getByRole('button', { name: 'Copy link' });
+  const copyBtn = page.locator('button[data-copy="#report-link"]');
   await expect(copyBtn).toBeVisible();
   await expect(copyBtn).toHaveAttribute('data-copy', '#report-link');
 

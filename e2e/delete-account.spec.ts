@@ -39,7 +39,7 @@ test('last caregiver deletes their account and family data', async ({ page }) =>
   // The account can no longer sign in.
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.');
 
   // Signing up again with the same email starts a fresh account.
@@ -114,7 +114,7 @@ test('caregiver in a shared family deletes only their own account', async ({ pag
   await checkPage.goto('/login');
   await checkPage.getByLabel('Email').fill(helperEmail);
   await checkPage.getByLabel('Password', { exact: true }).fill(password);
-  await checkPage.getByRole('button', { name: 'Sign in' }).click();
+  await checkPage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(checkPage.getByRole('alert')).toContainText('Email or password is incorrect.');
   await checkContext.close();
 });
