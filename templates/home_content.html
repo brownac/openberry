@@ -162,7 +162,7 @@
         <div class="card-head">
           <div class="card-head-main">
             <h2>{{ t("home.today_so_far") }}</h2>
-            <span>{{ home.today_label }} · {{ home.age_label }}</span>
+            <span>{{ home.today_label }} · {{ home.age_label }}{% if home.day_window_label %} · {{ t("common.day_window_window", window=home.day_window_label) }}{% endif %}</span>
           </div>
           <div class="card-head-actions">
             <a class="btn btn-small btn-secondary" href="/reports/export">{{ t("common.export_and_share") }}</a>

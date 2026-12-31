@@ -20,11 +20,11 @@ use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
-    self, age_days, child_views, day_bounds_with_start, event_view, events_for_day, filter_tracked_events,
-    format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
-    input_volume_from_ml, local_date, logical_local_date, parse_date, sweetspot_with_window,
-    tile_summary,
-    today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
+    self, age_days, child_views, day_bounds_with_start, day_window_label, event_view,
+    events_for_day, filter_tracked_events, format_date_long, format_duration_short,
+    format_local_input, input_temperature_from_c, input_volume_from_ml, local_date,
+    logical_local_date, parse_date, sweetspot_with_window, tile_summary, today_summary,
+    today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
     TrackingFlags,
 };
 
@@ -62,6 +62,8 @@ pub(crate) struct HomeView {
     pub(crate) sleep_end_default: String,
     pub(crate) age_label: String,
     pub(crate) today_label: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) sweetspot: SweetSpotView,
     pub(crate) sleep_goal_line: String,
@@ -598,6 +600,7 @@ pub(crate) async fn build_home_view(
         sleep_end_default: format_local_input(now, offset),
         age_label: domain::age_label(&child.birth_date, today),
         today_label: format_date_long(today),
+        day_window_label: day_window_label(day_start_hour),
         tracking,
         sweetspot: sweetspot_view,
         sleep_goal_line,

@@ -16,10 +16,10 @@ use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
-    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds_with_start, event_view,
-    filter_tracked_events, format_local_input, growth_summary_for_child, guidance_for_age,
-    local_date, logical_local_date, tz_offset, DayBar, EventView, GrowthSummary, Guidance,
-    InsightCard, TrackingFlags,
+    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds_with_start,
+    day_window_label, event_view, filter_tracked_events, format_local_input, growth_summary_for_child,
+    guidance_for_age, local_date, logical_local_date, tz_offset, DayBar, EventView, GrowthSummary,
+    Guidance, InsightCard, TrackingFlags,
 };
 
 fn build_insights_summary_text(
@@ -70,6 +70,8 @@ fn build_insights_summary_text(
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct InsightsView {
     pub(crate) age_label: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) cards: Vec<InsightCard>,
     pub(crate) week: Vec<DayBar>,
@@ -220,6 +222,7 @@ pub(crate) async fn build_insights_view(
 
     Ok(InsightsView {
         age_label,
+        day_window_label: day_window_label(day_start_hour),
         tracking,
         cards,
         week,
