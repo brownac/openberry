@@ -314,7 +314,7 @@
 
 @include m.down(m.$phone) {
   .tip-card {
-    padding: var(--space-md);
+    padding: var(--panel-pad);
   }
   .summary-card,
   .stat-card {
