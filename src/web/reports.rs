@@ -765,7 +765,7 @@ enum ExportWindow {
 fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
     let raw = days_raw?.trim();
     let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
-    if matches!(n, 7 | 14 | 30) {
+    if matches!(n, 7 | 14 | 30 | 90) {
         Some(n)
     } else {
         None
@@ -918,7 +918,7 @@ async fn render_export_csv(
             &tracking,
         ),
     };
-    let body = domain::events_csv(&events, offset, user.is_metric());
+    let body = domain::events_csv(&events, offset, user.is_metric(), Some(child.birth_date.as_str()));
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "text/csv; charset=utf-8");
     set_header(
@@ -956,6 +956,7 @@ struct ExportEvent {
     height_mm: Option<i64>,
     head_mm: Option<i64>,
     temperature_c: Option<f64>,
+    age_at: String,
     created_by: String,
 }
 
@@ -965,7 +966,7 @@ fn utc_rfc3339(ts: i64) -> String {
         .unwrap_or_default()
 }
 
-fn export_events_json(events: &[Event], offset: i32) -> String {
+fn export_events_json(events: &[Event], offset: i32, birth_date: Option<&str>) -> String {
     let items: Vec<ExportEvent> = events
         .iter()
         .map(|event| ExportEvent {
@@ -990,6 +991,9 @@ fn export_events_json(events: &[Event], offset: i32) -> String {
             height_mm: event.height_mm,
             head_mm: event.head_mm,
             temperature_c: event.temperature_c,
+            age_at: birth_date
+                .map(|bd| domain::age_at_label(bd, event.started_at, offset))
+                .unwrap_or_default(),
             created_by: event.created_by_name.clone(),
         })
         .collect();
@@ -1080,7 +1084,7 @@ async fn render_export_json(
             &tracking,
         ),
     };
-    let body = export_events_json(&events, offset);
+    let body = export_events_json(&events, offset, Some(child.birth_date.as_str()));
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "application/json; charset=utf-8");
     set_header(
@@ -1862,7 +1866,7 @@ async fn render_export_visit_csv(
     let Some((child, start_date, end_date, events)) = visit_range_events(state, user, headers, query).await? else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let body = domain::events_csv(&events, offset, user.is_metric());
+    let body = domain::events_csv(&events, offset, user.is_metric(), Some(child.birth_date.as_str()));
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "text/csv; charset=utf-8");
     set_header(
@@ -1899,7 +1903,7 @@ async fn render_export_visit_json(
     let Some((child, start_date, end_date, events)) = visit_range_events(state, user, headers, query).await? else {
         return Ok(Redirect::to("/app").into_response());
     };
-    let body = export_events_json(&events, offset);
+    let body = export_events_json(&events, offset, Some(child.birth_date.as_str()));
     let mut response = (StatusCode::OK, body).into_response();
     set_header(&mut response, "content-type", "application/json; charset=utf-8");
     set_header(
@@ -2103,7 +2107,7 @@ mod tests {
             created_by_name: "Sam".to_string(),
             ..Default::default()
         }];
-        let json = export_events_json(&events, 0);
+        let json = export_events_json(&events, 0, Some("2025-01-01"));
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value[0]["id"], 7);
         assert_eq!(value[0]["kind"], "bottle");
@@ -2111,6 +2115,7 @@ mod tests {
         assert_eq!(value[0]["note"], "after nap");
         assert_eq!(value[0]["created_by"], "Sam");
         assert_eq!(value[0]["started_at_utc"], "2025-12-20T20:40:00Z");
+        assert!(value[0]["age_at"].as_str().unwrap().len() > 0);
     }
 
     #[test]
@@ -2142,7 +2147,7 @@ mod tests {
             },
         ];
         let filtered = filter_tracked_events(&events, &tracking);
-        let csv = events_csv(&filtered, 0, true);
+        let csv = events_csv(&filtered, 0, true, None);
         assert!(csv.contains("sleep"));
         assert!(!csv.contains("diaper"));
     }
@@ -2176,7 +2181,7 @@ mod tests {
             },
         ];
         let filtered = filter_tracked_events(&events, &tracking);
-        let json = export_events_json(&filtered, 0);
+        let json = export_events_json(&filtered, 0, None);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value.as_array().unwrap().len(), 1);
         assert_eq!(value[0]["kind"], "sleep");

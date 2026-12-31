@@ -870,8 +870,8 @@ msgstr "Daily bottle goal must be greater than zero."
 msgid "domain.date_time"
 msgstr "{date}, {time}"
 
-msgid "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5"
-msgstr "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+msgid "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_duration_age_csv_header"
+msgstr "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
 
 msgid "domain.date_value"
 msgstr "{date} · {value}"
@@ -3211,6 +3211,12 @@ msgstr "Last 30 days CSV"
 
 msgid "reports_export.last_30_days_json"
 msgstr "Last 30 days JSON"
+
+msgid "reports_export.last_90_days_csv"
+msgstr "Last 90 days CSV"
+
+msgid "reports_export.last_90_days_json"
+msgstr "Last 90 days JSON"
 
 msgid "reports_export.last_7_days_csv"
 msgstr "Last 7 days CSV"

@@ -1429,13 +1429,17 @@ pub fn event_duration_seconds(event: &Event) -> Option<i64> {
 
 /// Export a child's log history as CSV, oldest first, with local date/time
 /// and human-readable summaries alongside the UTC timestamps.
-pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
-    let mut out = i18n::tr(
-        "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5",
+pub fn events_csv(events: &[Event], offset: i32, metric: bool, birth_date: Option<&str>) -> String {
+    // Import/export format headers stay in English (not localized).
+    let mut out = String::from(
+        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log",
     );
     out.push('\n');
     for event in events {
         let text = describe_event(event, metric, offset);
+        let age_at = birth_date
+            .map(|bd| age_at_label(bd, event.started_at, offset))
+            .unwrap_or_default();
         let fields = [
             local_date(event.started_at, offset)
                 .format("%Y-%m-%d")
@@ -1451,6 +1455,7 @@ pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
             event_duration_seconds(event)
                 .map(|secs| secs.to_string())
                 .unwrap_or_default(),
+            age_at,
         ];
         let line = fields
             .iter()
@@ -3230,7 +3235,7 @@ mod tests {
     }
 
     #[test]
-    fn events_csv_includes_duration_column() {
+    fn events_csv_includes_duration_and_age_columns() {
         let events = vec![Event {
             id: 1,
             kind: "sleep".to_string(),
@@ -3240,14 +3245,15 @@ mod tests {
             created_by_name: "Alex".to_string(),
             ..Default::default()
         }];
-        let csv = events_csv(&events, 0, true);
+        let csv = events_csv(&events, 0, true, Some("1969-12-18"));
         let mut lines = csv.lines();
         assert_eq!(
             lines.next().unwrap(),
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
         );
         let row = lines.next().unwrap();
-        assert!(row.ends_with(",3600"), "row should end with duration: {row}");
+        assert!(row.contains(",3600,"), "row should include duration: {row}");
+        assert!(row.contains("2 wk old"), "row should include age: {row}");
         assert!(row.contains("nap"));
     }
 
@@ -3859,27 +3865,27 @@ mod tests {
             created_by_name: "Sam".to_string(),
             ..Default::default()
         };
-        let csv = events_csv(&[event], 300, true);
+        let csv = events_csv(&[event], 300, true, None);
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(
             lines[0],
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
         );
         assert!(lines[1].starts_with("2026-12-17,9:30 AM,bottle,Bottle,120 ml,"));
         // The quoted note keeps its comma, doubled quotes and newline.
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n\
-             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,,\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log\n\
+             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,,,\n"
         );
     }
 
     #[test]
     fn csv_export_has_only_a_header_with_no_events() {
-        let csv = events_csv(&[], 0, false);
+        let csv = events_csv(&[], 0, false, None);
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log\n"
         );
     }
 
