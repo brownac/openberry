@@ -13,6 +13,8 @@ pub fn tz_offset(headers: &HeaderMap) -> i32 {
         .unwrap_or(0)
 }
 
+/// Offset convention matches JavaScript's `getTimezoneOffset()`: positive = west of UTC.
+/// e.g. UTC-5 (US Eastern ST) returns +300, UTC+5 returns -300.
 pub fn local_dt(ts: i64, offset: i32) -> DateTime<FixedOffset> {
     let tz = FixedOffset::east_opt(-offset * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
     DateTime::<Utc>::from_timestamp(ts, 0)
