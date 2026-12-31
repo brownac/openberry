@@ -1149,8 +1149,11 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
         "nursing" => {
             let left = existing.left_minutes.unwrap_or(0).max(0);
             let right = existing.right_minutes.unwrap_or(0).max(0);
-            let total = (left + right).max(0);
-            let duration = (total * 60).max(0);
+            let total = left + right;
+            if total <= 0 {
+                return Err(i18n::tr("events.add_left_or_right_minutes"));
+            }
+            let duration = total * 60;
             out.started_at = now - duration;
             out.ended_at = Some(now);
             out.left_minutes = Some(left);
@@ -1553,6 +1556,16 @@ mod tests {
         let user = test_user();
         let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
         assert!(err.contains("open sleep"));
+    }
+
+    #[test]
+    fn duplicate_nursing_with_zero_minutes_is_rejected() {
+        let mut existing = test_event("nursing");
+        existing.left_minutes = Some(0);
+        existing.right_minutes = Some(0);
+        let user = test_user();
+        let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
+        assert!(err.contains("Add left or right minutes"));
     }
 
     #[test]
