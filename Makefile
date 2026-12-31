@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
-.PHONY: help run dev build check test test-e2e clean
+.PHONY: help run dev build check test test-e2e clean version
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -33,3 +33,6 @@ test-e2e: ## Run headless browser smoke tests (Playwright)
 
 clean: ## Remove build output and the local database
 	rm -rf target openberry.db openberry.db-shm openberry.db-wal
+
+version: ## Print a new timestamp version (UTC) for Cargo.toml
+	@date -u +%Y.%m.%d-%H%MZ

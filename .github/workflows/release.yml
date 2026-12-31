@@ -1,0 +1,54 @@
+name: Release
+
+# Triggered by a version tag such as v2026.12.30-1605Z.
+# Checks that the tag matches Cargo.toml, builds the Docker image and pushes
+# it to GHCR under this repository's own name (ghcr.io/<owner>/<repo>), then
+# creates a GitHub release. Uses only the built-in GITHUB_TOKEN, so a fork
+# that pushes its own tag publishes to its own namespace with no setup.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches Cargo.toml version
+        run: |
+          version=$(awk -F'"' '/^\[package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{print $2}' Cargo.toml)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::Tag v$tag does not match Cargo.toml version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build --push \
+            --build-arg GIT_SHA="${GITHUB_SHA::7}" \
+            --tag "$image:$VERSION" \
+            --tag "$image:latest" \
+            .
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME"

@@ -567,8 +567,7 @@
   </dialog>
   {% endif %}
 
-  {% if home.tracking.activity %}
-  {# ---------------- Activity dialog ---------------- #}
+  {# ---------------- Activity dialog — the activity tile is always shown, so the dialog must always exist ---------------- #}
   <dialog id="log-activity" class="log-dialog" aria-labelledby="log-activity-title">
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="activity">
@@ -586,7 +585,6 @@
       <button type="submit" class="btn btn-primary btn-block">Save activity</button>
     </form>
   </dialog>
-  {% endif %}
 
 {% endif %}
 </div>
