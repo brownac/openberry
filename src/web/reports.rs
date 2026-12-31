@@ -63,7 +63,8 @@ pub(crate) struct ReportsView {
     pub(crate) week_feeds_total: i64,
     pub(crate) week_feeds_avg: String,
     pub(crate) week_nursing_total: String,
-    pub(crate) week_bottle_total: String,
+    pub(crate) week_bottle_count: i64,
+    pub(crate) week_bottle_volume: String,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_diapers_avg: String,
     pub(crate) week_diapers_wet: i64,
@@ -235,9 +236,10 @@ fn week_feed_totals(
     week_start: i64,
     day_end: i64,
     tracking: &TrackingFlags,
-) -> (i64, i64, i64) {
+) -> (i64, i64, i64, i64) {
     let mut feeds_total = 0i64;
     let mut nursing_minutes = 0i64;
+    let mut bottle_count = 0i64;
     let mut bottle_ml = 0i64;
     for event in events {
         if event.started_at < week_start || event.started_at >= day_end {
@@ -251,12 +253,13 @@ fn week_feed_totals(
             }
             "bottle" if tracking.bottle => {
                 feeds_total += 1;
+                bottle_count += 1;
                 bottle_ml += event.amount_ml.unwrap_or(0);
             }
             _ => {}
         }
     }
-    (feeds_total, nursing_minutes, bottle_ml)
+    (feeds_total, nursing_minutes, bottle_count, bottle_ml)
 }
 
 pub(crate) async fn build_reports_view(
@@ -272,6 +275,7 @@ pub(crate) async fn build_reports_view(
     let day_start_hour = user.day_start_hour();
     let today = logical_local_date(now, offset, day_start_hour);
     let (day_start, day_end) = day_bounds_with_start(selected_date, offset, day_start_hour);
+    let display_now = now.min(day_end);
 
     let raw_events = db::events_in_range(
         conn,
@@ -282,13 +286,13 @@ pub(crate) async fn build_reports_view(
     )
     .await?;
     let day_events_asc = filter_tracked_events(
-        &events_for_day(&raw_events, day_start, day_end, now),
+        &events_for_day(&raw_events, day_start, day_end, display_now),
         &tracking,
     );
-    let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
+    let summary = today_summary(&day_events_asc, day_start, day_end, display_now, metric);
     let sleep_goal_line = if tracking.sleep {
         let (day_secs, night_secs) =
-            domain::day_night_sleep_secs(&day_events_asc, day_start, now, day_start_hour);
+            domain::day_night_sleep_secs(&day_events_asc, day_start, display_now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()
@@ -303,7 +307,7 @@ pub(crate) async fn build_reports_view(
         &day_events_asc,
         day_start,
         day_end,
-        now,
+        display_now,
         metric,
         offset,
         &tracking,
@@ -331,7 +335,7 @@ pub(crate) async fn build_reports_view(
             event_view(
                 event,
                 offset,
-                now,
+                display_now,
                 metric,
                 Some(&child.birth_date),
                 photo_map.get(&event.id).copied(),
@@ -356,7 +360,7 @@ pub(crate) async fn build_reports_view(
     )
     .await?;
 
-    let (week_feeds_total, week_nursing_minutes, week_bottle_ml) =
+    let (week_feeds_total, week_nursing_minutes, week_bottle_count, week_bottle_ml) =
         week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
     let (week_diapers_total, week_diapers_wet, week_diapers_dirty) = if tracking.diaper {
         let week_diapers: Vec<&Event> = sleep_raw
@@ -434,7 +438,7 @@ pub(crate) async fn build_reports_view(
             selected_date,
             7,
             offset,
-            now,
+            display_now,
             Some(selected_date),
             day_start_hour,
         )
@@ -446,7 +450,7 @@ pub(crate) async fn build_reports_view(
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
                 let (start, end) = day_bounds_with_start(date, offset, user.day_start_hour());
-                domain::sleep_secs_in_range(&sleep_events, start, end, now)
+                domain::sleep_secs_in_range(&sleep_events, start, end, display_now)
             })
             .sum();
         let total = if total_secs <= 0 {
@@ -500,7 +504,7 @@ pub(crate) async fn build_reports_view(
         &summary,
         &day_events_asc,
         offset,
-        now,
+        display_now,
         metric,
         Some(&child.birth_date),
         &sleep_goal_line,
@@ -555,7 +559,12 @@ pub(crate) async fn build_reports_view(
         week_feeds_total,
         week_feeds_avg: format_avg_per_day(week_feeds_total, 7),
         week_nursing_total: domain::format_minutes_short(week_nursing_minutes),
-        week_bottle_total: domain::volume_ml_text(week_bottle_ml, metric),
+        week_bottle_count,
+        week_bottle_volume: if week_bottle_ml > 0 {
+            domain::volume_ml_text(week_bottle_ml, metric)
+        } else {
+            String::new()
+        },
         week_diapers_total,
         week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
         week_diapers_wet,
@@ -2217,21 +2226,27 @@ mod tests {
         ];
 
         let nursing_only = TrackingFlags::from_kinds(&["nursing".to_string()]);
-        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &nursing_only);
+        let (feeds, nursing_min, bottle_count, bottle_ml) =
+            super::week_feed_totals(&events, 0, 1000, &nursing_only);
         assert_eq!(feeds, 2);
         assert_eq!(nursing_min, 22);
+        assert_eq!(bottle_count, 0);
         assert_eq!(bottle_ml, 0);
 
         let bottle_only = TrackingFlags::from_kinds(&["bottle".to_string()]);
-        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &bottle_only);
+        let (feeds, nursing_min, bottle_count, bottle_ml) =
+            super::week_feed_totals(&events, 0, 1000, &bottle_only);
         assert_eq!(feeds, 1);
         assert_eq!(nursing_min, 0);
+        assert_eq!(bottle_count, 1);
         assert_eq!(bottle_ml, 120);
 
         let both = TrackingFlags::from_kinds(&["nursing".to_string(), "bottle".to_string()]);
-        let (feeds, nursing_min, bottle_ml) = super::week_feed_totals(&events, 0, 1000, &both);
+        let (feeds, nursing_min, bottle_count, bottle_ml) =
+            super::week_feed_totals(&events, 0, 1000, &both);
         assert_eq!(feeds, 3);
         assert_eq!(nursing_min, 22);
+        assert_eq!(bottle_count, 1);
         assert_eq!(bottle_ml, 120);
     }
 

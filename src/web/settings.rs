@@ -389,6 +389,43 @@ pub(super) async fn update_child(
             };
         }
     };
+    if birth_date != existing.birth_date {
+        let Some(new_birth_date) = domain::parse_date(&birth_date) else {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &i18n::tr("home.enter_a_valid_birth_date"),
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        };
+        let (birth_start, _) = domain::day_bounds(new_birth_date, tz_offset(&headers));
+        match db::earliest_event_started_at(&conn, user.family_id, child_id).await {
+            Ok(Some(earliest_started_at)) if earliest_started_at < birth_start => {
+                return match render_settings_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &i18n::tr("settings.birth_date_cannot_be_after_existing_logs"),
+                    "",
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            Ok(_) => {}
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
     // A missing field keeps the saved value; an empty field clears it.
     let day_hours = form.sleep_goal_day_hours.unwrap_or_else(|| {
         existing

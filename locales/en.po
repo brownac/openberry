@@ -2957,7 +2957,14 @@ msgid "reports.couldn_t_load_this_day"
 msgstr "Couldn't load this day"
 
 msgid "reports.count_bottled"
-msgstr "{count} bottled"
+msgid_plural "reports.count_bottled_plural"
+msgstr[0] "{count} bottle"
+msgstr[1] "{count} bottles"
+
+msgid "reports.count_bottled_volume"
+msgid_plural "reports.count_bottled_volume_plural"
+msgstr[0] "{count} bottle ({volume})"
+msgstr[1] "{count} bottles ({volume})"
 
 msgid "reports.count_diaper_avg"
 msgid_plural "reports.count_diaper_avg_plural"
@@ -3425,6 +3432,9 @@ msgstr "Auto-detect (recommended)"
 
 msgid "settings.baby_tracker_nara_csv"
 msgstr "Baby Tracker / Nara CSV"
+
+msgid "settings.birth_date_cannot_be_after_existing_logs"
+msgstr "Birth date can't be after existing logs."
 
 msgid "settings.backup_file_json"
 msgstr "Backup file (JSON)"
