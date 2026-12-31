@@ -3261,7 +3261,7 @@ msgid "reports_export.report_link_copied"
 msgstr "Report link copied."
 
 msgid "reports_export.save_this_day_or_all_logs_for_name_as_a_file"
-msgstr "Save this day or all logs for {name} as a file."
+msgstr "Save this day, a recent range, a custom range, or all logs for {name} as a file."
 
 msgid "reports_export.share_a_short_summary_of_the_last_7_days"
 msgstr "Share a short summary of the last 7 days."
