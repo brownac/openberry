@@ -1133,8 +1133,9 @@ button, input, select, textarea {
 }
 
 .recent-copy span {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  color: var(--color-text-soft);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1807,7 +1808,8 @@ input[type=radio]:focus-visible {
   }
 }
 @media (max-width: 560px) {
-  .field-row {
+  .field-row,
+  .field-row.three {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Compact numeric rows (e.g. growth measurements) stay 3-up on phones;
@@ -4237,6 +4239,13 @@ button.tile .tile-plus {
 
 .export-range-form .export-actions {
   margin-top: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.export-range-form .export-actions .btn {
+  width: auto;
 }
 
 @media (max-width: 760px) {

@@ -291,7 +291,8 @@ input[type="radio"]:focus-visible {
 }
 
 @include m.down(m.$phone) {
-  .field-row {
+  .field-row,
+  .field-row.three {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Compact numeric rows (e.g. growth measurements) stay 3-up on phones;
