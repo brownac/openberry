@@ -2957,7 +2957,14 @@ msgid "reports.couldn_t_load_this_day"
 msgstr "Couldn't load this day"
 
 msgid "reports.count_bottled"
-msgstr "{count} bottled"
+msgid_plural "reports.count_bottled_plural"
+msgstr[0] "{count} bottle"
+msgstr[1] "{count} bottles"
+
+msgid "reports.count_bottled_volume"
+msgid_plural "reports.count_bottled_volume_plural"
+msgstr[0] "{count} bottle ({volume})"
+msgstr[1] "{count} bottles ({volume})"
 
 msgid "reports.count_diaper_avg"
 msgid_plural "reports.count_diaper_avg_plural"
