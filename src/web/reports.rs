@@ -272,6 +272,7 @@ pub(crate) async fn build_reports_view(
     let day_start_hour = user.day_start_hour();
     let today = logical_local_date(now, offset, day_start_hour);
     let (day_start, day_end) = day_bounds_with_start(selected_date, offset, day_start_hour);
+    let display_now = now.min(day_end);
 
     let raw_events = db::events_in_range(
         conn,
@@ -282,13 +283,13 @@ pub(crate) async fn build_reports_view(
     )
     .await?;
     let day_events_asc = filter_tracked_events(
-        &events_for_day(&raw_events, day_start, day_end, now),
+        &events_for_day(&raw_events, day_start, day_end, display_now),
         &tracking,
     );
-    let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
+    let summary = today_summary(&day_events_asc, day_start, day_end, display_now, metric);
     let sleep_goal_line = if tracking.sleep {
         let (day_secs, night_secs) =
-            domain::day_night_sleep_secs(&day_events_asc, day_start, now, day_start_hour);
+            domain::day_night_sleep_secs(&day_events_asc, day_start, display_now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()
@@ -303,7 +304,7 @@ pub(crate) async fn build_reports_view(
         &day_events_asc,
         day_start,
         day_end,
-        now,
+        display_now,
         metric,
         offset,
         &tracking,
@@ -331,7 +332,7 @@ pub(crate) async fn build_reports_view(
             event_view(
                 event,
                 offset,
-                now,
+                display_now,
                 metric,
                 Some(&child.birth_date),
                 photo_map.get(&event.id).copied(),
@@ -434,7 +435,7 @@ pub(crate) async fn build_reports_view(
             selected_date,
             7,
             offset,
-            now,
+            display_now,
             Some(selected_date),
             day_start_hour,
         )
@@ -446,7 +447,7 @@ pub(crate) async fn build_reports_view(
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
                 let (start, end) = day_bounds_with_start(date, offset, user.day_start_hour());
-                domain::sleep_secs_in_range(&sleep_events, start, end, now)
+                domain::sleep_secs_in_range(&sleep_events, start, end, display_now)
             })
             .sum();
         let total = if total_secs <= 0 {
@@ -500,7 +501,7 @@ pub(crate) async fn build_reports_view(
         &summary,
         &day_events_asc,
         offset,
-        now,
+        display_now,
         metric,
         Some(&child.birth_date),
         &sleep_goal_line,
