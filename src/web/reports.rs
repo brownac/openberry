@@ -1212,7 +1212,8 @@ pub(crate) struct VisitSummaryView {
     pub(crate) feed_total: i64,
     pub(crate) feed_avg: String,
     pub(crate) nursing_total: String,
-    pub(crate) bottle_total: String,
+    pub(crate) bottle_count: i64,
+    pub(crate) bottle_volume: String,
     pub(crate) diaper_total: i64,
     pub(crate) diaper_avg: String,
     pub(crate) pumping_total: i64,
@@ -1332,6 +1333,7 @@ pub(crate) async fn build_visit_summary_view(
     let mut sleep_total_secs: i64 = 0;
     let mut feed_total: i64 = 0;
     let mut nursing_minutes: i64 = 0;
+    let mut bottle_count: i64 = 0;
     let mut bottle_ml: i64 = 0;
     let mut diaper_total: i64 = 0;
     let mut pumping_total: i64 = 0;
@@ -1355,6 +1357,7 @@ pub(crate) async fn build_visit_summary_view(
             }
             "bottle" if in_range => {
                 feed_total += 1;
+                bottle_count += 1;
                 bottle_ml += event.amount_ml.unwrap_or(0);
             }
             "diaper" if in_range => diaper_total += 1,
@@ -1429,6 +1432,7 @@ pub(crate) async fn build_visit_summary_view(
     let feed_avg = format!("{}/day", format_avg(feed_total as f64, range_days));
     let diaper_avg = format!("{}/day", format_avg(diaper_total as f64, range_days));
 
+    let bottle_volume = if bottle_ml > 0 { domain::volume_ml_text(bottle_ml, metric) } else { String::new() };
     let pumping_volume = if pumping_ml > 0 { domain::volume_ml_text(pumping_ml, metric) } else { String::new() };
 
     let temp_count = temp_values.len() as i64;
@@ -1518,7 +1522,8 @@ pub(crate) async fn build_visit_summary_view(
         feed_total,
         &feed_avg,
         &domain::format_minutes_short(nursing_minutes),
-        &domain::volume_ml_text(bottle_ml, metric),
+        bottle_count,
+        &bottle_volume,
         diaper_total,
         &diaper_avg,
         pumping_total,
@@ -1554,7 +1559,8 @@ pub(crate) async fn build_visit_summary_view(
         feed_total,
         feed_avg,
         nursing_total: domain::format_minutes_short(nursing_minutes),
-        bottle_total: domain::volume_ml_text(bottle_ml, metric),
+        bottle_count,
+        bottle_volume,
         diaper_total,
         diaper_avg,
         pumping_total,
@@ -1587,7 +1593,8 @@ fn build_visit_summary_text(
     feed_total: i64,
     feed_avg: &str,
     nursing_total: &str,
-    bottle_total: &str,
+    bottle_count: i64,
+    bottle_volume: &str,
     diaper_total: i64,
     diaper_avg: &str,
     pumping_total: i64,
@@ -1647,9 +1654,14 @@ fn build_visit_summary_text(
             ));
         }
         if tracking.bottle {
+            let amount = if !bottle_volume.is_empty() {
+                bottle_volume.to_string()
+            } else {
+                bottle_count.to_string()
+            };
             feed_line.push_str(&i18n::trf(
                 "reports.bottle_amount",
-                &[("amount", bottle_total.to_string())],
+                &[("amount", amount)],
             ));
         }
         lines.push(feed_line);
@@ -2466,7 +2478,8 @@ mod tests {
             0,
             "0/day",
             "0m",
-            "0 ml",
+            0,
+            "",
             21,
             "3/day",
             0,
@@ -2504,7 +2517,8 @@ mod tests {
             0,
             "0/day",
             "0m",
-            "0 ml",
+            0,
+            "",
             0,
             "0/day",
             0,
@@ -2536,7 +2550,8 @@ mod tests {
             5,
             "0.7/day",
             "2h 30m",
-            "0 ml",
+            0,
+            "",
             0,
             "0/day",
             0,
@@ -2566,6 +2581,7 @@ mod tests {
             3,
             "0.4/day",
             "0m",
+            3,
             "12 oz",
             0,
             "0/day",
@@ -2599,7 +2615,8 @@ mod tests {
             0,
             "0/day",
             "0m",
-            "0 ml",
+            0,
+            "",
             0,
             "0/day",
             0,
@@ -2627,7 +2644,8 @@ mod tests {
             0,
             "0/day",
             "0m",
-            "0 ml",
+            0,
+            "",
             0,
             "0/day",
             0,
