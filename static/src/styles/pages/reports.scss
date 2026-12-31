@@ -9,6 +9,10 @@
   align-items: flex-start;
 }
 
+.reports-grid > .card {
+  margin-bottom: 0;
+}
+
 .reports-grid > :only-child {
   grid-column: 1 / -1;
 }

@@ -3054,7 +3054,7 @@ input[type=radio]:focus-visible {
   justify-content: space-between;
   gap: var(--space-sm);
   flex-wrap: wrap;
-  margin: 0 0 var(--space-sm);
+  margin: 0 0 var(--space-md);
 }
 
 .section-head h2 {
@@ -3867,7 +3867,7 @@ button.tile .tile-plus {
 }
 
 .milestone-list {
-  margin-top: var(--space-2xs);
+  margin-top: 0;
 }
 
 .insights-grid {
@@ -3876,6 +3876,10 @@ button.tile .tile-plus {
   gap: var(--gap-section);
   align-items: flex-start;
   margin-bottom: var(--gap-section);
+}
+
+.insights-grid > .card {
+  margin-bottom: 0;
 }
 
 .insights-grid > :only-child {
@@ -4130,6 +4134,10 @@ button.tile .tile-plus {
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: var(--gap-section);
   align-items: flex-start;
+}
+
+.reports-grid > .card {
+  margin-bottom: 0;
 }
 
 .reports-grid > :only-child {
@@ -4435,6 +4443,7 @@ button.tile .tile-plus {
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2xs);
 }
 
 .member-list strong,
@@ -4604,7 +4613,6 @@ button.tile .tile-plus {
 
 .sleep-plan-status {
   display: block;
-  margin-top: var(--space-3xs);
   color: var(--color-text-soft);
 }
 
