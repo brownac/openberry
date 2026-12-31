@@ -729,6 +729,9 @@ msgstr "Asleep · started {time}"
 msgid "domain.avg_bottle"
 msgstr "Avg bottle"
 
+msgid "domain.avg_diaper_interval"
+msgstr "Avg diaper interval"
+
 msgid "domain.avg_feed_interval"
 msgstr "Avg feed interval"
 
@@ -802,6 +805,11 @@ msgid "domain.count_h_ago"
 msgid_plural "domain.count_h_ago_plural"
 msgstr[0] "{count}h ago"
 msgstr[1] "{count}h ago"
+
+msgid "domain.count_interval_across_diaper_changes_changes"
+msgid_plural "domain.count_interval_across_diaper_changes_changes_plural"
+msgstr[0] "{count} interval across {changes} diaper changes"
+msgstr[1] "{count} intervals across {changes} diaper changes"
 
 msgid "domain.count_interval_across_feeds_feeds"
 msgid_plural "domain.count_interval_across_feeds_feeds_plural"
@@ -1013,6 +1021,9 @@ msgstr "{months} mo {weeks} wk old"
 
 msgid "domain.nap_time_near"
 msgstr "Nap time near"
+
+msgid "domain.need_2_diaper_changes_to_measure"
+msgstr "Need 2+ diaper changes to measure"
 
 msgid "domain.need_2_feeds_to_measure"
 msgstr "Need 2+ feeds to measure"

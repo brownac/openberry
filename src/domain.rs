@@ -2991,6 +2991,25 @@ pub fn build_insight_cards(
         .iter()
         .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
         .count();
+    let mut week_diaper_times: Vec<i64> = week_diapers.iter().map(|event| event.started_at).collect();
+    week_diaper_times.sort_unstable();
+    let (avg_diaper_interval, avg_diaper_interval_hint) = if week_diaper_times.len() < 2 {
+        (
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.need_2_diaper_changes_to_measure"),
+        )
+    } else {
+        let gaps: Vec<i64> = week_diaper_times
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).max(0))
+            .collect();
+        let avg_gap = gaps.iter().sum::<i64>() / gaps.len() as i64;
+        (
+            format_duration_short(avg_gap),
+            i18n::trn("domain.count_interval_across_diaper_changes_changes", gaps.len() as i64)
+                .replace("{changes}", &week_diaper_times.len().to_string()),
+        )
+    };
 
     let total_logs = events
         .iter()
@@ -3096,6 +3115,11 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.diapers_day"),
             value: format!("{avg_diapers:.1}"),
             hint: diaper_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.avg_diaper_interval"),
+            value: avg_diaper_interval,
+            hint: avg_diaper_interval_hint,
         });
     }
     if tracking.solids {
@@ -3650,7 +3674,7 @@ mod tests {
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
         let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
-        assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
+        assert_eq!(labels, vec!["Diapers / day", "Avg diaper interval", "Logs this week"]);
     }
 
     #[test]
@@ -3667,6 +3691,39 @@ mod tests {
         let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let diaper = cards.iter().find(|card| card.label == "Diapers / day").unwrap();
         assert_eq!(diaper.hint, "3 changes · 2 wet · 2 dirty");
+    }
+
+    #[test]
+    fn insight_cards_show_avg_diaper_interval() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        // 3 changes, 2h apart => avg interval 2h
+        let events = vec![
+            Event { id: 1, kind: "diaper".to_string(), started_at: start + 3600, subtype: Some("wet".to_string()), ..Default::default() },
+            Event { id: 2, kind: "diaper".to_string(), started_at: start + 3600 + 2 * 3600, subtype: Some("dirty".to_string()), ..Default::default() },
+            Event { id: 3, kind: "diaper".to_string(), started_at: start + 3600 + 4 * 3600, subtype: Some("wet".to_string()), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let interval = cards.iter().find(|card| card.label == "Avg diaper interval").unwrap();
+        assert_eq!(interval.value, "2h");
+        assert_eq!(interval.hint, "2 intervals across 3 diaper changes");
+    }
+
+    #[test]
+    fn insight_cards_avg_diaper_interval_needs_two_changes() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        let events = vec![
+            Event { id: 1, kind: "diaper".to_string(), started_at: start + 3600, subtype: Some("wet".to_string()), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let interval = cards.iter().find(|card| card.label == "Avg diaper interval").unwrap();
+        assert_eq!(interval.value, "—");
+        assert_eq!(interval.hint, "Need 2+ diaper changes to measure");
     }
 
     #[test]
