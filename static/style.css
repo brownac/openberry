@@ -1887,7 +1887,7 @@ input[type=radio]:focus-visible {
 }
 
 .log-copy p {
-  margin: var(--space-2xs) 0 0;
+  margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   line-height: var(--leading-body);
@@ -4058,7 +4058,7 @@ button.tile .tile-plus {
 
 .push-details {
   border-top: var(--border-width) solid var(--color-border);
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
 }
 
 .push-details-body {
@@ -4603,7 +4603,7 @@ button.tile .tile-plus {
 .backup-restore-details,
 .join-details {
   margin-top: var(--space-md);
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
   border-top: var(--border-width) solid var(--color-border);
 }
 
