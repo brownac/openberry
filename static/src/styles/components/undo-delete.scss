@@ -10,7 +10,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
-  max-width: min(var(--layout-dialog-max), calc(100vw - var(--space-2xl)));
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
   padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-md);
   background: var(--color-inverse-surface);
@@ -58,7 +58,7 @@
 
 @include m.down(m.$phone) {
   .undo-delete-bar {
-    width: calc(100vw - var(--space-2xl));
+    width: calc(100% - var(--space-2xl));
     max-width: none;
     justify-content: space-between;
   }
