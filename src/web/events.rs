@@ -528,6 +528,7 @@ fn logged_message(kind: &str) -> String {
         "medicine" => "events.logged_medicine",
         "temperature" => "events.logged_temperature",
         "milestone" => "events.logged_milestone",
+        "activity" => "events.logged_activity",
         _ => "events.logged_default",
     })
 }

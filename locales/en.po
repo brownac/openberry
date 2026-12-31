@@ -1337,6 +1337,9 @@ msgstr "Log deleted."
 msgid "events.logged_again"
 msgstr "Logged again."
 
+msgid "events.logged_activity"
+msgstr "Activity logged."
+
 msgid "events.logged_bottle"
 msgstr "Bottle logged."
 
