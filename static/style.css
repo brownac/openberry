@@ -3602,9 +3602,18 @@ button.tile .tile-plus {
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--row-pad-y) 0;
-  border-top: var(--border-width) solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
   font-size: var(--text-md);
   text-transform: capitalize;
+}
+
+.review-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.review-list li:first-child {
+  padding-top: 0;
 }
 
 .review-list li strong {
@@ -3635,7 +3644,7 @@ button.tile .tile-plus {
 }
 
 .review-actions-card {
-  margin-top: var(--space-md);
+  margin-top: var(--gap-section);
 }
 
 .review-actions-card .field-hint {
