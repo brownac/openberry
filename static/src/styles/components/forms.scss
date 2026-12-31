@@ -271,7 +271,7 @@ input[type="radio"]:focus-visible {
   position: fixed;
   right: calc(var(--space-xl) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
-  z-index: var(--z-progress);
+  z-index: var(--z-floating);
   min-width: var(--floating-save-min-width);
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);

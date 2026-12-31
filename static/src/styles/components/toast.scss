@@ -34,7 +34,7 @@
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-toast);
-  max-width: calc(100% - var(--space-2xl));
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   background: var(--color-inverse-surface);
