@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('export page offers last 7/14/30 day CSV and JSON downloads', async ({ page }) => {
+test('export page offers last 7/14/30/90 day CSV and JSON downloads', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/signup');
@@ -31,12 +31,16 @@ test('export page offers last 7/14/30 day CSV and JSON downloads', async ({ page
   const json14 = page.getByRole('link', { name: 'Last 14 days JSON' });
   const csv30 = page.getByRole('link', { name: 'Last 30 days CSV' });
   const json30 = page.getByRole('link', { name: 'Last 30 days JSON' });
+  const csv90 = page.getByRole('link', { name: 'Last 90 days CSV' });
+  const json90 = page.getByRole('link', { name: 'Last 90 days JSON' });
   await expect(csv7).toBeVisible();
   await expect(json7).toBeVisible();
   await expect(csv14).toBeVisible();
   await expect(json14).toBeVisible();
   await expect(csv30).toBeVisible();
   await expect(json30).toBeVisible();
+  await expect(csv90).toBeVisible();
+  await expect(json90).toBeVisible();
 
   await expect(csv7).toHaveAttribute('href', '/export.csv?days=7');
   await expect(json7).toHaveAttribute('href', '/export.json?days=7');
@@ -44,6 +48,8 @@ test('export page offers last 7/14/30 day CSV and JSON downloads', async ({ page
   await expect(json14).toHaveAttribute('href', '/export.json?days=14');
   await expect(csv30).toHaveAttribute('href', '/export.csv?days=30');
   await expect(json30).toHaveAttribute('href', '/export.json?days=30');
+  await expect(csv90).toHaveAttribute('href', '/export.csv?days=90');
+  await expect(json90).toHaveAttribute('href', '/export.json?days=90');
 
   const csvResponse = await page.request.get('/export.csv?days=7');
   expect(csvResponse.ok()).toBeTruthy();
@@ -76,4 +82,16 @@ test('export page offers last 7/14/30 day CSV and JSON downloads', async ({ page
   const csv30Response = await page.request.get('/export.csv?days=30');
   expect(csv30Response.ok()).toBeTruthy();
   expect(csv30Response.headers()['content-disposition']).toContain('last-30-days.csv');
+
+  const json90Response = await page.request.get('/export.json?days=90');
+  expect(json90Response.ok()).toBeTruthy();
+  expect(json90Response.headers()['content-disposition']).toContain('last-90-days.json');
+  const json90Body = await json90Response.json();
+  expect(json90Body.some((e: any) => e.kind === 'bottle')).toBeTruthy();
+
+  const csv90Response = await page.request.get('/export.csv?days=90');
+  expect(csv90Response.ok()).toBeTruthy();
+  expect(csv90Response.headers()['content-disposition']).toContain('last-90-days.csv');
+  const csv90Text = await csv90Response.text();
+  expect(csv90Text).toContain(',bottle,');
 });
