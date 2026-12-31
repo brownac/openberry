@@ -810,15 +810,23 @@ fn resolve_export_window(
         // silently exporting the full history.
         return ExportWindow::Day(today);
     }
+    let has_days = days_raw.is_some();
     if let Some(days) = resolve_export_days(days_raw) {
         let start = today - Duration::days(days - 1);
         return ExportWindow::LastDays { start, end: today, days };
     }
-    // No date param means "all logs". A present but invalid/future date falls
-    // back to today instead of silently exporting the full history.
+    // No date param means "all logs". A present but invalid/future date, or an
+    // invalid days value with no date, falls back to today instead of silently
+    // exporting the full history.
     match date_raw {
         Some(raw) => ExportWindow::Day(parse_date(raw).unwrap_or(today).min(today)),
-        None => ExportWindow::All,
+        None => {
+            if has_days {
+                ExportWindow::Day(today)
+            } else {
+                ExportWindow::All
+            }
+        }
     }
 }
 
@@ -2085,8 +2093,30 @@ mod tests {
             }
             other => panic!("expected LastDays, got {:?}", other),
         }
-        // unknown/invalid range falls back to normal date/all behavior
-        assert!(matches!(super::resolve_export_window(None, Some("999"), None, None, today), super::ExportWindow::All));
+        // unknown/invalid days fall back to today (never all-time export)
+        match super::resolve_export_window(None, Some("999"), None, None, today) {
+            super::ExportWindow::Day(d) => assert_eq!(d, today),
+            other => panic!("expected Day fallback for invalid days, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn resolve_export_window_invalid_days_falls_back_to_today() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        // A present but invalid/unsupported days value should not export all logs.
+        for days in [Some("0"), Some("-1"), Some("abc"), Some(""), Some("999"), Some("7days")] {
+            match super::resolve_export_window(None, days, None, None, today) {
+                super::ExportWindow::Day(d) => assert_eq!(d, today, "days={days:?}"),
+                other => panic!("expected Day fallback for days={days:?}, got {:?}", other),
+            }
+        }
+        // Invalid days must not override a valid explicit date.
+        match super::resolve_export_window(Some("2026-12-20"), Some("999"), None, None, today) {
+            super::ExportWindow::Day(d) => {
+                assert_eq!(d, NaiveDate::from_ymd_opt(2026, 12, 20).unwrap())
+            }
+            other => panic!("expected valid date to win over invalid days, got {:?}", other),
+        }
     }
 
     #[test]
