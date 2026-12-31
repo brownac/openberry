@@ -109,7 +109,10 @@ pub fn format_time(ts: i64, offset: i32) -> String {
     let hour = dt.hour();
     let minute = dt.minute();
     let ampm = i18n::tr(if hour >= 12 { "time.pm" } else { "time.am" });
-    let hour12 = if hour == 0 { 12 } else { hour % 12 };
+    let hour12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
     i18n::trf(
         "domain.hour_minute_ampm",
         &[
@@ -3129,6 +3132,16 @@ mod tests {
         assert_eq!(time_ago(1_000, 1_045), "1m ago");
         assert_eq!(time_ago(1_000, 1_059), "1m ago");
         assert_eq!(time_ago(1_000, 1_060), "1m ago");
+    }
+
+    #[test]
+    fn format_time_handles_noon_and_midnight() {
+        let noon = parse_local_datetime("2026-12-17T12:30", 0).unwrap();
+        let midnight = parse_local_datetime("2026-12-17T00:05", 0).unwrap();
+        let one_pm = parse_local_datetime("2026-12-17T13:05", 0).unwrap();
+        assert_eq!(format_time(noon, 0), "12:30 PM");
+        assert_eq!(format_time(midnight, 0), "12:05 AM");
+        assert_eq!(format_time(one_pm, 0), "1:05 PM");
     }
 
     #[test]
