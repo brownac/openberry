@@ -30,4 +30,7 @@ test('export page shows child age and a Today link when viewing a past day', asy
   await todayLink.click();
   await expect(page).toHaveURL(/\/reports\/export$/);
   await expect(page.locator('.page-actions').getByRole('link', { name: 'Jump to today', exact: true })).toHaveCount(0);
+
+  // Download section hint should mention the available export options.
+  await expect(page.getByText('Save this day, a recent range, a custom range, or all logs for Berry as a file.')).toBeVisible();
 });
