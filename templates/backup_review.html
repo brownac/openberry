@@ -39,10 +39,10 @@
   <ul class="member-list">
     {% for child in review.children %}
     <li>
-      <span>
+      <div>
         <strong>{{ child.name }}</strong>
         <small>{{ t("backup.born_date", date=child.birth_date) }} · {{ tn("backup.count_log_entry", child.event_count) }}</small>
-      </span>
+      </div>
     </li>
     {% endfor %}
   </ul>
@@ -58,7 +58,7 @@
     <span>{{ t("backup.replaces_current_data") }}</span>
   </div>
   <p class="field-hint danger-hint">{{ t("backup.restoring_replaces_all_children_log_entries_and_family_settings_in_e91f28") }}</p>
-  <form method="post" action="/settings/backup/restore" class="inline-form">
+  <form method="post" action="/settings/backup/restore" class="auth-form">
     <input type="hidden" name="token" value="{{ review.token }}">
     <label>{{ t("backup.your_current_password") }}
       <input type="password" name="password" required autocomplete="current-password">
