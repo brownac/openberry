@@ -62,7 +62,7 @@
     <div class="summary-card">
       <span class="today-label">{{ t("common.feeds") }}</span>
       <strong>{{ visit.feed_total }}</strong>
-      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ t("reports_visit.count_nursing", count=visit.nursing_total) }}{% endif %}{% if visit.tracking.bottle %} · {{ t("reports_visit.count_bottle", count=visit.bottle_total) }}{% endif %}</small>
+      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ t("reports_visit.count_nursing", count=visit.nursing_total) }}{% endif %}{% if visit.tracking.bottle %} · {{ t("reports_visit.count_bottle", count=visit.bottle_count) }}{% if visit.bottle_volume %} · {{ t("reports_visit.volume_total", volume=visit.bottle_volume) }}{% endif %}{% endif %}</small>
     </div>
     {% endif %}
     {% if visit.tracking.diaper %}
