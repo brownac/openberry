@@ -90,6 +90,13 @@
 
 .export-range-form .export-actions {
   margin-top: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.export-range-form .export-actions .btn {
+  width: auto;
 }
 
 @include m.down(m.$small) {
