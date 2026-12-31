@@ -1,5 +1,12 @@
 # CircleCI configuration migrated from .gitlab-ci.yml.
 #
+# Cost note: GitHub Actions (.github/workflows/ci.yml) already runs
+# `cargo test`, `cargo check`, `npm ci`, the asset build checks and the
+# Docker build on every push and pull request. CircleCI therefore keeps only
+# the work that GitHub Actions does not do: the Playwright smoke test and the
+# Vercel production deploy. Both run on `main` only, so pushes to other
+# branches do not use CircleCI credits.
+#
 # Deploys to Vercel use source deploy (not `vercel build` + `deploy --prebuilt`):
 # the project deploys as a Docker container and Vercel builds the image remotely.
 #
@@ -13,28 +20,31 @@
 version: 2.1
 
 jobs:
-  test:
-    docker:
-      - image: rust:1-bookworm
-    steps:
-      - checkout
-      - run:
-          name: Run Rust tests
-          command: cargo test
-
   frontend_test:
     docker:
       - image: rust:1-bookworm
     steps:
       - checkout
+      - restore_cache:
+          keys:
+            - v1-cargo-registry-{{ checksum "Cargo.lock" }}
+            - v1-cargo-registry-
       - run:
           name: Install Node.js
           command: |
             curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
             apt-get install -y --no-install-recommends nodejs
+      - restore_cache:
+          keys:
+            - v1-npm-{{ checksum "package-lock.json" }}
+            - v1-npm-
       - run:
           name: Install frontend dependencies
           command: npm ci
+      - save_cache:
+          key: v1-npm-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
       - run:
           name: Check frontend assets
           command: |
@@ -43,9 +53,22 @@ jobs:
             node --check static/app.js
             node --check static/sw.js
             node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
+      - restore_cache:
+          keys:
+            - v1-playwright-{{ checksum "package-lock.json" }}
+            - v1-playwright-
       - run:
           name: Install Playwright browser
           command: npx playwright install --with-deps chromium
+      - save_cache:
+          key: v1-playwright-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.cache/ms-playwright
+      - save_cache:
+          key: v1-cargo-registry-{{ checksum "Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
       - run:
           name: Run frontend smoke tests
           command: npx playwright test e2e/smoke.spec.ts
@@ -68,11 +91,13 @@ jobs:
 workflows:
   test_and_deploy:
     jobs:
-      - test
-      - frontend_test
+      - frontend_test:
+          filters:
+            branches:
+              only:
+                - main
       - deploy_production:
           requires:
-            - test
             - frontend_test
           filters:
             branches:
