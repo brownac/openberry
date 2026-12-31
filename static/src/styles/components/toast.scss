@@ -43,14 +43,14 @@
   font-weight: var(--weight-bold);
   text-align: center;
   box-shadow: var(--shadow-toast);
-  opacity: 0;
+  opacity: var(--opacity-hidden);
   pointer-events: none;
   transform: translate(-50%, var(--space-md));
   transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
 }
 
 .toast.is-visible {
-  opacity: 1;
+  opacity: var(--opacity-visible);
   transform: translate(-50%, 0);
 }
 
