@@ -801,8 +801,14 @@ fn resolve_export_window(
     end_raw: Option<&str>,
     today: NaiveDate,
 ) -> ExportWindow {
+    let has_range = start_raw.is_some() || end_raw.is_some();
     if let Some((start, end)) = resolve_export_range(start_raw, end_raw, today) {
         return ExportWindow::Range { start, end };
+    }
+    if has_range {
+        // A present but invalid/incomplete range falls back to today instead of
+        // silently exporting the full history.
+        return ExportWindow::Day(today);
     }
     if let Some(days) = resolve_export_days(days_raw) {
         let start = today - Duration::days(days - 1);
@@ -2047,6 +2053,24 @@ mod tests {
         match super::resolve_export_window(Some("2099-01-01"), None, None, None, today) {
             super::ExportWindow::Day(d) => assert_eq!(d, today),
             other => panic!("expected Day, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn resolve_export_window_invalid_range_falls_back_to_today() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        // A present but invalid/incomplete range should not export all logs.
+        for (start, end) in [
+            (Some("not-a-date"), Some("2026-12-20")),
+            (Some("2026-12-20"), Some("nope")),
+            (Some("bad"), Some("worse")),
+            (Some("2026-12-20"), None),
+            (None, Some("2026-12-20")),
+        ] {
+            match super::resolve_export_window(None, None, start, end, today) {
+                super::ExportWindow::Day(d) => assert_eq!(d, today, "start={start:?} end={end:?}"),
+                other => panic!("expected Day fallback for start={start:?} end={end:?}, got {:?}", other),
+            }
         }
     }
 
