@@ -1887,7 +1887,7 @@ input[type=radio]:focus-visible {
 }
 
 .log-copy p {
-  margin: var(--space-2xs) 0 0;
+  margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   line-height: var(--leading-body);
