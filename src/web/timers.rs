@@ -178,7 +178,7 @@ pub(super) async fn sleep_commit(
                 .await;
             }
             if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
-                return AppError::from(err).into_response();
+                tracing::warn!(error = %err, "sleep double-tap discard: failed to clear open sleeps");
             }
             return home_after_nursing(
                 &state,
@@ -192,19 +192,7 @@ pub(super) async fn sleep_commit(
         Err(message) => return timer_bad_request(message),
     }
 
-    // Clear any timer row left by an older server-side timer before saving.
-    if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
-        push::cancel_for_event(
-            &state.db,
-            user.family_id,
-            active.id,
-            "sleep timer superseded by commit",
-        )
-        .await;
-    }
-    if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
-        return AppError::from(err).into_response();
-    }
+    // Save the completed sleep first so a transient DB error cannot lose it.
     let event = NewEvent {
         family_id: user.family_id,
         child_id: child.id,
@@ -219,6 +207,19 @@ pub(super) async fn sleep_commit(
         Ok(id) => id,
         Err(err) => return AppError::from(err).into_response(),
     };
+    // Clear any timer row left by an older server-side timer after saving.
+    if let Ok(Some(active)) = db::active_sleep(&conn, user.family_id, child.id).await {
+        push::cancel_for_event(
+            &state.db,
+            user.family_id,
+            active.id,
+            "sleep timer superseded by commit",
+        )
+        .await;
+    }
+    if let Err(err) = db::delete_open_sleeps(&conn, user.family_id, child.id).await {
+        tracing::warn!(error = %err, "sleep commit: saved event but failed to clear open sleeps");
+    }
     if let Ok(Some(saved)) = db::get_event(&conn, user.family_id, event_id).await {
         push::enqueue_for_event(
             &state.db,
@@ -380,7 +381,7 @@ pub(super) async fn nursing_save(
         .await;
     }
     if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
-        return AppError::from(err).into_response();
+        tracing::warn!(error = %err, "nursing save: saved event but failed to clear timer session");
     }
     home_after_nursing(&state, &user, &headers, &child, Some("Nursing logged.")).await
 }

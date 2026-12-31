@@ -6,12 +6,10 @@
   <div>
     <span class="eyebrow">Reports</span>
     <h1>Pediatrician visit summary</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ visit.range_label }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ visit.age_label }} · {{ visit.range_label }}</p>
   </div>
   <div class="page-actions no-print">
-    <button type="button" class="btn btn-secondary btn-small" data-print>Print / Save PDF</button>
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-summary-text" data-copy-message="Summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-title="{{ selected_child.name }} · Visit summary" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">Share summary</button>
+    <a class="btn btn-secondary btn-small" href="/reports/export?date={{ visit.end_date }}&start={{ visit.start_date }}&end={{ visit.end_date }}">Export &amp; share</a>
     <a class="btn btn-secondary btn-small" href="/reports?date={{ visit.end_date }}">Back to day</a>
   </div>
 </div>
@@ -44,7 +42,7 @@
   <div class="card-head">
     <div>
       <h2>{{ selected_child.name }}</h2>
-      <span>{{ visit.range_label }} · Generated {{ visit.generated_at }}</span>
+      <span>{{ visit.age_label }} · {{ visit.range_label }} · Generated {{ visit.generated_at }}</span>
     </div>
   </div>
 
@@ -56,14 +54,15 @@
     <div class="summary-card">
       <span class="today-label">Sleep</span>
       <strong>{{ visit.sleep_total }}</strong>
-      <small>{{ visit.sleep_avg }} avg/day</small>
+      <small>{{ visit.sleep_avg }} avg/day{% if visit.sleep_longest and visit.sleep_longest != "0m" %} · longest {{ visit.sleep_longest }}{% endif %}</small>
+      {% if visit.sleep_goal_line %}<small class="sleep-goal-line">Goal: {{ visit.sleep_goal_line }}</small>{% endif %}
     </div>
     {% endif %}
     {% if visit.tracking.feeds %}
     <div class="summary-card">
       <span class="today-label">Feeds</span>
       <strong>{{ visit.feed_total }}</strong>
-      <small>{{ visit.feed_avg }} · {{ visit.nursing_total }} nursing · {{ visit.bottle_total }} bottle</small>
+      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ visit.nursing_total }} nursing{% endif %}{% if visit.tracking.bottle %} · {{ visit.bottle_total }} bottle{% endif %}</small>
     </div>
     {% endif %}
     {% if visit.tracking.diaper %}
@@ -205,7 +204,6 @@
 </section>
 {% endif %}
 
-<textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
 {% if print_requested %}
 <script>window.addEventListener('load', function () { window.print(); });</script>
 {% endif %}

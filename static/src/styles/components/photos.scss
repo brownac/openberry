@@ -1,0 +1,48 @@
+/* Photo attachments */
+.attachment-link {
+  display: inline-block;
+  margin-top: var(--space-xs);
+}
+
+.attachment-thumb {
+  display: block;
+  width: var(--attachment-thumb-size);
+  height: var(--attachment-thumb-size);
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--color-border-faint);
+  background: var(--color-field);
+}
+
+.photo-preview {
+  margin: var(--space-xs) 0;
+}
+
+.photo-preview .attachment-thumb {
+  width: var(--attachment-thumb-size-lg);
+  height: var(--attachment-thumb-size-lg);
+  margin-bottom: var(--space-xs);
+}
+
+.field-block {
+  margin: var(--space-sm) 0;
+}
+
+.field-block .field-label {
+  display: block;
+  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-2xs);
+}
+
+.file-field {
+  display: block;
+  margin-top: var(--space-xs);
+}
+
+.checkbox-row {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  margin-top: var(--space-xs);
+  font-size: var(--text-md);
+}
