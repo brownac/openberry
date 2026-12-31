@@ -729,6 +729,9 @@ msgstr "Asleep · started {time}"
 msgid "domain.avg_bottle"
 msgstr "Avg bottle"
 
+msgid "domain.bottle_volume_day"
+msgstr "Bottle volume / day"
+
 msgid "domain.avg_diaper_interval"
 msgstr "Avg diaper interval"
 

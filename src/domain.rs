@@ -2943,14 +2943,20 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let (avg_bottle, bottle_hint) = if week_bottles.is_empty() {
-        (i18n::tr("domain.text_4"), i18n::tr("domain.no_bottle_feeds"))
+    let (avg_bottle, bottle_hint, avg_bottle_volume_day, avg_bottle_volume_day_hint) = if week_bottles.is_empty() {
+        (
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.no_bottle_feeds"),
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.no_bottle_feeds"),
+        )
     } else {
         let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
         let avg = volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric);
         let hint = i18n::trn("domain.count_bottle_feed_total_total", week_bottles.len() as i64, )
         .replace("{total}", &volume_ml_text(total_ml, metric));
-        (avg, hint)
+        let per_day = volume_ml_text((total_ml as f64 / days as f64).round() as i64, metric);
+        (avg, hint, per_day, i18n::tr("common.last_7_days"))
     };
 
     let week_pumping: Vec<&Event> = events
@@ -3094,6 +3100,11 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.avg_bottle"),
             value: avg_bottle,
             hint: bottle_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.bottle_volume_day"),
+            value: avg_bottle_volume_day,
+            hint: avg_bottle_volume_day_hint,
         });
     }
     if tracking.pumping {
@@ -3836,6 +3847,29 @@ mod tests {
             .expect("pumping card");
         assert_eq!(pumping.value, "105 ml");
         assert_eq!(pumping.hint, "2 pumping sessions · 210 ml total");
+    }
+
+    #[test]
+    fn insight_cards_include_bottle_volume_per_day() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32| parse_local_datetime(&format!("2026-12-{d:02}T09:00"), 0).unwrap();
+        let events = vec![
+            Event { id: 1, kind: "bottle".to_string(), started_at: day(17), amount_ml: Some(120), ..Default::default() },
+            Event { id: 2, kind: "bottle".to_string(), started_at: day(16), amount_ml: Some(90), ..Default::default() },
+            // No amount logged: should not affect totals.
+            Event { id: 3, kind: "bottle".to_string(), started_at: day(15), amount_ml: None, ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, true, &flags, 0);
+        let per_day = cards
+            .iter()
+            .find(|card| card.label == "Bottle volume / day")
+            .expect("bottle volume per day card");
+        assert_eq!(per_day.value, "30 ml"); // (120+90)/7 = 30 ml/day
+        assert_eq!(per_day.hint, "Last 7 days");
+        let avg = cards.iter().find(|card| card.label == "Avg bottle").expect("avg bottle");
+        assert_eq!(avg.value, "105 ml");
     }
 
     #[test]
