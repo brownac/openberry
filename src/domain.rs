@@ -109,7 +109,10 @@ pub fn format_time(ts: i64, offset: i32) -> String {
     let hour = dt.hour();
     let minute = dt.minute();
     let ampm = i18n::tr(if hour >= 12 { "time.pm" } else { "time.am" });
-    let hour12 = if hour == 0 { 12 } else { hour % 12 };
+    let hour12 = match hour % 12 {
+        0 => 12,
+        h => h,
+    };
     i18n::trf(
         "domain.hour_minute_ampm",
         &[
@@ -925,6 +928,30 @@ fn observed_wake_window_secs(sleeps: &[Event]) -> Option<(i64, usize)> {
     let recent = &gaps[gaps.len().saturating_sub(10)..];
     let total: i64 = recent.iter().sum();
     Some((total / recent.len() as i64, recent.len()))
+}
+
+fn longest_wake_window_secs(sleeps: &[Event]) -> Option<i64> {
+    let mut ordered: Vec<&Event> = sleeps.iter().collect();
+    ordered.sort_by_key(|event| event.started_at);
+    let mut longest: Option<i64> = None;
+    for pair in ordered.windows(2) {
+        let Some(prev_end) = pair[0].ended_at else {
+            continue;
+        };
+        // Ignore accidental double-taps and other sub-minute sleep rows.
+        if prev_end - pair[0].started_at < 60 {
+            continue;
+        }
+        let next_start = pair[1].started_at;
+        if next_start <= prev_end {
+            continue;
+        }
+        let gap = next_start - prev_end;
+        if (15 * 60..=6 * 3600).contains(&gap) {
+            longest = Some(longest.map_or(gap, |current| current.max(gap)));
+        }
+    }
+    longest
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -2871,6 +2898,9 @@ pub fn build_insight_cards(
     let avg_wake = observed_wake_window_secs(&week_sleeps)
         .map(|(secs, _)| format_duration_short(secs))
         .unwrap_or_else(|| "—".to_string());
+    let longest_wake = longest_wake_window_secs(&week_sleeps)
+        .map(format_duration_short)
+        .unwrap_or_else(|| "—".to_string());
 
     let mut week_feed_times: Vec<i64> = events
         .iter()
@@ -3017,6 +3047,11 @@ pub fn build_insight_cards(
             value: avg_wake,
             hint: i18n::tr("domain.from_logged_sleeps"),
         });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.longest_wake_window"),
+            value: longest_wake,
+            hint: i18n::tr("domain.longest_gap_between_logged_sleeps"),
+        });
     }
     if tracking.feeds {
         cards.push(InsightCard {
@@ -3129,6 +3164,16 @@ mod tests {
         assert_eq!(time_ago(1_000, 1_045), "1m ago");
         assert_eq!(time_ago(1_000, 1_059), "1m ago");
         assert_eq!(time_ago(1_000, 1_060), "1m ago");
+    }
+
+    #[test]
+    fn format_time_handles_noon_and_midnight() {
+        let noon = parse_local_datetime("2026-12-17T12:30", 0).unwrap();
+        let midnight = parse_local_datetime("2026-12-17T00:05", 0).unwrap();
+        let one_pm = parse_local_datetime("2026-12-17T13:05", 0).unwrap();
+        assert_eq!(format_time(noon, 0), "12:30 PM");
+        assert_eq!(format_time(midnight, 0), "12:05 AM");
+        assert_eq!(format_time(one_pm, 0), "1:05 PM");
     }
 
     #[test]
@@ -3665,6 +3710,30 @@ mod tests {
             .expect("longest sleep card");
         assert_eq!(longest.value, "5h 15m");
         assert_eq!(longest.hint, "Longest stretch in last 7 days");
+    }
+
+    #[test]
+    fn insight_cards_include_longest_wake_window() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32, h: u32, m: u32| {
+            parse_local_datetime(&format!("2026-12-{d:02}T{h:02}:{m:02}"), 0).unwrap()
+        };
+        let events = vec![
+            // Sleep ends 07:00, next starts 09:30 => 2h 30m wake window
+            sleep(1, day(16, 6, 0), Some(day(16, 7, 0))),
+            sleep(2, day(16, 9, 30), Some(day(16, 10, 0))),
+            // Sleep ends 10:00, next starts 13:15 => 3h 15m (longest)
+            sleep(3, day(16, 13, 15), Some(day(16, 14, 0))),
+        ];
+        let flags = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let longest = cards
+            .iter()
+            .find(|card| card.label == "Longest wake window")
+            .expect("longest wake window card");
+        assert_eq!(longest.value, "3h 15m");
+        assert_eq!(longest.hint, "Longest gap between logged sleeps");
     }
 
     #[test]

@@ -744,6 +744,9 @@ msgstr "Avg sleep session"
 msgid "domain.avg_wake_window"
 msgstr "Avg wake window"
 
+msgid "domain.longest_wake_window"
+msgstr "Longest wake window"
+
 msgid "domain.bedtime_near"
 msgstr "Bedtime near"
 
@@ -977,6 +980,9 @@ msgstr "Longest sleep"
 
 msgid "domain.longest_stretch_in_last_7_days"
 msgstr "Longest stretch in last 7 days"
+
+msgid "domain.longest_gap_between_logged_sleeps"
+msgstr "Longest gap between logged sleeps"
 
 msgid "domain.meal"
 msgstr "Meal"
