@@ -4,17 +4,17 @@
 {% if selected_child and insights %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Insights</span>
-    <h1>Last 7 days</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · last 7 days</p>
+    <span class="eyebrow">{{ t("common.insights") }}</span>
+    <h1>{{ t("common.last_7_days") }}</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · {{ t("insights.last_7_days") }}</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-secondary btn-small" href="/reports/export#insights-share">Export &amp; share</a>
+    <a class="btn btn-secondary btn-small" href="/reports/export#insights-share">{{ t("common.export_and_share") }}</a>
   </div>
 </div>
 
 {% if insights.cards %}
-<section class="stat-grid" aria-label="Weekly averages">
+<section class="stat-grid" aria-label="{{ t("insights.weekly_averages") }}">
   {% for card in insights.cards %}
   <div class="stat-card">
     <span class="today-label">{{ card.label }}</span>
@@ -29,13 +29,13 @@
   {% if insights.tracking.sleep %}
   <section class="card week-card">
     <div class="card-head">
-      <h2>Sleep rhythm</h2>
-      <span>{{ insights.week_sleep_total }} total · {{ insights.week_sleep_avg }} avg/day</span>
+      <h2>{{ t("insights.sleep_rhythm") }}</h2>
+      <span>{{ t("insights.total_total_avg_avg_day", total=insights.week_sleep_total, avg=insights.week_sleep_avg) }}</span>
     </div>
     <div class="bars">
       {% for bar in insights.week %}
       <div class="bar-col">
-        <span class="bar-hours">{{ bar.hours_label }}h</span>
+        <span class="bar-hours">{{ t("common.hours_h", hours=bar.hours_label) }}</span>
         <div class="bar-track">
           {% if bar.pct != 0 %}
           <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="--bar-height: {{ bar.pct }}%"></div>
@@ -45,36 +45,36 @@
       </div>
       {% endfor %}
     </div>
-    <p class="field-hint">Taller bars mean more logged sleep. A few missing logs can make a day look short.</p>
+    <p class="field-hint">{{ t("insights.taller_bars_mean_more_logged_sleep_a_few_missing_logs_can_make_a_day_bbd058") }}</p>
   </section>
   {% endif %}
 
   <section class="card guidance-card">
     <span class="eyebrow">{{ insights.guidance.title }}</span>
-    <h2>What to expect at {{ insights.age_label }}</h2>
+    <h2>{{ t("insights.what_to_expect_at_age", age=insights.age_label) }}</h2>
     <div class="guide-list">
       <div class="guide-item">
         <span class="guide-icon guide-sleep" aria-hidden="true"><svg><use href="/static/icons.svg#i-moon"></use></svg></span>
-        <div><strong>Sleep</strong><p>{{ insights.guidance.sleep }}</p></div>
+        <div><strong>{{ t("tracker.sleep") }}</strong><p>{{ insights.guidance.sleep }}</p></div>
       </div>
       <div class="guide-item">
         <span class="guide-icon guide-feed" aria-hidden="true"><svg><use href="/static/icons.svg#i-bottle"></use></svg></span>
-        <div><strong>Feeding</strong><p>{{ insights.guidance.feeding }}</p></div>
+        <div><strong>{{ t("insights.feeding") }}</strong><p>{{ insights.guidance.feeding }}</p></div>
       </div>
       <div class="guide-item">
         <span class="guide-icon guide-play" aria-hidden="true"><svg><use href="/static/icons.svg#i-solids"></use></svg></span>
-        <div><strong>Play &amp; development</strong><p>{{ insights.guidance.play }}</p></div>
+        <div><strong>{{ t("insights.play_and_development") }}</strong><p>{{ insights.guidance.play }}</p></div>
       </div>
     </div>
-    <p class="disclaimer">General guidance only, not medical advice. Ask your pediatrician about your child's health and development.</p>
+    <p class="disclaimer">{{ t("insights.general_guidance_only_not_medical_advice_ask_your_pediatrician_about_639981") }}</p>
   </section>
 </div>
 
 {% if insights.tracking.growth %}
 <section class="card growth-card" id="growth-card">
   <div class="card-head">
-    <h2>Growth</h2>
-    <span>Latest measurements</span>
+    <h2>{{ t("tracker.growth") }}</h2>
+    <span>{{ t("insights.latest_measurements") }}</span>
   </div>
   {% if insights.growth.metrics %}
   <div class="summary-grid growth-metrics">
@@ -87,17 +87,17 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty-note">No growth measurements yet. Log weight, height or head circumference from <a href="/app">Today</a>.</p>
+  <p class="empty-note">{{ t("insights.no_growth_measurements_yet_log_weight_height_or_head_circumference_44ae1a") }} <a href="/app">{{ t("common.today") }}</a>.</p>
   {% endif %}
   {% if insights.growth.charts %}
-  <div class="growth-charts" aria-label="Growth trend charts">
+  <div class="growth-charts" aria-label="{{ t("insights.growth_trend_charts") }}">
     {% for chart in insights.growth.charts %}
     <figure class="growth-chart" data-metric="{{ chart.kind }}">
       <figcaption>
         <span class="growth-chart-title">{{ chart.label }}</span>
-        <span class="growth-chart-meta">{{ chart.count }} measurement{% if chart.count != 1 %}s{% endif %}</span>
+        <span class="growth-chart-meta">{{ tn("insights.count_measurement", chart.count) }}</span>
       </figcaption>
-      <svg viewBox="0 0 320 130" role="img" aria-label="{{ chart.label }}{% if chart.percentile_lines %} with WHO percentile curves{% endif %}">
+      <svg viewBox="0 0 320 130" role="img" aria-label="{% if chart.percentile_lines %}{{ t("insights.label_with_who_percentile_curves", label=chart.label) }}{% else %}{{ chart.label }}{% endif %}">
         {% for line in chart.percentile_lines %}<polyline class="growth-percentile growth-percentile-{{ line.class }}" points="{{ line.polyline }}"></polyline>{% endfor %}
         {% if chart.polyline %}<polyline class="growth-line" points="{{ chart.polyline }}"></polyline>{% endif %}
         {% for point in chart.points %}
@@ -111,8 +111,8 @@
         <span>{{ chart.last_date }}</span>
       </div>
       {% if chart.percentile_lines %}
-      <div class="growth-chart-legend" aria-label="Percentile curves">
-        {% for line in chart.percentile_lines %}<span>{{ line.label }}</span>{% endfor %}<span>WHO percentile</span>
+      <div class="growth-chart-legend" aria-label="{{ t("insights.percentile_curves") }}">
+        {% for line in chart.percentile_lines %}<span>{{ line.label }}</span>{% endfor %}<span>{{ t("insights.who_percentile") }}</span>
       </div>
       {% endif %}
     </figure>
@@ -130,17 +130,17 @@
       <div class="log-copy">
         <strong>{{ event.title }}</strong>
         <span>{{ event.summary }}</span>
-        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ t("common.age_old", age=event.age_at) }}{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
       {% if can_write %}
       <div class="log-actions">
         <form method="post" action="/events/{{ event.id }}/duplicate?next=/insights">
-          <button type="submit" class="icon-btn" aria-label="Log growth again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+          <button type="submit" class="icon-btn" aria-label="{{ t("insights.log_growth_again") }}"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
         </form>
-        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit growth entry"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="{{ t("insights.edit_growth_entry") }}"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
         <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
-          <button type="submit" class="icon-btn" aria-label="Delete growth entry"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+          <button type="submit" class="icon-btn" aria-label="{{ t("insights.delete_growth_entry") }}"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
       {% endif %}
@@ -154,17 +154,17 @@
 {% if insights.tracking.milestone %}
 <section class="card milestones-card" id="milestones-card">
   <div class="card-head">
-    <h2>Milestones</h2>
-    <span>Milestones you've saved</span>
+    <h2>{{ t("settings.tracker_milestone_description") }}</h2>
+    <span>{{ t("insights.milestones_you_ve_saved") }}</span>
   </div>
   {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
   {% if can_write %}
   <form class="milestone-form" method="post" action="/events">
     <input type="hidden" name="kind" value="milestone">
-    <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
-    <label>When <input type="datetime-local" name="at" value="{{ insights.now_local }}" data-now-input required></label>
-    <label>Note <input type="text" name="note" maxlength="500" placeholder="What happened?"></label>
-    <button type="submit" class="btn btn-primary">Save milestone</button>
+    <label>{{ t("tracker.milestone") }} <input type="text" name="label" required maxlength="100" placeholder="{{ t("common.first_smile") }}"></label>
+    <label>{{ t("common.when") }} <input type="datetime-local" name="at" value="{{ insights.now_local }}" data-now-input required></label>
+    <label>{{ t("common.note") }} <input type="text" name="note" maxlength="500" placeholder="{{ t("common.what_happened") }}"></label>
+    <button type="submit" class="btn btn-primary">{{ t("common.save_milestone") }}</button>
   </form>
   {% endif %}
   {% if insights.milestones %}
@@ -175,17 +175,17 @@
       <div class="log-copy">
         <strong>{{ event.title }}</strong>
         <span>{{ event.summary }}</span>
-        <small>{{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
+        <small>{{ event.when_label }}{% if event.age_at %} · {{ t("common.age_old", age=event.age_at) }}{% endif %} · {{ event.caregiver }}</small>
         {% if event.note %}<p>{{ event.note }}</p>{% endif %}
       </div>
       {% if can_write %}
       <div class="log-actions">
         <form method="post" action="/events/{{ event.id }}/duplicate?next=/insights">
-          <button type="submit" class="icon-btn" aria-label="Log milestone again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+          <button type="submit" class="icon-btn" aria-label="{{ t("insights.log_milestone_again") }}"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
         </form>
-        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit milestone"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+        <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/insights" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="{{ t("insights.edit_milestone") }}"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
         <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=redirect&next=/insights">
-          <button type="submit" class="icon-btn" aria-label="Delete milestone"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+          <button type="submit" class="icon-btn" aria-label="{{ t("insights.delete_milestone") }}"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
         </form>
       </div>
       {% endif %}
@@ -193,21 +193,21 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty-note">No milestones saved yet.</p>
+  <p class="empty-note">{{ t("insights.no_milestones_saved_yet") }}</p>
   {% endif %}
 </section>
 {% endif %}
 {% elif selected_child %}
 <div class="empty-card card">
-  <h2>Couldn't load insights</h2>
-  <p>Try refreshing the page.</p>
+  <h2>{{ t("insights.couldn_t_load_insights") }}</h2>
+  <p>{{ t("common.try_refreshing_the_page") }}</p>
 </div>
 {% else %}
 <div class="empty-card card">
-  <span class="eyebrow">No child profile yet</span>
-  <h2>Add a child to see insights</h2>
-  <p>Weekly averages, guidance for your child's age, and milestones appear here once you add a child.</p>
-  {% if can_write %}<a class="btn btn-primary" href="/app">Add a child</a>{% endif %}
+  <span class="eyebrow">{{ t("common.no_child_profile_yet") }}</span>
+  <h2>{{ t("insights.add_a_child_to_see_insights") }}</h2>
+  <p>{{ t("insights.weekly_averages_guidance_for_your_child_s_age_and_milestones_appear_878280") }}</p>
+  {% if can_write %}<a class="btn btn-primary" href="/app">{{ t("common.add_a_child") }}</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

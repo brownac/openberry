@@ -11,6 +11,7 @@ ARG GIT_SHA=""
 ENV OPENBERRY_GIT_SHA=$GIT_SHA
 COPY templates ./templates
 COPY static ./static
+COPY locales ./locales
 
 # Turn off fat LTO for container builds to keep build time reasonable.
 ENV CARGO_PROFILE_RELEASE_LTO=false \

@@ -49,6 +49,12 @@ npm run test:e2e                            # headless browser smoke test
 Edit `static/src/*.ts` rather than `static/app.js` (the bundle is
 overwritten by `npm run build:js`). Edit files under `static/src/styles/`
 rather than `static/style.css` (overwritten by `npm run build:css`).
+User-visible strings use `i18n::tr`/`trf`/`trn` in Rust, `t()`/`tn()` in
+templates, and `t()`/`tn()` from `static/src/i18n.ts` in client code. Calls
+use stable message keys from `locales/en.po`; keep English text in `msgstr`.
+Add new keys and their English text to `locales/en.po`; `locales/*.po` files
+are embedded by `build.rs`. Translation instructions are in the README
+(Translations).
 Please keep changes focused, don't
 commit `.env`, database files, or build output (`target/`, `node_modules/`),
 and make sure release builds still work (`make build`) — release mode embeds

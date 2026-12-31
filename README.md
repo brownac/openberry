@@ -126,6 +126,19 @@ make clean     # remove target/ and local database files
 | `VAPID_SUBJECT` | — | Web Push contact claim: a real `mailto:` email or `https://` URL. Required for push; Apple rejects localhost. |
 | `RUST_LOG` | `info` | Tracing filter |
 | `DEV_RELOAD` | off | `1` = read templates/static from disk and watch for changes (development only) |
+| `OPENBERRY_LOCALE` | `en` | Language tag for this server (for example `fr` or `fr-CA`). Whole UI, push notifications, text summaries and CSV headers use it |
+| `OPENBERRY_LOCALES_DIR` | `DATA_DIR/locales` | Directory scanned for external `<tag>.po` files at startup; overrides embedded files with the same locale without a rebuild |
+
+### Translations
+
+OpenBerry uses standard gettext PO files with stable message keys. English (`locales/en.po`) stores the English text in `msgstr` and uses keys such as `reports.count_feed_avg` in `msgid`; those keys are also the default fallback catalogue. One locale is selected per server; there is no per-user language picker.
+
+Every user-visible string must be translatable. Do not hard-code display text in templates, Rust or client TypeScript. Add a stable key to `locales/en.po` with the English text in `msgstr`, and call `t()`/`tn()` in templates and client code or `i18n::tr`/`trf`/`trn`/`trnf` in Rust. This covers labels, buttons, messages, notifications, summaries, CSV headers, manifest text and offline states. Non-UI values stay in English: JSON keys, backup data, import-format headers, route paths, database values, internal logs and MCP/API contracts.
+
+- **Forkers:** copy `locales/en.po` to `locales/<locale>.po`, keep the `msgid` keys unchanged, translate the `msgstr` values (and fill all `msgstr[n]` plural forms), keep the `Plural-Forms` header and the `{placeholders}` unchanged, then rebuild. All `locales/*.po` files are embedded into the binary at build time.
+- **Self-hosters:** put `<locale>.po` in `OPENBERRY_LOCALES_DIR` (default `DATA_DIR/locales`, where `DATA_DIR` defaults to `./data`) and set `OPENBERRY_LOCALE=<locale>`; restart the server, no rebuild needed. With Docker/Compose, place the file in the mounted `/data/locales` directory and set `OPENBERRY_LOCALE` and `OPENBERRY_LOCALES_DIR=/data/locales`.
+- Resolution tries the exact tag (`fr-CA`), then the base language (`fr`), then English. Missing entries fall back to English. A malformed PO file for the selected locale, or an unknown selected locale, stops startup. Entries marked `fuzzy` are ignored.
+- PO messages must be UTF-8 and contain plain text; use sentence strings with named placeholders such as `{name}` and `{count}`, not HTML. JSON keys, backup data, import-format headers, route paths, database values, internal logs and MCP/API contracts stay in English.
 
 ## MCP / AI assistants
 

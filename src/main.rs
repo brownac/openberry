@@ -5,6 +5,7 @@ mod db;
 mod dev;
 mod domain;
 mod growth_percentiles;
+mod i18n;
 mod importer;
 mod jobs;
 mod mcp;
@@ -54,6 +55,7 @@ fn bind_addr() -> String {
 }
 
 async fn run() -> Result<(), Box<dyn Error>> {
+    i18n::init_from_env().map_err(std::io::Error::other)?;
     let db = db::Db::connect_from_env().await.map_err(|err| {
         format!("{err}. Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.")
     })?;

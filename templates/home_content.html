@@ -3,7 +3,7 @@
   <section class="sweetspot status-{{ home.sweetspot.status }}">
     <div class="sweetspot-copy">
       <div class="eyebrow eyebrow-light">
-        <span class="pulse-dot"></span> SweetSpot prediction
+        <span class="pulse-dot"></span> {{ t("home.sweetspot_prediction") }}
         <span class="pill pill-dark">{{ home.sweetspot.nap_guidance }}</span>
       </div>
       <h1>{{ home.sweetspot.headline }}</h1>
@@ -19,10 +19,10 @@
       <div class="ring-inner">
         <span class="ring-label">{{ home.sweetspot.ring_label }}</span>
         <span class="ring-caption">
-          {% if home.sweetspot.status == 'asleep' %}asleep
-          {% elif home.sweetspot.status == 'waiting' %}to go
-          {% elif home.sweetspot.status == 'open' %}open
-          {% else %}window{% endif %}
+          {% if home.sweetspot.status == 'asleep' %}{{ t("home.asleep") }}
+          {% elif home.sweetspot.status == 'waiting' %}{{ t("home.to_go") }}
+          {% elif home.sweetspot.status == 'open' %}{{ t("home.open") }}
+          {% else %}{{ t("home.window") }}{% endif %}
         </span>
       </div>
     </div>
@@ -32,7 +32,7 @@
   <div class="home-grid">
     <div class="home-main">
       <div class="section-head">
-        <h2>{% if can_write %}Log an activity{% else %}Activity{% endif %}</h2>
+        <h2>{% if can_write %}{{ t("home.log_an_activity") }}{% else %}{{ t("tracker.activity") }}{% endif %}</h2>
         <span>{{ home.age_label }}</span>
       </div>
 
@@ -42,9 +42,9 @@
           <div class="tile-head">
             <div class="tile-title-wrap">
               <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-moon"></use></svg></span>
-              <span class="tile-title">Sleep</span>
+              <span class="tile-title">{{ t("tracker.sleep") }}</span>
             </div>
-            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-sleep" aria-label="Log a past sleep">+</button>{% endif %}
+            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-sleep" aria-label="{{ t("manifest.shortcut_sleep_description") }}">+</button>{% endif %}
           </div>
           <div class="sleep-body" data-sleep-idle {% if not can_write and home.sleep.timer_started_at %}hidden{% endif %}>
             <div class="sleep-copy">
@@ -53,19 +53,19 @@
             </div>
             {% if can_write %}
             <button type="button" class="sleep-action" data-sleep-start>
-              <svg aria-hidden="true"><use href="/static/icons.svg#i-moon"></use></svg>Start sleep
+              <svg aria-hidden="true"><use href="/static/icons.svg#i-moon"></use></svg>{{ t("home.start_sleep") }}
             </button>
             {% endif %}
           </div>
           <div class="sleep-body" data-sleep-active {% if not can_write and not home.sleep.timer_started_at %}hidden{% endif %}>
             <div class="sleep-copy">
-              <strong class="sleep-headline">Asleep now</strong>
+              <strong class="sleep-headline">{{ t("home.asleep_now") }}</strong>
               <span class="tile-sub" data-sleep-started></span>
             </div>
             {% if can_write %}
             <form data-sleep-commit-form>
               <button type="submit" class="sleep-action is-awake">
-                <svg aria-hidden="true"><use href="/static/icons.svg#i-sun"></use></svg><span data-sleep-action-label>Wake up</span>
+                <svg aria-hidden="true"><use href="/static/icons.svg#i-sun"></use></svg><span data-sleep-action-label>{{ t("common.wake_up") }}</span>
               </button>
             </form>
             {% endif %}
@@ -79,16 +79,16 @@
           <div class="tile-head">
             <div class="tile-title-wrap">
               <span class="tile-icon" aria-hidden="true"><svg><use href="/static/icons.svg#i-nursing"></use></svg></span>
-              <span class="tile-title">Nursing</span>
+              <span class="tile-title">{{ t("tracker.nursing") }}</span>
             </div>
             <span class="tile-sub" data-nursing-summary hidden></span>
-            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-nursing" aria-label="Log a past nursing">+</button>{% endif %}
+            {% if can_write %}<button type="button" class="tile-plus" data-open-dialog="log-nursing" aria-label="{{ t("home.log_a_past_nursing") }}">+</button>{% endif %}
           </div>
           {% if not can_write %}
           <div class="nursing-body">
             <div class="sleep-copy">
-              <strong class="sleep-headline">Nursing timer</strong>
-              <span class="tile-sub">{% if home.nursing.timer %}Timer running{% else %}{{ home.nursing.summary }}{% endif %}</span>
+              <strong class="sleep-headline">{{ t("home.nursing_timer") }}</strong>
+              <span class="tile-sub">{% if home.nursing.timer %}{{ t("home.timer_running") }}{% else %}{{ home.nursing.summary }}{% endif %}</span>
             </div>
           </div>
           {% endif %}
@@ -96,35 +96,35 @@
           <div data-nursing-idle>
             <div class="nursing-body">
               <div class="sleep-copy">
-                <strong class="sleep-headline">Nursing timer</strong>
+                <strong class="sleep-headline">{{ t("home.nursing_timer") }}</strong>
                 <span class="tile-sub">{{ home.nursing.summary }}</span>
               </div>
               <div class="nursing-start">
-                <button type="button" class="sleep-action" data-nursing-start="left">Start left</button>
-                <button type="button" class="sleep-action" data-nursing-start="right">Start right</button>
+                <button type="button" class="sleep-action" data-nursing-start="left">{{ t("home.start_left") }}</button>
+                <button type="button" class="sleep-action" data-nursing-start="right">{{ t("home.start_right") }}</button>
               </div>
             </div>
           </div>
           <div data-nursing-active hidden>
             <div class="nursing-timers">
               <button type="button" class="nursing-side" data-nursing-side-button="left">
-                <span class="nursing-side-label">Left</span>
+                <span class="nursing-side-label">{{ t("home.left") }}</span>
                 <strong class="nursing-time" data-nursing-side="left">00:00:00</strong>
-                <span class="nursing-side-hint" data-nursing-hint="left">Tap to pause</span>
+                <span class="nursing-side-hint" data-nursing-hint="left">{{ t("common.tap_to_pause") }}</span>
               </button>
               <button type="button" class="nursing-side" data-nursing-side-button="right">
-                <span class="nursing-side-label">Right</span>
+                <span class="nursing-side-label">{{ t("home.right") }}</span>
                 <strong class="nursing-time" data-nursing-side="right">00:00:00</strong>
-                <span class="nursing-side-hint" data-nursing-hint="right">Tap to pause</span>
+                <span class="nursing-side-hint" data-nursing-hint="right">{{ t("common.tap_to_pause") }}</span>
               </button>
             </div>
             <div class="nursing-actions">
               <form class="nursing-save-form" data-nursing-save-form>
-                <input type="text" name="note" maxlength="500" placeholder="Optional note" aria-label="Nursing note" data-nursing-note>
-                <button type="submit" class="sleep-action">Save nursing</button>
+                <input type="text" name="note" maxlength="500" placeholder="{{ t("home.optional_note") }}" aria-label="{{ t("home.nursing_note") }}" data-nursing-note>
+                <button type="submit" class="sleep-action">{{ t("home.save_nursing") }}</button>
               </form>
               <form data-nursing-discard-form>
-                <button type="submit" class="nursing-discard">Discard</button>
+                <button type="submit" class="nursing-discard">{{ t("common.discard") }}</button>
               </form>
             </div>
             <div class="form-error" id="nursing-error" aria-live="polite"></div>
@@ -152,7 +152,7 @@
       </div>
 
       {% if not home.tracking.any %}
-      <p class="empty-note">{% if can_write %}All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.{% else %}All trackers are turned off.{% endif %}</p>
+      <p class="empty-note">{% if can_write %}{{ t("common.all_trackers_are_turned_off_choose_what_you_want_to_log_in") }} <a href="/settings">{{ t("common.settings") }}</a>.{% else %}{{ t("common.all_trackers_are_turned_off") }}{% endif %}</p>
       {% endif %}
     </div>
 
@@ -161,17 +161,17 @@
       <section class="card today-card">
         <div class="card-head">
           <div class="card-head-main">
-            <h2>Today so far</h2>
+            <h2>{{ t("home.today_so_far") }}</h2>
             <span>{{ home.today_label }} · {{ home.age_label }}</span>
           </div>
           <div class="card-head-actions">
-            <a class="btn btn-small btn-secondary" href="/reports/export">Export &amp; share</a>
+            <a class="btn btn-small btn-secondary" href="/reports/export">{{ t("common.export_and_share") }}</a>
           </div>
         </div>
         <div class="today-grid">
           {% if home.tracking.sleep %}
           <div class="today-item">
-            <span class="today-label">Sleep</span>
+            <span class="today-label">{{ t("tracker.sleep") }}</span>
             <strong>{{ home.today.sleep }}</strong>
             <small>{{ home.today.sleep_hint }}</small>
             {% if home.sleep_goal_line %}<small class="sleep-goal-line">{{ home.sleep_goal_line }}</small>{% endif %}
@@ -179,7 +179,7 @@
           {% endif %}
           {% if home.tracking.feeds %}
           <div class="today-item">
-            <span class="today-label">Feeds</span>
+            <span class="today-label">{{ t("common.feeds") }}</span>
             <strong>{{ home.today.feeds }}</strong>
             <small>{{ home.today.feeds_hint }}</small>
             {% if home.feed_goal_line %}<small class="feed-goal-line">{{ home.feed_goal_line }}</small>{% endif %}
@@ -188,35 +188,35 @@
           {% endif %}
           {% if home.tracking.diaper %}
           <div class="today-item">
-            <span class="today-label">Diapers</span>
+            <span class="today-label">{{ t("common.diapers") }}</span>
             <strong>{{ home.today.diapers }}</strong>
             <small>{{ home.today.diapers_hint }}</small>
           </div>
           {% endif %}
           {% if home.tracking.pumping %}
           <div class="today-item">
-            <span class="today-label">Pumping</span>
+            <span class="today-label">{{ t("tracker.pumping") }}</span>
             <strong>{{ home.today.pumping }}</strong>
             <small>{{ home.today.pumping_hint }}</small>
           </div>
           {% endif %}
           {% if home.tracking.solids %}
           <div class="today-item">
-            <span class="today-label">Solids</span>
+            <span class="today-label">{{ t("tracker.solids") }}</span>
             <strong>{{ home.today.solids }}</strong>
             <small>{{ home.today.solids_hint }}</small>
           </div>
           {% endif %}
           {% if home.tracking.medicine %}
           <div class="today-item">
-            <span class="today-label">Medicine</span>
+            <span class="today-label">{{ t("tracker.medicine") }}</span>
             <strong>{{ home.today.medicines }}</strong>
             <small>{{ home.today.medicines_hint }}</small>
           </div>
           {% endif %}
           {% if home.tracking.temperature %}
           <div class="today-item">
-            <span class="today-label">Temp</span>
+            <span class="today-label">{{ t("common.temp") }}</span>
             <strong>{{ home.today.temperature }}</strong>
             <small>{{ home.today.temperature_hint }}</small>
           </div>
@@ -228,10 +228,10 @@
       <section class="card recent-card">
         <div class="card-head">
           <div class="card-head-main">
-            <h2>Recent logs</h2>
-            {% if home.recent %}<span>{{ home.recent|length }} recent</span>{% endif %}
+            <h2>{{ t("home.recent_logs") }}</h2>
+            {% if home.recent %}<span>{{ tn("home.count_recent", home.recent|length) }}</span>{% endif %}
           </div>
-          <a href="/reports" class="text-link">Reports →</a>
+          <a href="/reports" class="text-link">{{ t("home.reports") }}</a>
         </div>
         {% if home.recent %}
         <ul class="recent-list">
@@ -240,22 +240,22 @@
             <span class="log-badge badge-{{ event.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ event.kind }}"></use></svg></span>
             <div class="recent-copy">
               <strong>{{ event.title }}</strong>
-              <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</span>
+              <span>{{ event.summary }} · {{ event.when_label }}{% if event.age_at %} · {{ t("common.age_old", age=event.age_at) }}{% endif %} · {{ event.caregiver }}</span>
               {% if event.note %}<p class="recent-note">{{ event.note }}</p>{% endif %}
               {% if event.photo_id %}
               <a class="attachment-link" href="/attachments/{{ event.photo_id }}/photo" target="_blank" rel="noopener">
-                <img src="/attachments/{{ event.photo_id }}/photo" alt="Photo attachment" class="attachment-thumb" loading="lazy">
+                <img src="/attachments/{{ event.photo_id }}/photo" alt="{{ t("common.photo_attachment") }}" class="attachment-thumb" loading="lazy">
               </a>
               {% endif %}
             </div>
             {% if can_write %}
             <div class="log-actions">
               <form hx-post="/events/{{ event.id }}/duplicate?next=/app" hx-target="#home-content" hx-swap="outerHTML">
-                <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+                <button type="submit" class="icon-btn" aria-label="{{ t("common.log_title_again", title=event.title) }}"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
               </form>
-              <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+              <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next=/app" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="{{ t("common.edit_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
               <form data-delete-log-form hx-post="/events/{{ event.id }}/delete" hx-target="#home-content" hx-swap="outerHTML">
-                <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+                <button type="submit" class="icon-btn" aria-label="{{ t("common.delete_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
               </form>
             </div>
             {% endif %}
@@ -263,14 +263,14 @@
           {% endfor %}
         </ul>
         {% else %}
-        <p class="empty-note">{% if can_write %}Nothing logged yet. Tap a tile to start.{% else %}Nothing logged yet.{% endif %}</p>
+        <p class="empty-note">{% if can_write %}{{ t("home.nothing_logged_yet_tap_a_tile_to_start") }}{% else %}{{ t("home.nothing_logged_yet") }}{% endif %}</p>
         {% endif %}
       </section>
 
       {% if home.tracking.sleep %}
       <section class="tip-card">
-        <span class="eyebrow">Note</span>
-        <p>SweetSpot is an estimate from past logs, not a rule. If your child looks tired, put them down even if the estimate says to wait.</p>
+        <span class="eyebrow">{{ t("common.note") }}</span>
+        <p>{{ t("home.sweetspot_is_an_estimate_from_past_logs_not_a_rule_if_your_child_looks_7ea95b") }}</p>
       </section>
       {% endif %}
     </aside>
@@ -283,17 +283,17 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="sleep">
       <div class="dialog-head">
-        <div><span class="eyebrow">Sleep</span><h2 id="log-sleep-title">Log a past sleep</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.sleep") }}</span><h2 id="log-sleep-title">{{ t("manifest.shortcut_sleep_description") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-sleep" aria-live="polite"></div>
       <div class="field-row">
-        <label>Fell asleep <input type="datetime-local" name="started_at" value="{{ home.sleep_start_default }}" data-now-input data-offset-minutes="-60" required></label>
-        <label>Woke up <input type="datetime-local" name="ended_at" value="{{ home.sleep_end_default }}" data-now-input required></label>
+        <label>{{ t("common.fell_asleep") }} <input type="datetime-local" name="started_at" value="{{ home.sleep_start_default }}" data-now-input data-offset-minutes="-60" required></label>
+        <label>{{ t("common.woke_up") }} <input type="datetime-local" name="ended_at" value="{{ home.sleep_end_default }}" data-now-input required></label>
       </div>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save sleep</button>
-      <p class="field-hint">Tracking a nap right now? Close this and tap <strong>Start sleep</strong> for a live timer.</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("common.save_sleep") }}</button>
+      <p class="field-hint">{{ t("home.tracking_a_nap_right_now_close_this_and_tap") }} <strong>{{ t("home.start_sleep") }}</strong> {{ t("home.for_a_live_timer") }}</p>
     </form>
   </dialog>
   {% endif %}
@@ -304,19 +304,19 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="nursing">
       <div class="dialog-head">
-        <div><span class="eyebrow">Nursing</span><h2 id="log-nursing-title">Log a past nursing</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.nursing") }}</span><h2 id="log-nursing-title">{{ t("home.log_a_past_nursing") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-nursing" aria-live="polite"></div>
-      <label>Started <input type="datetime-local" name="started_at" value="{{ home.now_local }}" data-now-input data-offset-minutes="-20" required></label>
+      <label>{{ t("push.action_started") }} <input type="datetime-local" name="started_at" value="{{ home.now_local }}" data-now-input data-offset-minutes="-20" required></label>
       <div class="field-row">
-        <label>Left (min) <input type="number" name="left_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
-        <label>Right (min) <input type="number" name="right_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>{{ t("common.left_min") }} <input type="number" name="left_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>{{ t("common.right_min") }} <input type="number" name="right_minutes" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
       </div>
-      <p class="field-hint">Add minutes for at least one side.</p>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save nursing</button>
-      <p class="field-hint">Nursing right now? Close this and tap <strong>Start left</strong> or <strong>Start right</strong> for a live timer.</p>
+      <p class="field-hint">{{ t("common.add_minutes_for_at_least_one_side") }}</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_nursing") }}</button>
+      <p class="field-hint">{{ t("home.nursing_right_now_close_this_and_tap") }} <strong>{{ t("home.start_left") }}</strong> {{ t("common.or") }} <strong>{{ t("home.start_right") }}</strong> {{ t("home.for_a_live_timer") }}</p>
     </form>
   </dialog>
   {% endif %}
@@ -327,20 +327,20 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="bottle">
       <div class="dialog-head">
-        <div><span class="eyebrow">Bottle</span><h2 id="log-bottle-title">Log a bottle</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.bottle") }}</span><h2 id="log-bottle-title">{{ t("home.log_a_bottle") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-bottle" aria-live="polite"></div>
       <div class="field-row">
-        <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Amount
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("common.amount") }}
           <span class="input-unit">
             <input id="bottle-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.bottle_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
       </div>
-      <div class="quick-picks" aria-label="Quick amounts">
+      <div class="quick-picks" aria-label="{{ t("home.quick_amounts") }}">
         {% if home.is_metric %}
         <button type="button" data-fill-target="#bottle-amount" data-fill-value="60">60 ml</button>
         <button type="button" data-fill-target="#bottle-amount" data-fill-value="120">120 ml</button>
@@ -351,16 +351,16 @@
         <button type="button" data-fill-target="#bottle-amount" data-fill-value="6">6 oz</button>
         {% endif %}
       </div>
-      <label>Type
+      <label>{{ t("common.type") }}
         <select name="subtype">
-          <option value=""{% if home.bottle_last_subtype == "" %} selected{% endif %}>Milk</option>
-          <option value="breast_milk"{% if home.bottle_last_subtype == "breast_milk" %} selected{% endif %}>Breast milk</option>
-          <option value="formula"{% if home.bottle_last_subtype == "formula" %} selected{% endif %}>Formula</option>
-          <option value="mixed"{% if home.bottle_last_subtype == "mixed" %} selected{% endif %}>Mixed</option>
+          <option value=""{% if home.bottle_last_subtype == "" %} selected{% endif %}>{{ t("common.milk") }}</option>
+          <option value="breast_milk"{% if home.bottle_last_subtype == "breast_milk" %} selected{% endif %}>{{ t("common.breast_milk") }}</option>
+          <option value="formula"{% if home.bottle_last_subtype == "formula" %} selected{% endif %}>{{ t("common.formula") }}</option>
+          <option value="mixed"{% if home.bottle_last_subtype == "mixed" %} selected{% endif %}>{{ t("common.mixed") }}</option>
         </select>
       </label>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save bottle</button>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_bottle") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -371,19 +371,19 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="diaper">
       <div class="dialog-head">
-        <div><span class="eyebrow">Diaper</span><h2 id="log-diaper-title">Log a diaper</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.diaper") }}</span><h2 id="log-diaper-title">{{ t("home.log_a_diaper") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-diaper" aria-live="polite"></div>
-      <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+      <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       <fieldset class="segmented">
-        <legend>What was in it?</legend>
-        <label><input type="radio" name="subtype" value="wet"{% if home.diaper_last_subtype != "dirty" and home.diaper_last_subtype != "both" %} checked{% endif %}><span>Wet</span></label>
-        <label><input type="radio" name="subtype" value="dirty"{% if home.diaper_last_subtype == "dirty" %} checked{% endif %}><span>Dirty</span></label>
-        <label><input type="radio" name="subtype" value="both"{% if home.diaper_last_subtype == "both" %} checked{% endif %}><span>Wet + dirty</span></label>
+        <legend>{{ t("common.what_was_in_it") }}</legend>
+        <label><input type="radio" name="subtype" value="wet"{% if home.diaper_last_subtype != "dirty" and home.diaper_last_subtype != "both" %} checked{% endif %}><span>{{ t("common.wet") }}</span></label>
+        <label><input type="radio" name="subtype" value="dirty"{% if home.diaper_last_subtype == "dirty" %} checked{% endif %}><span>{{ t("common.dirty") }}</span></label>
+        <label><input type="radio" name="subtype" value="both"{% if home.diaper_last_subtype == "both" %} checked{% endif %}><span>{{ t("common.wet_dirty") }}</span></label>
       </fieldset>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save diaper</button>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_diaper") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -394,20 +394,20 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="pumping">
       <div class="dialog-head">
-        <div><span class="eyebrow">Pumping</span><h2 id="log-pumping-title">Log a pumping session</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.pumping") }}</span><h2 id="log-pumping-title">{{ t("home.log_a_pumping_session") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-pumping" aria-live="polite"></div>
       <div class="field-row">
-        <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Amount
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("common.amount") }}
           <span class="input-unit">
             <input id="pumping-amount" type="number" name="amount" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}120{% else %}4{% endif %}" value="{{ home.pumping_last_amount }}">
             <span>{% if home.is_metric %}ml{% else %}oz{% endif %}</span>
           </span>
         </label>
       </div>
-      <div class="quick-picks" aria-label="Quick amounts">
+      <div class="quick-picks" aria-label="{{ t("home.quick_amounts") }}">
         {% if home.is_metric %}
         <button type="button" data-fill-target="#pumping-amount" data-fill-value="60">60 ml</button>
         <button type="button" data-fill-target="#pumping-amount" data-fill-value="120">120 ml</button>
@@ -418,10 +418,10 @@
         <button type="button" data-fill-target="#pumping-amount" data-fill-value="6">6 oz</button>
         {% endif %}
       </div>
-      <label>Duration (min) <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="Optional" value="{{ home.pumping_last_duration }}"></label>
-      <p class="field-hint">Add an amount, a duration, or both.</p>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save pumping</button>
+      <label>{{ t("common.duration_min") }} <input type="number" name="duration_minutes" min="1" max="240" step="1" inputmode="numeric" placeholder="{{ t("common.optional") }}" value="{{ home.pumping_last_duration }}"></label>
+      <p class="field-hint">{{ t("common.add_an_amount_a_duration_or_both") }}</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_pumping") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -432,18 +432,18 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="solids">
       <div class="dialog-head">
-        <div><span class="eyebrow">Solids</span><h2 id="log-solids-title">Log a meal</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.solids") }}</span><h2 id="log-solids-title">{{ t("home.log_a_meal") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-solids" aria-live="polite"></div>
       <div class="field-row">
-        <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Foods <input type="text" name="label" required maxlength="120" placeholder="Oatmeal, banana" value="{{ home.solids_last_foods }}"></label>
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("common.foods") }} <input type="text" name="label" required maxlength="120" placeholder="{{ t("home.oatmeal_banana") }}" value="{{ home.solids_last_foods }}"></label>
       </div>
-      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
-      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB.</p>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Liked it? Any reaction?"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save meal</button>
+      <label>{{ t("common.photo_optional") }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">{{ t("home.jpeg_png_or_webp_max_10_mb") }}</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("home.liked_it_any_reaction") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_meal") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -454,36 +454,36 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="growth">
       <div class="dialog-head">
-        <div><span class="eyebrow">Growth</span><h2 id="log-growth-title">Log measurements</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.growth") }}</span><h2 id="log-growth-title">{{ t("home.log_measurements") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-growth" aria-live="polite"></div>
-      <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+      <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       <div class="field-row three compact-mobile">
-        <label>Weight
+        <label>{{ t("growth.weight") }}
           <span class="input-unit">
             <input type="number" name="weight" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}6.35{% else %}14.0{% endif %}">
             <span>{% if home.is_metric %}kg{% else %}lb{% endif %}</span>
           </span>
         </label>
-        <label>Height
+        <label>{{ t("growth.height") }}
           <span class="input-unit">
             <input type="number" name="height" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}64.0{% else %}25.2{% endif %}">
             <span>{% if home.is_metric %}cm{% else %}in{% endif %}</span>
           </span>
         </label>
-        <label>Head
+        <label>{{ t("growth.head") }}
           <span class="input-unit">
             <input type="number" name="head" min="0.1" step="any" inputmode="decimal" placeholder="{% if home.is_metric %}41.0{% else %}16.1{% endif %}">
             <span>{% if home.is_metric %}cm{% else %}in{% endif %}</span>
           </span>
         </label>
       </div>
-      <p class="field-hint">Add at least one measurement. Leave the others blank.</p>
-      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
-      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB. Handy for doctor-visit printouts.</p>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save growth</button>
+      <p class="field-hint">{{ t("common.add_at_least_one_measurement_leave_the_others_blank") }}</p>
+      <label>{{ t("common.photo_optional") }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">{{ t("home.jpeg_png_or_webp_max_10_mb_handy_for_doctor_visit_printouts") }}</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_growth") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -494,17 +494,17 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="medicine">
       <div class="dialog-head">
-        <div><span class="eyebrow">Medicine</span><h2 id="log-medicine-title">Log medicine</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.medicine") }}</span><h2 id="log-medicine-title">{{ t("home.log_medicine") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-medicine" aria-live="polite"></div>
       <div class="field-row">
-        <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Medicine <input type="text" name="label" required maxlength="80" placeholder="Vitamin D" value="{{ home.medicine_last_name }}"></label>
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("tracker.medicine") }} <input type="text" name="label" required maxlength="80" placeholder="{{ t("home.vitamin_d") }}" value="{{ home.medicine_last_name }}"></label>
       </div>
-      <label>Dose <input type="text" name="dose" maxlength="80" placeholder="e.g. 1 drop or 2.5 ml" value="{{ home.medicine_last_dose }}"></label>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save medicine</button>
+      <label>{{ t("common.dose") }} <input type="text" name="dose" maxlength="80" placeholder="{{ t("common.e_g_1_drop_or_2_5_ml") }}" value="{{ home.medicine_last_dose }}"></label>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_medicine") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -515,20 +515,20 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="temperature">
       <div class="dialog-head">
-        <div><span class="eyebrow">Temperature</span><h2 id="log-temperature-title">Log a temperature</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.temperature") }}</span><h2 id="log-temperature-title">{{ t("home.log_a_temperature") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-temperature" aria-live="polite"></div>
       <div class="field-row">
-        <label>Time <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
-        <label>Temperature
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("tracker.temperature") }}
           <span class="input-unit">
             <input id="temperature-value" type="number" name="temperature" min="{% if home.is_metric %}30{% else %}86{% endif %}" max="{% if home.is_metric %}45{% else %}113{% endif %}" step="any" inputmode="decimal" required placeholder="{% if home.is_metric %}37.0{% else %}98.6{% endif %}" value="{{ home.temperature_last_value }}">
             <span>{% if home.is_metric %}°C{% else %}°F{% endif %}</span>
           </span>
         </label>
       </div>
-      <div class="quick-picks" aria-label="Common temperatures">
+      <div class="quick-picks" aria-label="{{ t("home.common_temperatures") }}">
         {% if home.is_metric %}
         <button type="button" data-fill-target="#temperature-value" data-fill-value="37.0">37.0 °C</button>
         <button type="button" data-fill-target="#temperature-value" data-fill-value="37.5">37.5 °C</button>
@@ -539,8 +539,8 @@
         <button type="button" data-fill-target="#temperature-value" data-fill-value="100.4">100.4 °F</button>
         {% endif %}
       </div>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Where was it taken? Any symptoms?"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save temperature</button>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("home.where_was_it_taken_any_symptoms") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_temperature") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -551,18 +551,18 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']" enctype="multipart/form-data" hx-encoding="multipart/form-data">
       <input type="hidden" name="kind" value="milestone">
       <div class="dialog-head">
-        <div><span class="eyebrow">Milestone</span><h2 id="log-milestone-title">Save a milestone</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.milestone") }}</span><h2 id="log-milestone-title">{{ t("home.save_a_milestone") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-milestone" aria-live="polite"></div>
       <div class="field-row">
-        <label>Milestone <input type="text" name="label" required maxlength="100" placeholder="First smile"></label>
-        <label>When <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("tracker.milestone") }} <input type="text" name="label" required maxlength="100" placeholder="{{ t("common.first_smile") }}"></label>
+        <label>{{ t("common.when") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       </div>
-      <label>Photo (optional) <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
-      <p class="field-hint">JPEG, PNG, or WebP. Max 10 MB.</p>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="What happened?"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save milestone</button>
+      <label>{{ t("common.photo_optional") }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="field-hint">{{ t("home.jpeg_png_or_webp_max_10_mb") }}</p>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.what_happened") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("common.save_milestone") }}</button>
     </form>
   </dialog>
   {% endif %}
@@ -572,17 +572,17 @@
     <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="kind" value="activity">
       <div class="dialog-head">
-        <div><span class="eyebrow">Activity</span><h2 id="log-activity-title">Log an activity</h2></div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+        <div><span class="eyebrow">{{ t("tracker.activity") }}</span><h2 id="log-activity-title">{{ t("home.log_an_activity") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
       </div>
       <div class="form-error" id="error-activity" aria-live="polite"></div>
       <div class="field-row">
-        <label>Activity <input type="text" name="label" required maxlength="120" placeholder="Tummy time"></label>
-        <label>Subtype <input type="text" name="subtype" maxlength="60" placeholder="Tummy time"></label>
-        <label>When <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("tracker.activity") }} <input type="text" name="label" required maxlength="120" placeholder="{{ t("common.tummy_time") }}"></label>
+        <label>{{ t("common.subtype") }} <input type="text" name="subtype" maxlength="60" placeholder="{{ t("common.tummy_time") }}"></label>
+        <label>{{ t("common.when") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
       </div>
-      <label>Note <textarea name="note" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
-      <button type="submit" class="btn btn-primary btn-block">Save activity</button>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_activity") }}</button>
     </form>
   </dialog>
 

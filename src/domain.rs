@@ -1,8 +1,9 @@
 use axum::http::HeaderMap;
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, Timelike, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::Serialize;
 
 use crate::auth::cookie_value;
+use crate::i18n;
 use crate::db::{Child, Event};
 use crate::growth_percentiles;
 
@@ -83,82 +84,155 @@ pub fn day_window_label(day_start_hour: u32) -> String {
         return String::new();
     }
     let label = format_hour_ampm(hour);
-    format!("{label} – {label}")
+    i18n::trf("domain.label_label", &[("label", label)])
 }
 
 fn format_hour_ampm(hour: u32) -> String {
-    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let ampm = i18n::tr(if hour >= 12 { "time.pm" } else { "time.am" });
     let hour12 = match hour % 12 {
         0 => 12,
         h => h,
     };
-    format!("{hour12}:00 {suffix}")
+    i18n::trf(
+        "domain.hour_minute_ampm",
+        &[
+            ("hour", hour12.to_string()),
+            ("minute", "00".to_string()),
+            ("hour24", format!("{hour:02}")),
+            ("ampm", ampm),
+        ],
+    )
 }
 
 pub fn format_time(ts: i64, offset: i32) -> String {
     let dt = local_dt(ts, offset);
     let hour = dt.hour();
     let minute = dt.minute();
-    let suffix = if hour >= 12 { "PM" } else { "AM" };
+    let ampm = i18n::tr(if hour >= 12 { "time.pm" } else { "time.am" });
     let hour12 = if hour == 0 { 12 } else { hour % 12 };
-    format!("{hour12}:{minute:02} {suffix}")
+    i18n::trf(
+        "domain.hour_minute_ampm",
+        &[
+            ("hour", hour12.to_string()),
+            ("minute", format!("{minute:02}")),
+            ("hour24", format!("{hour:02}")),
+            ("ampm", ampm),
+        ],
+    )
+}
+
+fn weekday_name(date: NaiveDate, short: bool) -> String {
+    use chrono::Datelike;
+    const LONG: [&str; 7] = [
+        "time.monday", "time.tuesday", "time.wednesday", "time.thursday", "time.friday", "time.saturday", "time.sunday",
+    ];
+    const SHORT: [&str; 7] = ["time.mon", "time.tue", "time.wed", "time.thu", "time.fri", "time.sat", "time.sun"];
+    let index = date.weekday().num_days_from_monday() as usize;
+    i18n::tr(if short { SHORT[index] } else { LONG[index] })
+}
+
+fn month_name(date: NaiveDate, short: bool) -> String {
+    use chrono::Datelike;
+    const LONG: [&str; 12] = [
+        "time.january", "time.february", "time.march", "time.april", "time.may", "time.june", "time.july", "time.august",
+        "time.september", "time.october", "time.november", "time.december",
+    ];
+    const SHORT: [&str; 12] = [
+        "time.jan", "time.feb", "time.mar", "time.apr", "time.may", "time.jun", "time.jul", "time.aug", "time.sep", "time.oct", "time.nov", "time.dec",
+    ];
+    let index = date.month0() as usize;
+    i18n::tr(if short { SHORT[index] } else { LONG[index] })
+}
+
+pub fn format_date_short(date: NaiveDate) -> String {
+    i18n::trf(
+        "domain.month_day",
+        &[
+            ("month", month_name(date, true)),
+            ("day", date.day().to_string()),
+        ],
+    )
+}
+
+pub fn format_date_month_day_year(date: NaiveDate) -> String {
+    i18n::trf(
+        "domain.month_day_year",
+        &[
+            ("month", month_name(date, true)),
+            ("day", date.day().to_string()),
+            ("year", date.year().to_string()),
+        ],
+    )
+}
+
+pub fn format_weekday_short(date: NaiveDate) -> String {
+    weekday_name(date, true)
 }
 
 pub fn format_date_long(date: NaiveDate) -> String {
-    date.format("%A, %B %-d").to_string()
+    i18n::trf(
+        "domain.weekday_month_day",
+        &[
+            ("weekday", weekday_name(date, false)),
+            ("month", month_name(date, false)),
+            ("day", date.day().to_string()),
+        ],
+    )
 }
 
 pub fn format_duration_short(seconds: i64) -> String {
     let seconds = seconds.max(0);
     let minutes = seconds / 60;
     if minutes < 1 {
-        return "<1m".to_string();
+        return i18n::tr("domain.1m");
     }
     let hours = minutes / 60;
     let rem_minutes = minutes % 60;
     if hours > 0 && rem_minutes > 0 {
-        format!("{hours}h {rem_minutes}m")
+        i18n::trf(
+            "common.hours_h_minutes_m",
+            &[("hours", hours.to_string()), ("minutes", rem_minutes.to_string())],
+        )
     } else if hours > 0 {
-        format!("{hours}h")
+        i18n::trf("common.hours_h", &[("hours", hours.to_string())])
     } else {
-        format!("{rem_minutes}m")
+        i18n::trf("common.minutes_m", &[("minutes", rem_minutes.to_string())])
     }
 }
 
 /// Formats a whole-minute total as `Xh Ym` / `Xh` / `Ym` (or `0m` for zero).
 pub fn format_minutes_short(minutes: i64) -> String {
     let minutes = minutes.max(0);
-    let hours = minutes / 60;
-    let rem_minutes = minutes % 60;
-    if hours > 0 && rem_minutes > 0 {
-        format!("{hours}h {rem_minutes}m")
-    } else if hours > 0 {
-        format!("{hours}h")
-    } else {
-        format!("{rem_minutes}m")
+    if minutes == 0 {
+        return i18n::tr("domain.0m");
     }
+    format_duration_short(minutes * 60)
 }
 
 pub fn time_ago(ts: i64, now: i64) -> String {
     let diff = (now - ts).max(0);
     if diff < 45 {
-        return "just now".to_string();
+        return i18n::tr("common.just_now");
     }
     if diff < 3600 {
-        return format!("{}m ago", (diff / 60).max(1));
+        let minutes = (diff / 60).max(1);
+        return i18n::trn("domain.count_m_ago", minutes);
     }
     if diff < 86400 {
         let hours = diff / 3600;
         let minutes = (diff % 3600) / 60;
         if minutes > 0 {
-            format!("{hours}h {minutes}m ago")
+            i18n::trf(
+                "domain.hours_h_minutes_m_ago",
+                &[("hours", hours.to_string()), ("minutes", minutes.to_string())],
+            )
         } else {
-            format!("{hours}h ago")
+            i18n::trn("domain.count_h_ago", hours)
         }
     } else if diff < 86400 * 7 {
-        format!("{}d ago", diff / 86400)
+        i18n::trn("domain.count_d_ago", diff / 86400)
     } else {
-        format!("{}w ago", diff / (86400 * 7))
+        i18n::trn("domain.count_w_ago", diff / (86400 * 7))
     }
 }
 
@@ -222,8 +296,11 @@ pub fn feed_goal_input(goal_ml: Option<i64>, metric: bool) -> String {
 
 pub fn feed_goal_label(goal_ml: Option<i64>, metric: bool) -> String {
     match goal_ml.filter(|v| *v > 0) {
-        Some(ml) => format!("Daily bottle goal: {}", volume_ml_text(ml, metric)),
-        None => "No daily bottle goal set".to_string(),
+        Some(ml) => i18n::trf(
+            "domain.daily_bottle_goal_goal",
+            &[("goal", volume_ml_text(ml, metric))],
+        ),
+        None => i18n::tr("domain.no_daily_bottle_goal_set"),
     }
 }
 
@@ -234,13 +311,13 @@ pub fn parse_feed_goal_input(raw: &str, metric: bool) -> Result<Option<i64>, Str
     }
     let amount: f64 = value
         .parse()
-        .map_err(|_| "Daily bottle goal must be a number.".to_string())?;
+        .map_err(|_| i18n::tr("domain.daily_bottle_goal_must_be_a_number"))?;
     if !amount.is_finite() || amount <= 0.0 {
-        return Err("Daily bottle goal must be greater than zero.".to_string());
+        return Err(i18n::tr("domain.daily_bottle_goal_must_be_greater_than_zero"));
     }
     let ml = input_volume_to_ml(amount, metric);
     if !(1..=10_000).contains(&ml) {
-        return Err("Daily bottle goal is out of range.".to_string());
+        return Err(i18n::tr("domain.daily_bottle_goal_is_out_of_range"));
     }
     Ok(Some(ml))
 }
@@ -259,10 +336,12 @@ pub fn bottle_ml_in_range(events: &[Event], day_start: i64, day_end: i64) -> i64
 /// Returns `None` when the child has no bottle goal set.
 pub fn feed_goal_line(child: &Child, bottle_ml_today: i64, metric: bool) -> Option<String> {
     let goal_ml = child.feed_goal_ml.filter(|v| *v > 0)?;
-    Some(format!(
-        "{} / {} today",
-        volume_ml_text(bottle_ml_today.max(0), metric),
-        volume_ml_text(goal_ml, metric)
+    Some(i18n::trf(
+        "domain.amount_goal_today",
+        &[
+            ("amount", volume_ml_text(bottle_ml_today.max(0), metric)),
+            ("goal", volume_ml_text(goal_ml, metric)),
+        ],
     ))
 }
 
@@ -455,7 +534,7 @@ pub fn parse_child_sex(raw: &str) -> Result<Option<&'static str>, String> {
         "" => Ok(None),
         "female" => Ok(Some("female")),
         "male" => Ok(Some("male")),
-        _ => Err("Sex must be female, male, or left blank.".to_string()),
+        _ => Err(i18n::tr("domain.sex_must_be_female_male_or_left_blank")),
     }
 }
 
@@ -471,26 +550,26 @@ pub fn validate_avatar_data_url(raw: &str) -> Result<Option<String>, String> {
         return Ok(None);
     }
     let Some((header, data)) = value.split_once(',') else {
-        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+        return Err(i18n::tr("domain.photo_must_be_a_jpeg_png_or_webp_image"));
     };
     let header = header.to_ascii_lowercase();
     if !matches!(
         header.as_str(),
         "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
     ) {
-        return Err("Photo must be a JPEG, PNG or WebP image.".to_string());
+        return Err(i18n::tr("domain.photo_must_be_a_jpeg_png_or_webp_image"));
     }
     if data.is_empty()
         || !data
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))
     {
-        return Err("Photo data is not valid image data.".to_string());
+        return Err(i18n::tr("domain.photo_data_is_not_valid_image_data"));
     }
     let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count();
     let decoded_bytes = data.len() / 4 * 3 - padding;
     if decoded_bytes > MAX_AVATAR_BYTES {
-        return Err("Photo is too large. Choose an image under 200 KB.".to_string());
+        return Err(i18n::tr("domain.photo_is_too_large_choose_an_image_under_200_kb"));
     }
     Ok(Some(value.to_string()))
 }
@@ -524,18 +603,21 @@ pub fn age_days(birth_date: &str, today: NaiveDate) -> i64 {
 pub fn age_label(birth_date: &str, today: NaiveDate) -> String {
     let days = age_days(birth_date, today);
     if days == 0 {
-        return "Born today".to_string();
+        return i18n::tr("domain.born_today");
     }
     if days < 14 {
-        return format!("{days} days old");
+        return i18n::trn("domain.count_day_old", days);
     }
     if days < 60 {
         let weeks = days / 7;
         let rem = days % 7;
         return if rem > 0 {
-            format!("{weeks} wk {rem} d old")
+            i18n::trf(
+                "domain.weeks_wk_days_d_old",
+                &[("weeks", weeks.to_string()), ("days", rem.to_string())],
+            )
         } else {
-            format!("{weeks} wk old")
+            i18n::trf("domain.weeks_wk_old", &[("weeks", weeks.to_string())])
         };
     }
     if days < 730 {
@@ -544,18 +626,24 @@ pub fn age_label(birth_date: &str, today: NaiveDate) -> String {
         let rem_days = (days - used).max(0);
         let weeks = rem_days / 7;
         return if weeks > 0 {
-            format!("{months} mo {weeks} wk old")
+            i18n::trf(
+                "domain.months_mo_weeks_wk_old",
+                &[("months", months.to_string()), ("weeks", weeks.to_string())],
+            )
         } else {
-            format!("{months} mo old")
+            i18n::trf("domain.months_mo_old", &[("months", months.to_string())])
         };
     }
     let years = days / 365;
     let rem_days = days % 365;
     let months = rem_days / 30;
     if months > 0 {
-        format!("{years} yr {months} mo old")
+        i18n::trf(
+            "domain.years_yr_months_mo_old",
+            &[("years", years.to_string()), ("months", months.to_string())],
+        )
     } else {
-        format!("{years} yr old")
+        i18n::trf("domain.years_yr_old", &[("years", years.to_string())])
     }
 }
 
@@ -606,16 +694,16 @@ pub fn parse_feed_interval_hours(raw: &str) -> Result<Option<i64>, String> {
         return Ok(None);
     }
     let hours: f64 = value.parse().map_err(|_| {
-        "Feed reminder interval must be a number of hours (for example 2.5).".to_string()
+        i18n::tr("domain.feed_reminder_interval_must_be_a_number_of_hours_for_example_2_5")
     })?;
     if !hours.is_finite() || hours <= 0.0 {
         return Ok(None);
     }
     let minutes = (hours * 60.0).round() as i64;
     if !(60..=720).contains(&minutes) {
-        return Err(
-            "Choose a feed reminder interval between 1 and 12 hours, or leave it off.".to_string(),
-        );
+        return Err(i18n::tr(
+            "domain.choose_a_feed_reminder_interval_between_1_and_12_hours_or_leave_it_off",
+        ));
     }
     Ok(Some(minutes))
 }
@@ -626,8 +714,11 @@ pub fn feed_interval_hours_input(minutes: i64) -> String {
 
 pub fn feed_interval_label(minutes: Option<i64>) -> String {
     match minutes.filter(|m| *m > 0) {
-        Some(m) => format!("Next-feed reminder every {}", format_minutes_short(m)),
-        None => "Next-feed reminder off".to_string(),
+        Some(m) => i18n::trf(
+            "domain.next_feed_reminder_every_every",
+            &[("every", format_minutes_short(m))],
+        ),
+        None => i18n::tr("domain.next_feed_reminder_off"),
     }
 }
 
@@ -636,13 +727,22 @@ pub fn sleep_plan_form(child: &Child, today: NaiveDate) -> SleepPlanForm {
     let default_window = wake_window_minutes(age_days(&child.birth_date, today));
     let mut parts = Vec::new();
     if let Some(minutes) = child.sleep_goal_day_minutes {
-        parts.push(format!("day goal {}", format_minutes_short(minutes)));
+        parts.push(i18n::trf(
+            "domain.day_goal_value",
+            &[("value", format_minutes_short(minutes))],
+        ));
     }
     if let Some(minutes) = child.sleep_goal_night_minutes {
-        parts.push(format!("night goal {}", format_minutes_short(minutes)));
+        parts.push(i18n::trf(
+            "domain.night_goal_value",
+            &[("value", format_minutes_short(minutes))],
+        ));
     }
     if let Some(minutes) = child.wake_window_override_minutes {
-        parts.push(format!("wake window {}", format_minutes_short(minutes)));
+        parts.push(i18n::trf(
+            "domain.wake_window_value",
+            &[("value", format_minutes_short(minutes))],
+        ));
     }
     let is_custom = !parts.is_empty();
     let default_label = format_minutes_short(default_window);
@@ -661,14 +761,20 @@ pub fn sleep_plan_form(child: &Child, today: NaiveDate) -> SleepPlanForm {
             .unwrap_or_default(),
         default_wake_window: default_label.clone(),
         status_label: if is_custom {
-            "Custom sleep plan".to_string()
+            i18n::tr("domain.custom_sleep_plan")
         } else {
-            "Using age-based default".to_string()
+            i18n::tr("domain.using_age_based_default")
         },
         summary: if is_custom {
-            format!("Custom: {}.", parts.join(" · "))
+            i18n::trf(
+                "domain.custom_parts",
+                &[("parts", parts.join(&i18n::tr("domain.text")))],
+            )
         } else {
-            format!("Using the age-based default wake window ({default_label}).")
+            i18n::trf(
+                "domain.using_the_age_based_default_wake_window_window",
+                &[("window", default_label)],
+            )
         },
     }
 }
@@ -680,9 +786,12 @@ fn parse_goal_hours(raw: &str, label: &str) -> Result<Option<i64>, String> {
     }
     let hours: f64 = raw
         .parse()
-        .map_err(|_| format!("{label} must be a number of hours."))?;
+        .map_err(|_| i18n::trf("domain.label_must_be_a_number_of_hours", &[("label", label.to_string())]))?;
     if !hours.is_finite() || hours <= 0.0 || hours > 24.0 {
-        return Err(format!("{label} must be more than 0 and at most 24 hours."));
+        return Err(i18n::trf(
+            "domain.label_must_be_more_than_0_and_at_most_24_hours",
+            &[("label", label.to_string())],
+        ));
     }
     Ok(Some((hours * 60.0).round() as i64))
 }
@@ -694,9 +803,9 @@ fn parse_wake_window(raw: &str) -> Result<Option<i64>, String> {
     }
     let minutes: i64 = raw
         .parse()
-        .map_err(|_| "Wake window must be a whole number of minutes.".to_string())?;
+        .map_err(|_| i18n::tr("domain.wake_window_must_be_a_whole_number_of_minutes"))?;
     if !(15..=720).contains(&minutes) {
-        return Err("Wake window must be between 15 and 720 minutes.".to_string());
+        return Err(i18n::tr("domain.wake_window_must_be_between_15_and_720_minutes"));
     }
     Ok(Some(minutes))
 }
@@ -709,8 +818,8 @@ pub fn parse_sleep_plan(
     wake_minutes: &str,
 ) -> Result<SleepPlan, String> {
     Ok(SleepPlan {
-        day_goal_minutes: parse_goal_hours(day_hours, "Day sleep goal")?,
-        night_goal_minutes: parse_goal_hours(night_hours, "Night sleep goal")?,
+        day_goal_minutes: parse_goal_hours(day_hours, &i18n::tr("domain.day_sleep_goal"))?,
+        night_goal_minutes: parse_goal_hours(night_hours, &i18n::tr("domain.night_sleep_goal"))?,
         wake_window_override_minutes: parse_wake_window(wake_minutes)?,
     })
 }
@@ -741,34 +850,34 @@ pub fn wake_window_minutes(age_days: i64) -> i64 {
     }
 }
 
-pub fn nap_guidance(age_days: i64) -> &'static str {
-    if age_days < 90 {
-        "4–5 naps a day"
+pub fn nap_guidance(age_days: i64) -> String {
+    i18n::tr(if age_days < 90 {
+        "guidance.naps_4_5"
     } else if age_days < 180 {
-        "3–4 naps a day"
+        "guidance.naps_3_4"
     } else if age_days < 270 {
-        "2–3 naps a day"
+        "guidance.naps_2_3"
     } else if age_days < 547 {
-        "2 naps a day"
+        "guidance.naps_2"
     } else if age_days < 1095 {
-        "1 nap a day"
+        "guidance.nap_1"
     } else {
-        "1 quiet time a day"
-    }
+        "guidance.quiet_time_1"
+    })
 }
 
-pub fn typical_sleep_range(age_days: i64) -> &'static str {
-    if age_days < 90 {
-        "14–17 hours a day"
+pub fn typical_sleep_range(age_days: i64) -> String {
+    i18n::tr(if age_days < 90 {
+        "guidance.sleep_range_14_17"
     } else if age_days < 365 {
-        "12–16 hours a day"
+        "guidance.sleep_range_12_16"
     } else if age_days < 547 {
-        "11–14 hours a day"
+        "guidance.sleep_range_11_14"
     } else if age_days < 1095 {
-        "11–14 hours a day"
+        "guidance.sleep_range_11_14"
     } else {
-        "10–13 hours a day"
-    }
+        "guidance.sleep_range_10_13"
+    })
 }
 
 fn expected_sleep_secs(start_ts: i64, age_days: i64, offset: i32) -> i64 {
@@ -858,18 +967,15 @@ pub fn sweetspot_with_window(
     let (baseline, source, window_label, adjusted) = match custom_window {
         Some(minutes) => (
             minutes * 60,
-            "custom wake window".to_string(),
-            "Custom wake window".to_string(),
+            i18n::tr("domain.custom_wake_window_2"),
+            i18n::tr("domain.custom_wake_window"),
             minutes * 60,
         ),
         None => {
             let baseline = wake_window_minutes(age_days) * 60;
             let source = match observed {
-                Some((_, count)) => format!(
-                    "age and {count} recent wake window{}",
-                    if count == 1 { "" } else { "s" }
-                ),
-                None => "age only".to_string(),
+                Some((_, count)) => i18n::trn("domain.age_and_count_recent_wake_window", count as i64, ),
+                None => i18n::tr("domain.age_only"),
             };
             let adjusted = match observed {
                 Some((avg, count)) => {
@@ -883,7 +989,7 @@ pub fn sweetspot_with_window(
             (
                 baseline,
                 source,
-                "Typical wake window".to_string(),
+                i18n::tr("domain.typical_wake_window"),
                 adjusted,
             )
         }
@@ -892,15 +998,18 @@ pub fn sweetspot_with_window(
 
     let mut view = SweetSpotView {
         status: "none".to_string(),
-        headline: "No prediction yet".to_string(),
-        subline: "Log a sleep and SweetSpot will estimate the next nap from it.".to_string(),
-        detail: format!("{window_label} at this age: {typical_window}."),
+        headline: i18n::tr("domain.no_prediction_yet"),
+        subline: i18n::tr("domain.log_a_sleep_and_sweetspot_will_estimate_the_next_nap_from_it"),
+        detail: i18n::trf(
+            "domain.label_at_this_age_window",
+            &[("label", window_label.clone()), ("window", typical_window.clone())],
+        ),
         ring_label: format_duration_short(baseline),
         progress: 0,
         typical_window: typical_window.clone(),
         window_label,
-        nap_guidance: nap_guidance(age_days).to_string(),
-        sleep_range: typical_sleep_range(age_days).to_string(),
+        nap_guidance: nap_guidance(age_days),
+        sleep_range: typical_sleep_range(age_days),
     };
 
     if let Some(active) = active {
@@ -915,17 +1024,32 @@ pub fn sweetspot_with_window(
             0
         };
         view.status = "asleep".to_string();
-        view.headline = format!("Asleep for {}", format_duration_short(elapsed));
+        view.headline = i18n::trf(
+            "domain.asleep_for_duration",
+            &[("duration", format_duration_short(elapsed))],
+        );
         view.subline = if remaining > 0 {
-            format!("Usually wakes around {}", format_time(wake_at, offset))
+            i18n::trf(
+                "domain.usually_wakes_around_time",
+                &[("time", format_time(wake_at, offset))],
+            )
         } else {
-            format!("Was expected to wake at {}", format_time(wake_at, offset))
+            i18n::trf(
+                "domain.was_expected_to_wake_at_time",
+                &[("time", format_time(wake_at, offset))],
+            )
         };
-        view.detail = format!("Fell asleep at {} · {source}.", format_time(start, offset));
+        view.detail = i18n::trf(
+            "domain.fell_asleep_at_time_source",
+            &[
+                ("time", format_time(start, offset)),
+                ("source", source.clone()),
+            ],
+        );
         view.ring_label = if remaining > 0 {
             format_duration_short(remaining)
         } else {
-            "wake".to_string()
+            i18n::tr("domain.wake")
         };
         view.progress = progress;
         return view;
@@ -953,36 +1077,42 @@ pub fn sweetspot_with_window(
         .map(|end| end - last.started_at)
         .unwrap_or(0);
     view.progress = progress;
-    view.detail = format!(
-        "Last sleep: {} · Last wake at {} · {source}.",
-        format_duration_short(last_sleep_len),
-        format_time(last_wake, offset)
+    view.detail = i18n::trf(
+        "domain.last_sleep_last_last_wake_at_wake_source",
+        &[
+            ("last", format_duration_short(last_sleep_len)),
+            ("wake", format_time(last_wake, offset)),
+            ("source", source.clone()),
+        ],
     );
 
     if remaining > 0 {
         let minutes = ((remaining + 59) / 60).max(1);
         view.status = "waiting".to_string();
         view.headline = if remaining < 3600 {
-            format!("In {minutes} min")
+            i18n::trf("domain.in_minutes_min", &[("minutes", minutes.to_string())])
         } else {
-            format!("In {}", format_duration_short(remaining))
+            i18n::trf("domain.in_duration", &[("duration", format_duration_short(remaining))])
         };
         let target_hour = local_dt(target, offset).hour();
         let label = if target_hour >= 19 || target_hour < 5 {
-            "Bedtime near"
+            i18n::tr("domain.bedtime_near")
         } else {
-            "Nap time near"
+            i18n::tr("domain.nap_time_near")
         };
-        view.subline = format!("{label} {}", format_time(target, offset));
+        view.subline = i18n::trf(
+            "domain.label_time",
+            &[("label", label), ("time", format_time(target, offset))],
+        );
         view.ring_label = format_duration_short(remaining);
     } else {
         view.status = "open".to_string();
-        view.headline = "Sleep window is open".to_string();
-        view.subline = format!(
-            "Opened {}. Watch for tired signs.",
-            time_ago(target, now)
+        view.headline = i18n::tr("domain.sleep_window_is_open");
+        view.subline = i18n::trf(
+            "domain.opened_when_watch_for_tired_signs",
+            &[("when", time_ago(target, now))],
         );
-        view.ring_label = "now".to_string();
+        view.ring_label = i18n::tr("domain.now");
     }
     view
 }
@@ -999,18 +1129,18 @@ pub struct EventText {
 
 fn diaper_label(subtype: Option<&str>) -> String {
     match subtype.unwrap_or("") {
-        "wet" => "Wet".to_string(),
-        "dirty" => "Dirty".to_string(),
-        "both" => "Wet + dirty".to_string(),
-        _ => "Diaper".to_string(),
+        "wet" => i18n::tr("common.wet"),
+        "dirty" => i18n::tr("common.dirty"),
+        "both" => i18n::tr("common.wet_dirty"),
+        _ => i18n::tr("tracker.diaper"),
     }
 }
 
-fn bottle_label(subtype: Option<&str>) -> Option<&'static str> {
+fn bottle_label(subtype: Option<&str>) -> Option<String> {
     match subtype.unwrap_or("") {
-        "breast_milk" => Some("Breast milk"),
-        "formula" => Some("Formula"),
-        "mixed" => Some("Mixed"),
+        "breast_milk" => Some(i18n::tr("common.breast_milk")),
+        "formula" => Some(i18n::tr("common.formula")),
+        "mixed" => Some(i18n::tr("common.mixed")),
         _ => None,
     }
 }
@@ -1019,28 +1149,37 @@ fn nursing_parts(event: &Event) -> String {
     let left = event.left_minutes.unwrap_or(0);
     let right = event.right_minutes.unwrap_or(0);
     match (left > 0, right > 0) {
-        (true, true) => format!("L {left}m · R {right}m"),
-        (true, false) => format!("L {left}m"),
-        (false, true) => format!("R {right}m"),
-        (false, false) => "Nursing".to_string(),
+        (true, true) => i18n::trf(
+            "domain.l_left_m_r_right_m",
+            &[("left", left.to_string()), ("right", right.to_string())],
+        ),
+        (true, false) => i18n::trf("domain.l_left_m", &[("left", left.to_string())]),
+        (false, true) => i18n::trf("domain.r_right_m", &[("right", right.to_string())]),
+        (false, false) => i18n::tr("tracker.nursing"),
     }
 }
 
 pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
+    let sep = i18n::tr("domain.text");
     match event.kind.as_str() {
         "sleep" => {
-            let title = "Sleep".to_string();
+            let title = i18n::tr("tracker.sleep");
             let summary = match event.ended_at {
                 Some(end) => {
                     let duration = format_duration_short(end - event.started_at);
-                    format!(
-                        "{} – {} · {}",
-                        format_time(event.started_at, offset),
-                        format_time(end, offset),
-                        duration
+                    i18n::trf(
+                        "domain.start_end_duration",
+                        &[
+                            ("start", format_time(event.started_at, offset)),
+                            ("end", format_time(end, offset)),
+                            ("duration", duration),
+                        ],
                     )
                 }
-                None => format!("Asleep · started {}", format_time(event.started_at, offset)),
+                None => i18n::trf(
+                    "domain.asleep_started_time",
+                    &[("time", format_time(event.started_at, offset))],
+                ),
             };
             EventText { title, summary }
         }
@@ -1048,33 +1187,36 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
             let total: i64 = event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0);
             let parts = nursing_parts(event);
             let summary = if total > 0 {
-                format!("{parts} · {total} min total")
+                i18n::trf(
+                    "domain.parts_minutes_min_total",
+                    &[("parts", parts), ("minutes", total.to_string())],
+                )
             } else {
                 parts
             };
             EventText {
-                title: "Nursing".to_string(),
+                title: i18n::tr("tracker.nursing"),
                 summary,
             }
         }
         "bottle" => {
             let mut parts = Vec::new();
             if let Some(subtype) = bottle_label(event.subtype.as_deref()) {
-                parts.push(subtype.to_string());
+                parts.push(subtype);
             }
             if let Some(ml) = event.amount_ml {
                 parts.push(volume_ml_text(ml, metric));
             }
             if parts.is_empty() {
-                parts.push("Bottle".to_string());
+                parts.push(i18n::tr("tracker.bottle"));
             }
             EventText {
-                title: "Bottle".to_string(),
-                summary: parts.join(" · "),
+                title: i18n::tr("tracker.bottle"),
+                summary: parts.join(&sep),
             }
         }
         "diaper" => EventText {
-            title: "Diaper".to_string(),
+            title: i18n::tr("tracker.diaper"),
             summary: diaper_label(event.subtype.as_deref()),
         },
         "pumping" => {
@@ -1084,42 +1226,54 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
             }
             if let Some(minutes) = event.duration_minutes {
                 if minutes > 0 {
-                    parts.push(format!("{minutes} min"));
+                    parts.push(i18n::trf(
+                        "domain.minutes_min",
+                        &[("minutes", minutes.to_string())],
+                    ));
                 }
             }
             if parts.is_empty() {
-                parts.push("Pumping".to_string());
+                parts.push(i18n::tr("tracker.pumping"));
             }
             EventText {
-                title: "Pumping".to_string(),
-                summary: parts.join(" · "),
+                title: i18n::tr("tracker.pumping"),
+                summary: parts.join(&sep),
             }
         }
         "solids" => EventText {
-            title: "Solids".to_string(),
+            title: i18n::tr("tracker.solids"),
             summary: event
                 .label
                 .clone()
                 .filter(|label| !label.trim().is_empty())
-                .unwrap_or_else(|| "Meal".to_string()),
+                .unwrap_or_else(|| i18n::tr("domain.meal")),
         },
         "growth" => {
             let mut parts = Vec::new();
             if let Some(grams) = event.weight_g {
-                parts.push(format!("Weight {}", weight_text(grams, metric)));
+                parts.push(i18n::trf(
+                    "domain.weight_value",
+                    &[("value", weight_text(grams, metric))],
+                ));
             }
             if let Some(mm) = event.height_mm {
-                parts.push(format!("Height {}", length_text(mm, metric)));
+                parts.push(i18n::trf(
+                    "domain.height_value",
+                    &[("value", length_text(mm, metric))],
+                ));
             }
             if let Some(mm) = event.head_mm {
-                parts.push(format!("Head {}", length_text(mm, metric)));
+                parts.push(i18n::trf(
+                    "domain.head_value",
+                    &[("value", length_text(mm, metric))],
+                ));
             }
             if parts.is_empty() {
-                parts.push("Growth check".to_string());
+                parts.push(i18n::tr("domain.growth_check"));
             }
             EventText {
-                title: "Growth".to_string(),
-                summary: parts.join(" · "),
+                title: i18n::tr("tracker.growth"),
+                summary: parts.join(&sep),
             }
         }
         "medicine" => {
@@ -1131,47 +1285,48 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
                 parts.push(dose.to_string());
             }
             if parts.is_empty() {
-                parts.push("Medicine".to_string());
+                parts.push(i18n::tr("tracker.medicine"));
             }
             EventText {
-                title: "Medicine".to_string(),
-                summary: parts.join(" · "),
+                title: i18n::tr("tracker.medicine"),
+                summary: parts.join(&sep),
             }
         }
         "temperature" => EventText {
-            title: "Temperature".to_string(),
+            title: i18n::tr("tracker.temperature"),
             summary: event
                 .temperature_c
                 .map(|temp| temperature_text(temp, metric))
-                .unwrap_or_else(|| "Temperature".to_string()),
+                .unwrap_or_else(|| i18n::tr("tracker.temperature")),
         },
         "milestone" => EventText {
-            title: "Milestone".to_string(),
+            title: i18n::tr("tracker.milestone"),
             summary: event
                 .label
                 .clone()
                 .filter(|label| !label.trim().is_empty())
-                .unwrap_or_else(|| "A new milestone".to_string()),
+                .unwrap_or_else(|| i18n::tr("domain.a_new_milestone")),
         },
         "activity" => {
+            let fallback = i18n::tr("tracker.activity");
             let label = event
                 .label
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("Activity");
+                .unwrap_or(&fallback);
             let subtype = event.subtype.as_deref().unwrap_or("").trim();
             let summary = if subtype.is_empty() {
                 label.to_string()
             } else {
-                format!("{label} · {subtype}")
+                format!("{label}{sep}{subtype}")
             };
             EventText {
-                title: "Activity".to_string(),
+                title: i18n::tr("tracker.activity"),
                 summary,
             }
-        },
+        }
         _ => EventText {
-            title: "Log".to_string(),
+            title: i18n::tr("common.log"),
             summary: event.label.clone().unwrap_or_default(),
         },
     }
@@ -1182,11 +1337,17 @@ pub fn when_label(event: &Event, offset: i32, now: i64) -> String {
     let today = local_date(now, offset);
     let time = format_time(event.started_at, offset);
     if event_date == today {
-        format!("{time} · {}", time_ago(event.started_at, now))
+        i18n::trf(
+            "domain.time_ago",
+            &[("time", time.clone()), ("ago", time_ago(event.started_at, now))],
+        )
     } else if Some(event_date) == today.pred_opt() {
-        format!("Yesterday {time}")
+        i18n::trf("domain.yesterday_time", &[("time", time)])
     } else {
-        format!("{}, {time}", event_date.format("%b %-d"))
+        i18n::trf(
+            "domain.date_time",
+            &[("date", format_date_short(event_date)), ("time", time)],
+        )
     }
 }
 
@@ -1242,9 +1403,10 @@ pub fn event_duration_seconds(event: &Event) -> Option<i64> {
 /// Export a child's log history as CSV, oldest first, with local date/time
 /// and human-readable summaries alongside the UTC timestamps.
 pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
-    let mut out = String::from(
-        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n",
+    let mut out = i18n::tr(
+        "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5",
     );
+    out.push('\n');
     for event in events {
         let text = describe_event(event, metric, offset);
         let fields = [
@@ -1321,49 +1483,56 @@ pub struct TileView {
 
 pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) -> String {
     let Some(event) = latest else {
-        return "Tap to log".to_string();
+        return i18n::tr("common.tap_to_log");
     };
     let ago = time_ago(event.started_at, now);
+    let with_ago = |value: String| {
+        i18n::trf("domain.value_ago", &[("value", value), ("ago", ago.clone())])
+    };
     match kind {
         "nursing" => {
             let left = event.left_minutes.unwrap_or(0);
             let right = event.right_minutes.unwrap_or(0);
             let parts = if left > 0 && right > 0 {
-                format!("L {left}m · R {right}m")
+                i18n::trf(
+                    "domain.l_left_m_r_right_m",
+                    &[("left", left.to_string()), ("right", right.to_string())],
+                )
             } else if left > 0 {
-                format!("L {left}m")
+                i18n::trf("domain.l_left_m", &[("left", left.to_string())])
             } else if right > 0 {
-                format!("R {right}m")
+                i18n::trf("domain.r_right_m", &[("right", right.to_string())])
             } else {
-                "Nursing".to_string()
+                i18n::tr("tracker.nursing")
             };
-            format!("{parts} · {ago}")
+            with_ago(parts)
         }
         "bottle" => {
             let volume = event
                 .amount_ml
                 .map(|ml| volume_ml_text(ml, metric))
-                .unwrap_or_else(|| "Bottle".to_string());
-            format!("{volume} · {ago}")
+                .unwrap_or_else(|| i18n::tr("tracker.bottle"));
+            with_ago(volume)
         }
-        "diaper" => format!("{} · {ago}", diaper_label(event.subtype.as_deref())),
+        "diaper" => with_ago(diaper_label(event.subtype.as_deref())),
         "pumping" => {
             let value = if let Some(ml) = event.amount_ml {
                 volume_ml_text(ml, metric)
             } else if let Some(minutes) = event.duration_minutes {
-                format!("{minutes} min")
+                i18n::trf("domain.minutes_min", &[("minutes", minutes.to_string())])
             } else {
-                "Pumping".to_string()
+                i18n::tr("tracker.pumping")
             };
-            format!("{value} · {ago}")
+            with_ago(value)
         }
         "solids" => {
             let foods = event
                 .label
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("Meal");
-            format!("{foods} · {ago}")
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("domain.meal"));
+            with_ago(foods)
         }
         "growth" => {
             let measure = if let Some(grams) = event.weight_g {
@@ -1373,46 +1542,52 @@ pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) 
             } else if let Some(mm) = event.head_mm {
                 length_text(mm, metric)
             } else {
-                "Growth check".to_string()
+                i18n::tr("domain.growth_check")
             };
-            format!("{measure} · {ago}")
+            with_ago(measure)
         }
         "medicine" => {
             let name = event
                 .label
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("Medicine");
-            format!("{name} · {ago}")
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("tracker.medicine"));
+            with_ago(name)
         }
         "temperature" => {
             let temp = event
                 .temperature_c
                 .map(|value| temperature_text(value, metric))
-                .unwrap_or_else(|| "Temperature".to_string());
-            format!("{temp} · {ago}")
+                .unwrap_or_else(|| i18n::tr("tracker.temperature"));
+            with_ago(temp)
         }
         "milestone" => {
             let label = event
                 .label
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("Milestone");
-            format!("{label} · {ago}")
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("tracker.milestone"));
+            with_ago(label)
         }
         "activity" => {
             let label = event
                 .label
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("Activity");
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("tracker.activity"));
             let subtype = event.subtype.as_deref().unwrap_or("");
-            let subtype_text = if subtype.is_empty() {
-                String::new()
+            let full = if subtype.is_empty() {
+                label
             } else {
-                format!(" · {subtype}")
+                i18n::trf(
+                    "domain.label_subtype",
+                    &[("label", label), ("subtype", subtype.to_string())],
+                )
             };
-            format!("{label}{subtype_text} · {ago}")
+            with_ago(full)
         }
         _ => ago,
     }
@@ -1519,23 +1694,25 @@ where
             .find_map(|event| field(event).map(|previous| (previous, event.started_at)))
         {
             Some((previous, previous_at)) => {
-                let when = local_dt(previous_at, offset).format("%b %-d").to_string();
+                let when = format_date_short(local_date(previous_at, offset));
                 if value == previous {
-                    format!("No change since {when}")
+                    i18n::trf("domain.no_change_since_when", &[("when", when)])
                 } else {
                     match delta_text(value - previous, metric) {
-                        Some(text) => format!("{text} since {when}"),
-                        None => format!("No change since {when}"),
+                        Some(text) => {
+                            i18n::trf("domain.change_since_when", &[("change", text), ("when", when)])
+                        }
+                        None => i18n::trf("domain.no_change_since_when", &[("when", when)]),
                     }
                 }
             }
-            None => "First measurement".to_string(),
+            None => i18n::tr("domain.first_measurement"),
         }
     } else {
-        "First measurement".to_string()
+        i18n::tr("domain.first_measurement")
     };
     Some(GrowthMetric {
-        label: label.to_string(),
+        label: i18n::tr(label),
         value: value_text(value, metric),
         change,
     })
@@ -1572,7 +1749,7 @@ fn growth_summary_inner(
 ) -> GrowthSummary {
     let mut metrics = Vec::new();
     if let Some(weight) = growth_metric(
-        "Weight",
+        "growth.weight",
         events,
         |event| event.weight_g,
         weight_text,
@@ -1583,7 +1760,7 @@ fn growth_summary_inner(
         metrics.push(weight);
     }
     if let Some(height) = growth_metric(
-        "Height",
+        "growth.height",
         events,
         |event| event.height_mm,
         length_text,
@@ -1594,7 +1771,7 @@ fn growth_summary_inner(
         metrics.push(height);
     }
     if let Some(head) = growth_metric(
-        "Head",
+        "growth.head",
         events,
         |event| event.head_mm,
         length_text,
@@ -1607,7 +1784,7 @@ fn growth_summary_inner(
     let mut charts = Vec::new();
     if let Some(chart) = growth_chart(
         "weight",
-        "Weight",
+        "growth.weight",
         events,
         |event| event.weight_g,
         weight_text,
@@ -1619,7 +1796,7 @@ fn growth_summary_inner(
     }
     if let Some(chart) = growth_chart(
         "height",
-        "Height",
+        "growth.height",
         events,
         |event| event.height_mm,
         length_text,
@@ -1631,7 +1808,7 @@ fn growth_summary_inner(
     }
     if let Some(chart) = growth_chart(
         "head",
-        "Head",
+        "growth.head",
         events,
         |event| event.head_mm,
         length_text,
@@ -1645,14 +1822,12 @@ fn growth_summary_inner(
     let percentile_note = if charts.is_empty() {
         None
     } else if has_percentiles {
-        Some(crate::growth_percentiles::SOURCE_NOTE.to_string())
+        Some(i18n::tr(crate::growth_percentiles::SOURCE_NOTE_KEY))
     } else if let Some((_, sex)) = child_ctx {
         Some(if sex.is_none() {
-            "Set the child's sex in Settings to show WHO percentile curves (birth to 24 months)."
-                .to_string()
+            i18n::tr("domain.set_the_child_s_sex_in_settings_to_show_who_percentile_curves_birth_to_c1016d")
         } else {
-            "WHO percentile curves cover birth to 24 months; these measurements fall outside that range."
-                .to_string()
+            i18n::tr("domain.who_percentile_curves_cover_birth_to_24_months_these_measurements_fall_722ed8")
         })
     } else {
         None
@@ -1783,10 +1958,11 @@ fn growth_chart(
         };
         let cy = round(y_at(*value as f64));
         let value_label = value_text(*value, metric);
-        let date_label = local_dt(*started_at, offset)
-            .format("%b %-d, %Y")
-            .to_string();
-        let tooltip = format!("{date_label} · {value_label}");
+        let date_label = format_date_month_day_year(local_date(*started_at, offset));
+        let tooltip = i18n::trf(
+            "domain.date_value",
+            &[("date", date_label.clone()), ("value", value_label.clone())],
+        );
         points.push(GrowthChartPoint {
             cx,
             cy,
@@ -1831,16 +2007,16 @@ fn growth_chart(
         .map(|point| point.value.clone())
         .unwrap_or_default();
     let (first_date, last_date) = if age_points.is_some() {
-        ("Birth".to_string(), "24 mo".to_string())
+        (i18n::tr("domain.birth"), i18n::tr("domain.24_mo"))
     } else {
         (
-            local_dt(min_time, offset).format("%b %-d").to_string(),
-            local_dt(max_time, offset).format("%b %-d").to_string(),
+            format_date_short(local_date(min_time, offset)),
+            format_date_short(local_date(max_time, offset)),
         )
     };
     Some(GrowthChart {
         kind: kind.to_string(),
-        label: label.to_string(),
+        label: i18n::tr(label),
         count: points.len(),
         latest,
         first_date,
@@ -1915,30 +2091,34 @@ pub fn day_night_sleep_secs(events: &[Event], day_start: i64, now: i64, day_star
 pub fn sleep_goal_line(child: &Child, day_secs: i64, night_secs: i64) -> Option<String> {
     let duration = |secs: i64| {
         if secs <= 0 {
-            "0m".to_string()
+            i18n::tr("domain.0m")
         } else {
             format_duration_short(secs)
         }
     };
     let mut parts = Vec::new();
     if let Some(goal) = child.sleep_goal_day_minutes {
-        parts.push(format!(
-            "Day sleep {} of {} goal",
-            duration(day_secs),
-            format_minutes_short(goal)
+        parts.push(i18n::trf(
+            "domain.day_sleep_actual_of_goal_goal",
+            &[
+                ("actual", duration(day_secs)),
+                ("goal", format_minutes_short(goal)),
+            ],
         ));
     }
     if let Some(goal) = child.sleep_goal_night_minutes {
-        parts.push(format!(
-            "Night sleep {} of {} goal",
-            duration(night_secs),
-            format_minutes_short(goal)
+        parts.push(i18n::trf(
+            "domain.night_sleep_actual_of_goal_goal",
+            &[
+                ("actual", duration(night_secs)),
+                ("goal", format_minutes_short(goal)),
+            ],
         ));
     }
     if parts.is_empty() {
         None
     } else {
-        Some(parts.join(" · "))
+        Some(parts.join(&i18n::tr("domain.text")))
     }
 }
 
@@ -1947,15 +2127,21 @@ pub fn sleep_goal_line(child: &Child, day_secs: i64, night_secs: i64) -> Option<
 pub fn sleep_goal_targets_line(child: &Child) -> Option<String> {
     let mut parts = Vec::new();
     if let Some(goal) = child.sleep_goal_day_minutes {
-        parts.push(format!("day {}", format_minutes_short(goal)));
+        parts.push(i18n::trf(
+            "domain.day_value",
+            &[("value", format_minutes_short(goal))],
+        ));
     }
     if let Some(goal) = child.sleep_goal_night_minutes {
-        parts.push(format!("night {}", format_minutes_short(goal)));
+        parts.push(i18n::trf(
+            "domain.night_value",
+            &[("value", format_minutes_short(goal))],
+        ));
     }
     if parts.is_empty() {
         None
     } else {
-        Some(parts.join(", "))
+        Some(parts.join(&i18n::tr("domain.text_2")))
     }
 }
 
@@ -2012,46 +2198,87 @@ pub fn today_summary_text(
     feed_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
-    lines.push(format!("👶 {child_name} — Today so far ({date_label})"));
+    lines.push(i18n::trf(
+        "domain.child_today_so_far_date",
+        &[("child", child_name.to_string()), ("date", date_label.to_string())],
+    ));
     if tracking.sleep {
-        lines.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        lines.push(i18n::trf(
+            "common.sleep_value_hint",
+            &[
+                ("value", summary.sleep.clone()),
+                ("hint", summary.sleep_hint.clone()),
+            ],
+        ));
         if !sleep_goal_line.is_empty() {
-            lines.push(format!("🌙 Goal: {sleep_goal_line}"));
+            lines.push(i18n::trf("common.goal_goal", &[("goal", sleep_goal_line.to_string())]));
         }
     }
     if tracking.feeds {
-        lines.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        lines.push(i18n::trf(
+            "common.feeds_value_hint",
+            &[
+                ("value", summary.feeds.clone()),
+                ("hint", summary.feeds_hint.clone()),
+            ],
+        ));
         if !feed_goal_line.is_empty() {
-            lines.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+            lines.push(i18n::trf(
+                "common.bottle_goal_goal",
+                &[("goal", feed_goal_line.to_string())],
+            ));
         }
     }
     if tracking.diaper {
-        lines.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+        lines.push(i18n::trf(
+            "common.diapers_value_hint",
+            &[
+                ("value", summary.diapers.clone()),
+                ("hint", summary.diapers_hint.clone()),
+            ],
+        ));
     }
     if tracking.pumping {
-        lines.push(format!("🥛 Pumping: {} ({})", summary.pumping, summary.pumping_hint));
+        lines.push(i18n::trf(
+            "common.pumping_value_hint",
+            &[
+                ("value", summary.pumping.clone()),
+                ("hint", summary.pumping_hint.clone()),
+            ],
+        ));
     }
     if tracking.solids {
-        lines.push(format!("🥣 Solids: {} ({})", summary.solids, summary.solids_hint));
+        lines.push(i18n::trf(
+            "common.solids_value_hint",
+            &[
+                ("value", summary.solids.clone()),
+                ("hint", summary.solids_hint.clone()),
+            ],
+        ));
     }
     if tracking.medicine {
-        lines.push(format!(
-            "💊 Medicine: {} ({})",
-            summary.medicines, summary.medicines_hint
+        lines.push(i18n::trf(
+            "common.medicine_value_hint",
+            &[
+                ("value", summary.medicines.clone()),
+                ("hint", summary.medicines_hint.clone()),
+            ],
         ));
     }
     if tracking.temperature {
-        lines.push(format!(
-            "🌡️ Temperature: {} ({})",
-            summary.temperature, summary.temperature_hint
+        lines.push(i18n::trf(
+            "common.temperature_value_hint",
+            &[
+                ("value", summary.temperature.clone()),
+                ("hint", summary.temperature_hint.clone()),
+            ],
         ));
     }
     if lines.len() == 1 && !tracking.any {
-        lines.push("No trackers enabled.".to_string());
+        lines.push(i18n::tr("common.no_trackers_enabled"));
     }
     lines.join("\n")
 }
-
 
 pub fn today_summary(
     events: &[Event],
@@ -2073,15 +2300,15 @@ pub fn today_summary(
         })
         .count();
     let sleep_hint = if sleep_count == 0 {
-        "no sleeps yet".to_string()
+        i18n::tr("domain.no_sleeps_yet")
     } else {
-        let mut parts = vec![match sleep_count {
-            1 => "1 sleep".to_string(),
-            n => format!("{n} sleeps"),
-        }];
+        let mut parts = vec![i18n::trn("domain.count_sleep", sleep_count as i64)];
         let longest = longest_sleep_secs_in_range(events, day_start, day_end, now);
         if longest > 0 {
-            parts.push(format!("longest {}", format_duration_short(longest)));
+            parts.push(i18n::trf(
+                "domain.longest_duration",
+                &[("duration", format_duration_short(longest))],
+            ));
         }
         let last_wake = events
             .iter()
@@ -2098,9 +2325,12 @@ pub fn today_summary(
             })
             .max();
         if let Some(last) = last_wake {
-            parts.push(format!("last {}", time_ago(last, now)));
+            parts.push(i18n::trf(
+                "domain.last_ago",
+                &[("ago", time_ago(last, now))],
+            ));
         }
-        parts.join(" · ")
+        parts.join(&i18n::tr("domain.text"))
     };
     let feed_events: Vec<&Event> = events
         .iter()
@@ -2129,33 +2359,33 @@ pub fn today_summary(
         .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
         .sum();
     let feeds_hint = if feed_events.is_empty() {
-        "no feeds yet".to_string()
+        i18n::tr("domain.no_feeds_yet")
     } else {
         let mut parts = Vec::new();
         if nursing_count > 0 {
-            let label = format!(
-                "{nursing_count} nursing{}",
-                if nursing_count == 1 { "" } else { "s" }
-            );
+            let label = i18n::trn("common.count_nursing", nursing_count as i64, );
             if nursing_minutes > 0 {
-                parts.push(format!("{label} ({nursing_minutes} min)"));
+                parts.push(i18n::trf(
+                    "domain.label_minutes_min",
+                    &[("label", label), ("minutes", nursing_minutes.to_string())],
+                ));
             } else {
                 parts.push(label);
             }
         }
         if bottle_count > 0 {
-            parts.push(format!(
-                "{bottle_count} bottle{}",
-                if bottle_count == 1 { "" } else { "s" }
-            ));
+            parts.push(i18n::trn("common.count_bottle", bottle_count as i64));
         }
         if bottle_ml > 0 {
             parts.push(volume_ml_text(bottle_ml, metric));
         }
         if let Some(last) = feed_events.iter().map(|event| event.started_at).max() {
-            parts.push(format!("last {}", time_ago(last, now)));
+            parts.push(i18n::trf(
+                "domain.last_ago",
+                &[("ago", time_ago(last, now))],
+            ));
         }
-        parts.join(" · ")
+        parts.join(&i18n::tr("domain.text"))
     };
 
     let diaper_events: Vec<&Event> = events
@@ -2175,14 +2405,21 @@ pub fn today_summary(
         .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
         .count();
     let diapers_hint = if diaper_events.is_empty() {
-        "no changes yet".to_string()
+        i18n::tr("domain.no_changes_yet")
     } else {
         let last = diaper_events
             .iter()
             .map(|event| event.started_at)
             .max()
             .unwrap_or(0);
-        format!("{wet} wet · {dirty} dirty · last {}", time_ago(last, now))
+        i18n::trf(
+            "domain.wet_wet_dirty_dirty_last_ago",
+            &[
+                ("wet", wet.to_string()),
+                ("dirty", dirty.to_string()),
+                ("ago", time_ago(last, now)),
+            ],
+        )
     };
 
     let pump_events: Vec<&Event> = events
@@ -2195,18 +2432,22 @@ pub fn today_summary(
         .collect();
     let pump_ml: i64 = pump_events.iter().filter_map(|event| event.amount_ml).sum();
     let pumping_hint = if pump_events.is_empty() {
-        "no sessions yet".to_string()
+        i18n::tr("domain.no_sessions_yet")
     } else {
         let last = pump_events
             .iter()
             .map(|event| event.started_at)
             .max()
             .unwrap_or(0);
-        format!(
-            "{} session{} · last {}",
-            pump_events.len(),
-            if pump_events.len() == 1 { "" } else { "s" },
-            time_ago(last, now)
+        i18n::trf(
+            "domain.sessions_last_ago",
+            &[
+                (
+                    "sessions",
+                    i18n::trn("domain.count_session", pump_events.len() as i64, ),
+                ),
+                ("ago", time_ago(last, now)),
+            ],
         )
     };
 
@@ -2219,18 +2460,22 @@ pub fn today_summary(
         })
         .collect();
     let solids_hint = if solid_events.is_empty() {
-        "no meals yet".to_string()
+        i18n::tr("domain.no_meals_yet")
     } else {
         let last = solid_events
             .iter()
             .map(|event| event.started_at)
             .max()
             .unwrap_or(0);
-        format!(
-            "{} meal{} · last {}",
-            solid_events.len(),
-            if solid_events.len() == 1 { "" } else { "s" },
-            time_ago(last, now)
+        i18n::trf(
+            "domain.meals_last_ago",
+            &[
+                (
+                    "meals",
+                    i18n::trn("domain.count_meal", solid_events.len() as i64),
+                ),
+                ("ago", time_ago(last, now)),
+            ],
         )
     };
 
@@ -2243,18 +2488,22 @@ pub fn today_summary(
         })
         .collect();
     let medicines_hint = if medicine_events.is_empty() {
-        "no doses yet".to_string()
+        i18n::tr("domain.no_doses_yet")
     } else {
         let last = medicine_events
             .iter()
             .map(|event| event.started_at)
             .max()
             .unwrap_or(0);
-        format!(
-            "{} dose{} · last {}",
-            medicine_events.len(),
-            if medicine_events.len() == 1 { "" } else { "s" },
-            time_ago(last, now)
+        i18n::trf(
+            "domain.doses_last_ago",
+            &[
+                (
+                    "doses",
+                    i18n::trn("domain.count_dose", medicine_events.len() as i64, ),
+                ),
+                ("ago", time_ago(last, now)),
+            ],
         )
     };
 
@@ -2267,7 +2516,7 @@ pub fn today_summary(
         })
         .collect();
     let (temperature, temperature_hint) = if temp_events.is_empty() {
-        ("--".to_string(), "no readings yet".to_string())
+        (i18n::tr("domain.text_3"), i18n::tr("domain.no_readings_yet"))
     } else {
         let latest = temp_events
             .iter()
@@ -2276,16 +2525,17 @@ pub fn today_summary(
         let value = latest
             .temperature_c
             .map(|temp| temperature_text(temp, metric))
-            .unwrap_or_else(|| "--".to_string());
-        let hint = if temp_events.len() == 1 {
-            format!("1 reading · last {}", time_ago(latest.started_at, now))
-        } else {
-            format!(
-                "{} readings · last {}",
-                temp_events.len(),
-                time_ago(latest.started_at, now)
-            )
-        };
+            .unwrap_or_else(|| i18n::tr("domain.text_3"));
+        let hint = i18n::trf(
+            "domain.readings_last_ago",
+            &[
+                (
+                    "readings",
+                    i18n::trn("domain.count_reading", temp_events.len() as i64, ),
+                ),
+                ("ago", time_ago(latest.started_at, now)),
+            ],
+        );
         (value, hint)
     };
 
@@ -2370,7 +2620,14 @@ fn make_block(
     }
     width_pct = width_pct.min((100.0 - left_pct).max(0.6));
     let text = describe_event(event, metric, offset);
-    let tooltip = format!("{} · {} · {}", text.title, text.summary, time_ago(event.started_at, now));
+    let tooltip = i18n::trf(
+        "domain.title_summary_ago",
+        &[
+            ("title", text.title),
+            ("summary", text.summary),
+            ("ago", time_ago(event.started_at, now)),
+        ],
+    );
     TimelineBlock {
         left: format!("{left_pct:.2}"),
         width: format!("{width_pct:.2}"),
@@ -2409,19 +2666,19 @@ pub fn build_timeline(
     let mut lanes = Vec::new();
     if tracking.sleep {
         lanes.push(TimelineLane {
-            name: "Sleep".to_string(),
+            name: i18n::tr("tracker.sleep"),
             blocks: sleep,
         });
     }
     if tracking.feeds || tracking.solids {
         lanes.push(TimelineLane {
-            name: "Feeds".to_string(),
+            name: i18n::tr("common.feeds"),
             blocks: feeds,
         });
     }
     if tracking.diaper {
         lanes.push(TimelineLane {
-            name: "Diapers".to_string(),
+            name: i18n::tr("common.diapers"),
             blocks: diapers,
         });
     }
@@ -2429,7 +2686,7 @@ pub fn build_timeline(
     // the Other lane whenever it holds anything.
     if tracking.other || !other.is_empty() {
         lanes.push(TimelineLane {
-            name: "Other".to_string(),
+            name: i18n::tr("common.other"),
             blocks: other,
         });
     }
@@ -2472,7 +2729,7 @@ pub fn build_week_bars(
         .into_iter()
         .map(|(date, hours)| DayBar {
             date: date.format("%Y-%m-%d").to_string(),
-            label: date.format("%a").to_string(),
+            label: format_weekday_short(date),
             date_label: format_date_long(date),
             hours_label: format!("{hours:.1}"),
             pct: ((hours / max_hours) * 100.0).round().clamp(0.0, 100.0) as i64,
@@ -2504,59 +2761,59 @@ pub struct Guidance {
 pub fn guidance_for_age(age_days: i64) -> Guidance {
     let (title, sleep, feeding, play) = if age_days < 90 {
         (
-            "Newborn · 0–3 months",
-            "Newborns sleep 14–17 hours a day, in short stretches. Wake windows are usually 45–90 minutes at first. Watch for tired signs like yawning or staring.",
-            "Expect roughly 8–12 feeds a day. Feed when your baby seems hungry: rooting, sucking on hands, turning toward touch.",
-            "Keep awake time short and calm. Talk and sing, do skin-to-skin, and give short periods of supervised tummy time.",
+            "guidance.age_newborn",
+            "guidance.sleep_newborn",
+            "guidance.feeding_newborn",
+            "guidance.play_newborn",
         )
     } else if age_days < 180 {
         (
-            "3–6 months",
-            "Most babies sleep 12–16 hours a day, with 3–4 naps. Wake windows are often 1.5–2.5 hours.",
-            "Milk is still the main food. Around 6 months, ask your pediatrician when to start solids — especially iron-rich foods — and about allergens.",
-            "Babies practise reaching, batting, and rolling now. Read aloud and talk through what you're doing during the day.",
+            "guidance.age_3_6",
+            "guidance.sleep_3_6",
+            "guidance.feeding_3_6",
+            "guidance.play_3_6",
         )
     } else if age_days < 270 {
         (
-            "6–9 months",
-            "Aim for 12–15 hours a day. Most babies have 2–3 naps and start sleeping longer stretches at night.",
-            "Offer iron-rich foods with breast milk or formula. Introduce new textures gradually and stay nearby during meals.",
-            "Practise sitting and reaching, and play peekaboo. Keep the floor clear for rolling, scooting, and early crawling.",
+            "guidance.age_6_9",
+            "guidance.sleep_6_9",
+            "guidance.feeding_6_9",
+            "guidance.play_6_9",
         )
     } else if age_days < 365 {
         (
-            "9–12 months",
-            "Many babies sleep 12–15 hours a day with 2 naps. A regular bedtime routine tends to help.",
-            "Offer 3 meals and snacks, with a variety of textures. Let your baby pick up soft finger foods and feed themselves.",
-            "Pulling up, cruising, and babbling are common now. Name what you see and answer your baby's sounds.",
+            "guidance.age_9_12",
+            "guidance.sleep_9_12",
+            "guidance.feeding_9_12",
+            "guidance.play_9_12",
         )
     } else if age_days < 548 {
         (
-            "12–18 months",
-            "Toddlers need 11–14 hours a day. Many drop from 2 naps to 1 somewhere in this range.",
-            "Serve 3 meals and 2 snacks. Offer milk in an open cup and keep juice to a minimum.",
-            "Walking, pointing, and first words develop quickly. Offer simple choices — \"this one or that one?\" — and put feelings into words.",
+            "guidance.age_12_18",
+            "guidance.sleep_12_18",
+            "guidance.feeding_12_18",
+            "guidance.play_12_18",
         )
     } else if age_days < 1096 {
         (
-            "18–36 months",
-            "Toddlers sleep 11–14 hours a day. Many still nap once; quiet time works if a nap is dropped.",
-            "Offer regular meals and snacks. Serve the food and let your child decide how much to eat.",
-            "Expect lots of movement, pretend play, and big feelings. Calm, consistent responses help.",
+            "guidance.age_18_36",
+            "guidance.sleep_18_36",
+            "guidance.feeding_18_36",
+            "guidance.play_18_36",
         )
     } else {
         (
-            "3+ years",
-            "Preschoolers need 10–13 hours a day. Most no longer nap, but an hour of quiet time can help.",
-            "Keep regular meals and snacks, with water as the usual drink. Let your child help choose foods and do simple jobs.",
-            "Aim for active play every day. Try turn-taking games and read together.",
+            "guidance.age_3_plus",
+            "guidance.sleep_3_plus",
+            "guidance.feeding_3_plus",
+            "guidance.play_3_plus",
         )
     };
     Guidance {
-        title: title.to_string(),
-        sleep: sleep.to_string(),
-        feeding: feeding.to_string(),
-        play: play.to_string(),
+        title: i18n::tr(title),
+        sleep: i18n::tr(sleep),
+        feeding: i18n::tr(feeding),
+        play: i18n::tr(play),
     }
 }
 
@@ -2628,7 +2885,7 @@ pub fn build_insight_cards(
     let feeds_week = week_feed_times.len() as f64;
     let avg_feeds = feeds_week / days as f64;
     let (avg_feed_interval, avg_feed_interval_hint) = if week_feed_times.len() < 2 {
-        ("—".to_string(), "Need 2+ feeds to measure".to_string())
+        (i18n::tr("domain.text_4"), i18n::tr("domain.need_2_feeds_to_measure"))
     } else {
         let gaps: Vec<i64> = week_feed_times
             .windows(2)
@@ -2637,12 +2894,8 @@ pub fn build_insight_cards(
         let avg_gap = gaps.iter().sum::<i64>() / gaps.len() as i64;
         (
             format_duration_short(avg_gap),
-            format!(
-                "{} interval{} across {} feeds",
-                gaps.len(),
-                if gaps.len() == 1 { "" } else { "s" },
-                week_feed_times.len()
-            ),
+            i18n::trn("domain.count_interval_across_feeds_feeds", gaps.len() as i64, )
+            .replace("{feeds}", &week_feed_times.len().to_string()),
         )
     };
 
@@ -2656,16 +2909,12 @@ pub fn build_insight_cards(
         })
         .collect();
     let (avg_bottle, bottle_hint) = if week_bottles.is_empty() {
-        ("—".to_string(), "No bottle feeds".to_string())
+        (i18n::tr("domain.text_4"), i18n::tr("domain.no_bottle_feeds"))
     } else {
         let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
         let avg = volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric);
-        let hint = format!(
-            "{} bottle feed{} · {} total",
-            week_bottles.len(),
-            if week_bottles.len() == 1 { "" } else { "s" },
-            volume_ml_text(total_ml, metric)
-        );
+        let hint = i18n::trn("domain.count_bottle_feed_total_total", week_bottles.len() as i64, )
+        .replace("{total}", &volume_ml_text(total_ml, metric));
         (avg, hint)
     };
 
@@ -2679,19 +2928,15 @@ pub fn build_insight_cards(
         })
         .collect();
     let (avg_pumping, pumping_hint) = if week_pumping.is_empty() {
-        ("—".to_string(), "No pumping sessions".to_string())
+        (i18n::tr("domain.text_4"), i18n::tr("domain.no_pumping_sessions"))
     } else {
         let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
         let avg = volume_ml_text(
             (total_ml as f64 / week_pumping.len() as f64).round() as i64,
             metric,
         );
-        let hint = format!(
-            "{} pumping session{} · {} total",
-            week_pumping.len(),
-            if week_pumping.len() == 1 { "" } else { "s" },
-            volume_ml_text(total_ml, metric)
-        );
+        let hint = i18n::trn("domain.count_pumping_session_total_total", week_pumping.len() as i64, )
+        .replace("{total}", &volume_ml_text(total_ml, metric));
         (avg, hint)
     };
 
@@ -2728,95 +2973,87 @@ pub fn build_insight_cards(
         .filter(|secs| *secs > 0)
         .collect();
     let (avg_sleep_session, avg_sleep_session_hint) = if completed_sleep_durations.is_empty() {
-        ("—".to_string(), "No completed sleeps".to_string())
+        (i18n::tr("domain.text_4"), i18n::tr("domain.no_completed_sleeps"))
     } else {
         let total: i64 = completed_sleep_durations.iter().sum();
         let avg = total / completed_sleep_durations.len() as i64;
-        let hint = format!(
-            "{} completed sleep{}",
-            completed_sleep_durations.len(),
-            if completed_sleep_durations.len() == 1 { "" } else { "s" }
-        );
+        let hint = i18n::trn("domain.count_completed_sleep", completed_sleep_durations.len() as i64, );
         (format_duration_short(avg), hint)
     };
     let (longest_sleep, longest_sleep_hint) = if completed_sleep_durations.is_empty() {
-        ("—".to_string(), "No completed sleeps".to_string())
+        (i18n::tr("domain.text_4"), i18n::tr("domain.no_completed_sleeps"))
     } else {
         let longest = completed_sleep_durations.iter().copied().max().unwrap_or(0);
         (
             format_duration_short(longest),
-            "Longest stretch in last 7 days".to_string(),
+            i18n::tr("domain.longest_stretch_in_last_7_days"),
         )
     };
 
     let mut cards = Vec::new();
     if tracking.sleep {
         cards.push(InsightCard {
-            label: "Avg sleep / day".to_string(),
+            label: i18n::tr("domain.avg_sleep_day"),
             value: format!("{avg_sleep_hours:.1}h"),
-            hint: "Last 7 days".to_string(),
+            hint: i18n::tr("common.last_7_days"),
         });
         cards.push(InsightCard {
-            label: "Avg sleep session".to_string(),
+            label: i18n::tr("domain.avg_sleep_session"),
             value: avg_sleep_session,
             hint: avg_sleep_session_hint,
         });
         cards.push(InsightCard {
-            label: "Longest sleep".to_string(),
+            label: i18n::tr("domain.longest_sleep"),
             value: longest_sleep,
             hint: longest_sleep_hint,
         });
         cards.push(InsightCard {
-            label: "Avg naps / day".to_string(),
+            label: i18n::tr("domain.avg_naps_day"),
             value: format!("{avg_naps:.1}"),
-            hint: "Daytime naps only".to_string(),
+            hint: i18n::tr("domain.daytime_naps_only"),
         });
         cards.push(InsightCard {
-            label: "Avg wake window".to_string(),
+            label: i18n::tr("domain.avg_wake_window"),
             value: avg_wake,
-            hint: "From logged sleeps".to_string(),
+            hint: i18n::tr("domain.from_logged_sleeps"),
         });
     }
     if tracking.feeds {
         cards.push(InsightCard {
-            label: "Feeds / day".to_string(),
+            label: i18n::tr("domain.feeds_day"),
             value: format!("{avg_feeds:.1}"),
-            hint: "Nursing + bottles, last 7 days".to_string(),
+            hint: i18n::tr("domain.nursing_bottles_last_7_days"),
         });
         cards.push(InsightCard {
-            label: "Avg feed interval".to_string(),
+            label: i18n::tr("domain.avg_feed_interval"),
             value: avg_feed_interval,
             hint: avg_feed_interval_hint,
         });
     }
     if tracking.bottle {
         cards.push(InsightCard {
-            label: "Avg bottle".to_string(),
+            label: i18n::tr("domain.avg_bottle"),
             value: avg_bottle,
             hint: bottle_hint,
         });
     }
     if tracking.pumping {
         cards.push(InsightCard {
-            label: "Avg pumping".to_string(),
+            label: i18n::tr("domain.avg_pumping"),
             value: avg_pumping,
             hint: pumping_hint,
         });
     }
     if tracking.diaper {
         let diaper_hint = if week_diapers.is_empty() {
-            "No diaper changes".to_string()
+            i18n::tr("domain.no_diaper_changes")
         } else {
-            format!(
-                "{} change{} · {} wet · {} dirty",
-                week_diapers.len(),
-                if week_diapers.len() == 1 { "" } else { "s" },
-                week_diapers_wet,
-                week_diapers_dirty
-            )
+            i18n::trn("domain.count_change_wet_wet_dirty_dirty", week_diapers.len() as i64, )
+            .replace("{wet}", &week_diapers_wet.to_string())
+            .replace("{dirty}", &week_diapers_dirty.to_string())
         };
         cards.push(InsightCard {
-            label: "Diapers / day".to_string(),
+            label: i18n::tr("domain.diapers_day"),
             value: format!("{avg_diapers:.1}"),
             hint: diaper_hint,
         });
@@ -2831,9 +3068,9 @@ pub fn build_insight_cards(
             })
             .count() as f64;
         cards.push(InsightCard {
-            label: "Solids / day".to_string(),
+            label: i18n::tr("domain.solids_day"),
             value: format!("{:.1}", solids_week / days as f64),
-            hint: "Solid meals, last 7 days".to_string(),
+            hint: i18n::tr("domain.solid_meals_last_7_days"),
         });
     }
     if tracking.medicine {
@@ -2846,15 +3083,15 @@ pub fn build_insight_cards(
             })
             .count() as f64;
         cards.push(InsightCard {
-            label: "Medicine / day".to_string(),
+            label: i18n::tr("domain.medicine_day"),
             value: format!("{:.1}", meds_week / days as f64),
-            hint: "Doses logged, last 7 days".to_string(),
+            hint: i18n::tr("domain.doses_logged_last_7_days"),
         });
     }
     cards.push(InsightCard {
-        label: "Logs this week".to_string(),
+        label: i18n::tr("domain.logs_this_week"),
         value: total_logs.to_string(),
-        hint: "All entries, last 7 days".to_string(),
+        hint: i18n::tr("domain.all_entries_last_7_days"),
     });
     cards
 }

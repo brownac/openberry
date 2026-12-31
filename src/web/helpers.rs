@@ -7,6 +7,7 @@ use minijinja::context;
 
 use super::error::{render, AppError};
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, cookie_value, CurrentUser};
 use crate::db::{self, Child};
 
@@ -89,7 +90,7 @@ pub(super) fn error_redirect(_state: &AppState, headers: &HeaderMap, location: &
 }
 
 pub(super) fn trigger(toast: &str, close_dialogs: bool) -> String {
-    let toast = serde_json::to_string(toast).unwrap_or_else(|_| "\"Saved.\"".to_string());
+    let toast = serde_json::to_string(toast).unwrap_or_else(|_| serde_json::to_string(&i18n::tr("events.logged_default")).unwrap_or_else(|_| "\"Saved.\"".to_string()));
     if close_dialogs {
         format!("{{\"hxToast\":{toast},\"hxCloseDialogs\":\"\"}}")
     } else {
@@ -177,27 +178,27 @@ pub(super) async fn optional_user(
         .map_err(AppError::Internal)
 }
 
-pub(super) fn tracker_title(kind: &str) -> &'static str {
-    match kind {
-        "sleep" => "Sleep",
-        "nursing" => "Nursing",
-        "bottle" => "Bottle",
-        "diaper" => "Diaper",
-        "pumping" => "Pumping",
-        "solids" => "Solids",
-        "growth" => "Growth",
-        "medicine" => "Medicine",
-        "temperature" => "Temperature",
-        "milestone" => "Milestone",
-        "activity" => "Activity",
-        _ => "That",
-    }
+pub(super) fn tracker_title(kind: &str) -> String {
+    i18n::tr(match kind {
+        "sleep" => "tracker.sleep",
+        "nursing" => "tracker.nursing",
+        "bottle" => "tracker.bottle",
+        "diaper" => "tracker.diaper",
+        "pumping" => "tracker.pumping",
+        "solids" => "tracker.solids",
+        "growth" => "tracker.growth",
+        "medicine" => "tracker.medicine",
+        "temperature" => "tracker.temperature",
+        "milestone" => "tracker.milestone",
+        "activity" => "tracker.activity",
+        _ => "tracker.that",
+    })
 }
 
 pub(super) fn tracker_off_message(kind: &str) -> String {
-    format!(
-        "{} tracking is turned off. Turn it on in Settings to log one.",
-        tracker_title(kind)
+    i18n::trf(
+        "common.tracker_tracking_is_turned_off_turn_it_on_in_settings_to_log_one",
+        &[("tracker", tracker_title(kind))],
     )
 }
 

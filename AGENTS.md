@@ -1,5 +1,25 @@
 # Agent notes
 
+## Every user-visible string must be translatable
+
+Requirement:
+
+- Every user-visible string must go through the translation catalog. This
+  includes labels, buttons, headings, placeholders, validation and error
+  messages, empty states, notifications, generated summaries, CSV headers,
+  manifest text and offline states. Do not hard-code display text in
+  templates, Rust or client TypeScript.
+- Use stable symbolic message keys in `locales/en.po` (for example
+  `reports.count_feed_avg`), not the English text itself. Put the English text
+  in `msgstr`.
+- Use `t()`/`tn()` in templates and client code, and
+  `i18n::tr`/`trf`/`trn`/`trnf` in Rust.
+- Add a key and English text to `locales/en.po` for every new user-visible
+  string. Keep `{placeholders}` and plural forms correct, and do not put HTML
+  in message strings.
+- Non-UI values stay in English: JSON keys, backup data, import-format
+  headers, route paths, database values, internal logs and MCP/API contracts.
+
 ## One place for export and share actions
 
 Decision: `/reports/export` (the **Export & share** sub-page) is the single

@@ -12,6 +12,7 @@ use super::error::{render, AppError};
 use super::helpers::pick_selected_child;
 use super::settings::render_settings_page;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event, NewEvent};
 use crate::domain::{self, child_views, local_date, time_ago, tz_offset};
@@ -44,27 +45,27 @@ pub(super) async fn import_job_views(
                 .iter()
                 .find(|child| child.id == job.child_id)
                 .map(|child| child.name.clone())
-                .unwrap_or_else(|| "Child".to_string());
+                .unwrap_or_else(|| i18n::tr("import.child"));
             let (status_label, message) = match job.status.as_str() {
                 "done" => (
-                    "Done".to_string(),
+                    i18n::tr("import.done"),
                     job.result
                         .clone()
-                        .unwrap_or_else(|| "Import finished.".to_string()),
+                        .unwrap_or_else(|| i18n::tr("import.import_finished")),
                 ),
                 "failed" => (
-                    "Failed".to_string(),
+                    i18n::tr("import.failed"),
                     job.error
                         .clone()
-                        .unwrap_or_else(|| "The import failed.".to_string()),
+                        .unwrap_or_else(|| i18n::tr("import.the_import_failed")),
                 ),
                 "running" => {
                     active = true;
-                    ("Running".to_string(), "Importing entries now…".to_string())
+                    (i18n::tr("import.running"), i18n::tr("import.importing_entries_now"))
                 }
                 _ => {
                     active = true;
-                    ("Queued".to_string(), "Waiting to start…".to_string())
+                    (i18n::tr("import.queued"), i18n::tr("import.waiting_to_start"))
                 }
             };
             ImportJobView {
@@ -176,7 +177,7 @@ async fn preview_huckleberry_import(
     let format = match requested_format {
         importer::ImportFormat::Auto => {
             let records = importer::parse_csv(&text);
-            let header = records.first().ok_or_else(|| "That file is empty. Choose a CSV export from a supported tracker.".to_string())?;
+            let header = records.first().ok_or_else(|| i18n::tr("import.that_file_is_empty_choose_a_csv_export_from_a_supported_tracker"))?;
             importer::detect_format(header)?
         }
         other => other,
@@ -212,13 +213,13 @@ async fn preview_huckleberry_import(
     )
     .await
     .map_err(|err| format!("database: {err}"))?;
-    let view = import_review_view(&prepared, user, &child, offset, now, token, format.label());
+    let view = import_review_view(&prepared, user, &child, offset, now, token, &format.label());
     render_import_review_page(state, user, &child, offset, view)
         .await
         .map_err(|err| match err {
             AppError::BadRequest(message) | AppError::Forbidden(message) => message,
             AppError::Internal(detail) => detail,
-            AppError::NotFound => "Import review not found.".to_string(),
+            AppError::NotFound => i18n::tr("import.import_review_not_found"),
         })
 }
 
@@ -271,8 +272,7 @@ async fn confirm_huckleberry_import(
     let token = form.token.as_deref().map(str::trim).filter(|v| !v.is_empty());
     let Some(token) = token else {
         return Err(
-            "This import review has expired or was already used. Upload the CSV again to review it."
-                .to_string(),
+            i18n::tr("import.this_import_review_has_expired_or_was_already_used_upload_the_csv_817077"),
         );
     };
     let now = auth::now_ts();
@@ -293,14 +293,11 @@ async fn confirm_huckleberry_import(
     let preview = db::get_import_preview(&conn, token, user.family_id, user.id, now)
         .await
         .map_err(|err| format!("database: {err}"))?
-        .ok_or_else(|| {
-            "This import review has expired or was already used. Upload the CSV again to review it."
-                .to_string()
-        })?;
+        .ok_or_else(|| i18n::tr("import.this_import_review_has_expired_or_was_already_used_upload_the_csv_817077"))?;
     let _ = db::get_child(&conn, preview.family_id, preview.child_id)
         .await
         .map_err(|err| format!("database: {err}"))?
-        .ok_or_else(|| "That child profile no longer exists. Upload the CSV again.".to_string())?;
+        .ok_or_else(|| i18n::tr("import.that_child_profile_no_longer_exists_upload_the_csv_again"))?;
     let payload = jobs::import_payload(&preview.csv_text, preview.tz_offset, &preview.format)?;
     db::enqueue_job(
         &conn,
@@ -314,10 +311,10 @@ async fn confirm_huckleberry_import(
     )
     .await
     .map_err(|err| format!("database: {err}"))?
-    .ok_or_else(|| "The import job could not be queued. Try again.".to_string())?;
+    .ok_or_else(|| i18n::tr("import.the_import_job_could_not_be_queued_try_again"))?;
     // One-time use: the job now holds the CSV text, so the preview can go.
     let _ = db::delete_import_preview(&conn, token, user.family_id, user.id).await;
-    Ok("Import queued. It runs in the background; its status is shown below.".to_string())
+    Ok(i18n::tr("import.import_queued_it_runs_in_the_background_its_status_is_shown_below"))
 }
 
 fn job_belongs_to_user(job: &db::Job, user: &CurrentUser) -> bool {
@@ -329,12 +326,12 @@ fn import_job_notice(job: &db::Job) -> String {
         "done" => job
             .result
             .clone()
-            .unwrap_or_else(|| "This import is already finished.".to_string()),
+            .unwrap_or_else(|| i18n::tr("import.this_import_is_already_finished")),
         "failed" => job.error.clone().unwrap_or_else(|| {
-            "This import already failed. Upload the CSV again to retry.".to_string()
+            i18n::tr("import.this_import_already_failed_upload_the_csv_again_to_retry")
         }),
-        "running" => "This import is already running. Its status is shown on this page.".to_string(),
-        _ => "This import is already queued. Its status is shown on this page.".to_string(),
+        "running" => i18n::tr("import.this_import_is_already_running_its_status_is_shown_on_this_page"),
+        _ => i18n::tr("import.this_import_is_already_queued_its_status_is_shown_on_this_page"),
     }
 }
 
@@ -344,7 +341,7 @@ pub(super) async fn import_cancel(
     headers: HeaderMap,
     Form(form): Form<ImportTokenForm>,
 ) -> Response {
-    let notice = "Import cancelled. Nothing was saved.".to_string();
+    let notice = i18n::tr("import.import_cancelled_nothing_was_saved");
     if let Some(token) = form.token.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         if let Ok(conn) = state.db.conn() {
             let _ = db::delete_import_preview(&conn, token, user.family_id, user.id).await;
@@ -403,7 +400,7 @@ fn import_review_view(
             .skip_reasons
             .iter()
             .map(|(reason, count)| ImportSkipReason {
-                reason: reason.clone(),
+                reason: crate::importer::skip_reason_label(reason),
                 count: *count,
             })
             .collect(),
@@ -476,7 +473,7 @@ async fn render_import_review_page(
     let views = child_views(&children_raw, Some(child.id), offset, now, user.is_metric());
     let selected_view = views.iter().find(|view| view.id == child.id).cloned();
     let ctx = context! {
-        title => "Review import",
+        title => "settings.review_import",
         active_nav => "settings",
         user => Serde(user),
         children => Serde(views),
@@ -497,19 +494,21 @@ async fn read_import_upload(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|_| "Could not read the uploaded file. Try choosing the CSV again.".to_string())?
+        .map_err(|_| i18n::tr("import.could_not_read_the_uploaded_file_try_choosing_the_csv_again"))?
     {
         match field.name() {
             Some("file" | "csv") => {
                 let bytes = field
                     .bytes()
                     .await
-                    .map_err(|_| "Could not read the uploaded file. Try choosing the CSV again.".to_string())?;
+                    .map_err(|_| i18n::tr("import.could_not_read_the_uploaded_file_try_choosing_the_csv_again"))?;
                 if bytes.len() > importer::MAX_IMPORT_BYTES {
-                    return Err(format!(
-                        "That CSV is too large ({} MB). The limit is {} MB.",
-                        bytes.len() / (1024 * 1024),
-                        importer::MAX_IMPORT_BYTES / (1024 * 1024)
+                    return Err(i18n::trf(
+                        "import.that_csv_is_too_large_size_mb_the_limit_is_limit_mb",
+                        &[
+                            ("size", (bytes.len() / (1024 * 1024)).to_string()),
+                            ("limit", (importer::MAX_IMPORT_BYTES / (1024 * 1024)).to_string()),
+                        ],
                     ));
                 }
                 file_bytes = Some(bytes);
@@ -519,7 +518,7 @@ async fn read_import_upload(
                     field
                         .text()
                         .await
-                        .map_err(|_| "Could not read the import form.".to_string())?,
+                        .map_err(|_| i18n::tr("import.could_not_read_the_import_form"))?,
                 );
             }
             Some("format") => {
@@ -527,7 +526,7 @@ async fn read_import_upload(
                     field
                         .text()
                         .await
-                        .map_err(|_| "Could not read the import form.".to_string())?,
+                        .map_err(|_| i18n::tr("import.could_not_read_the_import_form"))?,
                 );
             }
             _ => {}
@@ -535,10 +534,10 @@ async fn read_import_upload(
     }
 
     let Some(bytes) = file_bytes else {
-        return Err("Choose a CSV file to upload.".to_string());
+        return Err(i18n::tr("import.choose_a_csv_file_to_upload"));
     };
     if bytes.is_empty() {
-        return Err("Choose a CSV file to upload.".to_string());
+        return Err(i18n::tr("import.choose_a_csv_file_to_upload"));
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let format = format_raw.unwrap_or_else(|| "auto".to_string());
@@ -607,17 +606,16 @@ async fn resolve_import_child(
     match child_raw.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         Some(raw) => {
             let Ok(child_id) = raw.parse::<i64>() else {
-                return Err("Choose which child this CSV belongs to.".to_string());
+                return Err(i18n::tr("import.choose_which_child_this_csv_belongs_to"));
             };
             children
                 .iter()
                 .find(|child| child.id == child_id)
                 .cloned()
-                .ok_or_else(|| "Choose one of your children for this CSV.".to_string())
+                .ok_or_else(|| i18n::tr("import.choose_one_of_your_children_for_this_csv"))
         }
         None => pick_selected_child(&children, headers).ok_or_else(|| {
-            "Add a child first: Huckleberry CSV files do not say which child they belong to."
-                .to_string()
+            i18n::tr("import.add_a_child_first_huckleberry_csv_files_do_not_say_which_child_they_192568")
         }),
     }
 }

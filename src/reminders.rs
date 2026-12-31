@@ -8,6 +8,7 @@ use std::time::Duration;
 use libsql::{params, Connection};
 use serde::Serialize;
 
+use crate::i18n;
 use crate::auth;
 use crate::db::{self, Db};
 use crate::domain;
@@ -48,9 +49,9 @@ pub fn parse_interval(raw: Option<&str>) -> Result<i64, String> {
     };
     let minutes = text
         .parse::<i64>()
-        .map_err(|_| "Choose a feeding reminder interval between 1 and 12 hours.".to_string())?;
+        .map_err(|_| i18n::tr("reminders.choose_a_feeding_reminder_interval_between_1_and_12_hours"))?;
     if !valid_interval(minutes) {
-        return Err("Choose a feeding reminder interval between 1 and 12 hours.".to_string());
+        return Err(i18n::tr("reminders.choose_a_feeding_reminder_interval_between_1_and_12_hours"));
     }
     Ok(minutes)
 }
@@ -85,7 +86,7 @@ pub async fn save_settings(
     now: i64,
 ) -> Result<(), String> {
     if !valid_interval(settings.feeding_interval_minutes) {
-        return Err("Choose a feeding reminder interval between 1 and 12 hours.".to_string());
+        return Err(i18n::tr("reminders.choose_a_feeding_reminder_interval_between_1_and_12_hours"));
     }
     conn.execute(
         "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, updated_at)
@@ -115,11 +116,17 @@ fn elapsed_label(seconds: i64) -> String {
     let hours = minutes / 60;
     let rem_minutes = minutes % 60;
     if hours > 0 && rem_minutes > 0 {
-        format!("{hours}h {rem_minutes}m")
+        i18n::trf(
+            "common.hours_h_minutes_m",
+            &[
+                ("hours", hours.to_string()),
+                ("minutes", rem_minutes.to_string()),
+            ],
+        )
     } else if hours > 0 {
-        format!("{hours}h")
+        i18n::trf("common.hours_h", &[("hours", hours.to_string())])
     } else {
-        format!("{}m", minutes.max(1))
+        i18n::trf("common.minutes_m", &[("minutes", minutes.max(1).to_string())])
     }
 }
 
@@ -219,9 +226,9 @@ async fn check_family(
                     if let Some(feed) = last_feed(conn, family_id, child.id, now).await? {
                         let elapsed = now - feed.at;
                         if elapsed >= interval_seconds {
-                            let message = format!(
-                                "It's been {} since the last feed.",
-                                elapsed_label(elapsed)
+                            let message = i18n::trf(
+                                "reminders.it_s_been_elapsed_since_the_last_feed",
+                                &[("elapsed", elapsed_label(elapsed))],
                             );
                             let dedupe = format!(
                                 "remind-feed-{}-{}-{}",
@@ -273,7 +280,7 @@ async fn check_family(
                     continue;
                 };
                 let dedupe = format!("remind-sleep-{}-{}", child.id, last_wake);
-                let message = "Wake window is open. Watch for tired signs.".to_string();
+                let message = i18n::tr("reminders.wake_window_is_open_watch_for_tired_signs");
                 match push::enqueue_reminder(
                     conn,
                     family_id,

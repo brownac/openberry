@@ -6,6 +6,7 @@ use chrono::NaiveDate;
 use libsql::{params, Connection};
 use serde::{Deserialize, Serialize};
 
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Event, NewEvent};
 
@@ -219,20 +220,23 @@ fn valid_event_kind(kind: &str) -> bool {
 
 pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
     if snapshot.format != BACKUP_FORMAT {
-        return Err("That file is not an OpenBerry backup.".to_string());
+        return Err(i18n::tr("backup.that_file_is_not_an_openberry_backup"));
     }
     if snapshot.version != BACKUP_VERSION {
-        return Err(format!(
-            "This backup uses version {}, but this app can restore version {}.",
-            snapshot.version, BACKUP_VERSION
+        return Err(i18n::trf(
+            "backup.this_backup_uses_version_version_but_this_app_can_restore_version_6d353e",
+            &[
+                ("version", snapshot.version.to_string()),
+                ("supported", BACKUP_VERSION.to_string()),
+            ],
         ));
     }
     let name = snapshot.family.name.trim();
     if name.is_empty() || name.chars().count() > 60 {
-        return Err("The backup has an invalid family name.".to_string());
+        return Err(i18n::tr("backup.the_backup_has_an_invalid_family_name"));
     }
     if !matches!(snapshot.family.units.as_str(), "metric" | "imperial") {
-        return Err("The backup has an invalid unit setting.".to_string());
+        return Err(i18n::tr("backup.the_backup_has_an_invalid_unit_setting"));
     }
     let tracked: Vec<String> = snapshot
         .family
@@ -243,20 +247,28 @@ pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
         .map(str::to_string)
         .collect();
     db::format_tracked_kinds(&tracked)
-        .map_err(|_| "The backup has an invalid tracked-kinds setting.".to_string())?;
+        .map_err(|_| i18n::tr("backup.the_backup_has_an_invalid_tracked_kinds_setting"))?;
     if snapshot.children.len() > 100 {
-        return Err("That backup has too many children to restore in one go.".to_string());
+        return Err(i18n::tr("backup.that_backup_has_too_many_children_to_restore_in_one_go"));
     }
     let mut event_total = 0usize;
     for child in &snapshot.children {
         let child_name = child.name.trim();
         if child_name.is_empty() || child_name.chars().count() > 60 {
-            return Err("A child in the backup has an invalid name.".to_string());
+            return Err(i18n::tr("backup.a_child_in_the_backup_has_an_invalid_name"));
         }
         let birth = NaiveDate::parse_from_str(child.birth_date.trim(), "%Y-%m-%d")
-            .map_err(|_| format!("{} has an invalid birth date in the backup.", child_name))?;
+            .map_err(|_| {
+                i18n::trf(
+                    "backup.child_has_an_invalid_birth_date_in_the_backup",
+                    &[("child", child_name.to_string())],
+                )
+            })?;
         if birth > NaiveDate::from_ymd_opt(2100, 1, 1).unwrap() {
-            return Err(format!("{} has an invalid birth date in the backup.", child_name));
+            return Err(i18n::trf(
+                "backup.child_has_an_invalid_birth_date_in_the_backup",
+                &[("child", child_name.to_string())],
+            ));
         }
         for value in [
             child.sleep_goal_day_minutes,
@@ -267,20 +279,26 @@ pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
         .flatten()
         {
             if value < 0 || value > 24 * 60 {
-                return Err(format!("{} has an invalid sleep goal in the backup.", child_name));
+                return Err(i18n::trf(
+                    "backup.child_has_an_invalid_sleep_goal_in_the_backup",
+                    &[("child", child_name.to_string())],
+                ));
             }
         }
         if let Some(value) = child.feed_goal_ml {
             if !(1..=10_000).contains(&value) {
-                return Err(format!(
-                    "{} has an invalid feeding goal in the backup.",
-                    child_name
+                return Err(i18n::trf(
+                    "backup.child_has_an_invalid_feeding_goal_in_the_backup",
+                    &[("child", child_name.to_string())],
                 ));
             }
         }
         if let Some(sex) = child.sex.as_deref() {
             if !matches!(crate::domain::parse_child_sex(sex), Ok(Some(_))) {
-                return Err(format!("{} has an invalid sex in the backup.", child_name));
+                return Err(i18n::trf(
+                    "backup.child_has_an_invalid_sex_in_the_backup",
+                    &[("child", child_name.to_string())],
+                ));
             }
         }
         if let Some(avatar) = child.avatar_data_url.as_deref() {
@@ -288,23 +306,29 @@ pub fn validate_snapshot(snapshot: &BackupSnapshot) -> Result<(), String> {
                 crate::domain::validate_avatar_data_url(avatar),
                 Ok(Some(_))
             ) {
-                return Err(format!("{} has an invalid photo in the backup.", child_name));
+                return Err(i18n::trf(
+                    "backup.child_has_an_invalid_photo_in_the_backup",
+                    &[("child", child_name.to_string())],
+                ));
             }
         }
         event_total += child.events.len();
         if event_total > 200_000 {
-            return Err("That backup has too many log entries to restore.".to_string());
+            return Err(i18n::tr("backup.that_backup_has_too_many_log_entries_to_restore"));
         }
         for event in &child.events {
             if !valid_event_kind(&event.kind) {
-                return Err(format!("The backup contains an unknown log type: {}.", event.kind));
+                return Err(i18n::trf(
+                    "backup.the_backup_contains_an_unknown_log_type_kind",
+                    &[("kind", event.kind.clone())],
+                ));
             }
             if event.started_at <= 0 {
-                return Err("The backup contains a log with an invalid time.".to_string());
+                return Err(i18n::tr("backup.the_backup_contains_a_log_with_an_invalid_time"));
             }
             if let Some(end) = event.ended_at {
                 if end < event.started_at {
-                    return Err("The backup contains a log that ends before it starts.".to_string());
+                    return Err(i18n::tr("backup.the_backup_contains_a_log_that_ends_before_it_starts"));
                 }
             }
         }
@@ -373,7 +397,7 @@ pub async fn restore_snapshot(
                 .map(str::to_string)
                 .collect::<Vec<_>>(),
         )
-        .map_err(|_| "The backup has an invalid tracked-kinds setting.".to_string())?;
+        .map_err(|_| i18n::tr("backup.the_backup_has_an_invalid_tracked_kinds_setting"))?;
         conn.execute(
             "UPDATE families SET name = ?1, units = ?2, tracked_kinds = ?3 WHERE id = ?4",
             params![

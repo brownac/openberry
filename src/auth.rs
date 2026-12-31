@@ -1,3 +1,4 @@
+use crate::i18n;
 use argon2::password_hash::{
     rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
 };
@@ -27,12 +28,12 @@ pub fn normalize_role(raw: &str) -> Option<&'static str> {
     }
 }
 
-pub fn role_label(role: &str) -> &'static str {
-    match normalize_role(role) {
-        Some(ROLE_OWNER) => "Owner",
-        Some(ROLE_EDITOR) => "Editor",
-        _ => "View only",
-    }
+pub fn role_label(role: &str) -> String {
+    i18n::tr(match normalize_role(role) {
+        Some(ROLE_OWNER) => "role.owner",
+        Some(ROLE_EDITOR) => "role.editor",
+        _ => "role.viewer",
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -73,7 +74,7 @@ impl CurrentUser {
         matches!(self.role.as_str(), ROLE_OWNER | ROLE_EDITOR)
     }
 
-    pub fn role_label(&self) -> &'static str {
+    pub fn role_label(&self) -> String {
         role_label(&self.role)
     }
 }
@@ -89,7 +90,7 @@ pub fn hash_password(password: &str) -> Result<String, String> {
         .map(|hash| hash.to_string())
         .map_err(|err| {
             tracing::error!(error = %err, "password hashing failed");
-            "Could not create the account. Try again.".to_string()
+            i18n::tr("auth.could_not_create_the_account_try_again")
         })
 }
 
@@ -106,10 +107,10 @@ pub fn verify_password(password_hash: &str, password: &str) -> bool {
 pub fn validate_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Enter your name.".to_string());
+        return Err(i18n::tr("auth.enter_your_name"));
     }
     if name.chars().count() > 60 {
-        return Err("Name must be 60 characters or fewer.".to_string());
+        return Err(i18n::tr("auth.name_must_be_60_characters_or_fewer"));
     }
     Ok(name.to_string())
 }
@@ -117,10 +118,10 @@ pub fn validate_name(name: &str) -> Result<String, String> {
 pub fn validate_email(email: &str) -> Result<String, String> {
     let email = email.trim().to_lowercase();
     if email.is_empty() || email.len() > 254 || email.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
-        return Err("Enter a valid email address.".to_string());
+        return Err(i18n::tr("auth.enter_a_valid_email_address"));
     }
     let Some((local, domain)) = email.split_once('@') else {
-        return Err("Enter a valid email address.".to_string());
+        return Err(i18n::tr("auth.enter_a_valid_email_address"));
     };
     if local.is_empty()
         || domain.is_empty()
@@ -133,17 +134,17 @@ pub fn validate_email(email: &str) -> Result<String, String> {
         || local.contains("..")
         || domain.contains("..")
     {
-        return Err("Enter a valid email address.".to_string());
+        return Err(i18n::tr("auth.enter_a_valid_email_address"));
     }
     Ok(email)
 }
 
 pub fn validate_password(password: &str) -> Result<(), String> {
     if password.len() < 8 {
-        return Err("Password must be at least 8 characters.".to_string());
+        return Err(i18n::tr("auth.password_must_be_at_least_8_characters"));
     }
     if password.len() > 128 {
-        return Err("Password must be 128 characters or fewer.".to_string());
+        return Err(i18n::tr("auth.password_must_be_128_characters_or_fewer"));
     }
     Ok(())
 }
@@ -214,15 +215,15 @@ async fn family_id_by_code(conn: &Connection, code: &str) -> Result<Option<i64>,
         .await
         .map_err(|err| {
             tracing::error!(error = %err, "family lookup failed");
-            "Something went wrong. Try again.".to_string()
+            i18n::tr("common.something_went_wrong_try_again")
         })?;
     match rows.next().await.map_err(|err| {
         tracing::error!(error = %err, "family lookup failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })? {
         Some(row) => row.get::<i64>(0).map(Some).map_err(|err| {
             tracing::error!(error = %err, "family lookup row failed");
-            "Something went wrong. Try again.".to_string()
+            i18n::tr("common.something_went_wrong_try_again")
         }),
         None => Ok(None),
     }
@@ -252,7 +253,7 @@ async fn create_family(
             }
         }
     }
-    Err("Could not create a family. Try again.".to_string())
+    Err(i18n::tr("auth.could_not_create_a_family_try_again"))
 }
 
 pub(crate) async fn load_user_by_id_conn(
@@ -269,11 +270,11 @@ pub(crate) async fn load_user_by_id_conn(
         .await
         .map_err(|err| {
             tracing::error!(error = %err, "user lookup failed");
-            "Something went wrong. Try again.".to_string()
+            i18n::tr("common.something_went_wrong_try_again")
         })?;
     let Some(row) = rows.next().await.map_err(|err| {
         tracing::error!(error = %err, "user lookup failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })? else {
         return Ok(None);
     };
@@ -301,7 +302,7 @@ pub(crate) async fn load_user_by_id_conn(
 
 fn internal_user_error(err: libsql::Error) -> String {
     tracing::error!(error = %err, "user row read failed");
-    "Something went wrong. Try again.".to_string()
+    i18n::tr("common.something_went_wrong_try_again")
 }
 
 pub async fn signup(
@@ -317,7 +318,7 @@ pub async fn signup(
 
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
 
     let mut existing = conn
@@ -325,20 +326,20 @@ pub async fn signup(
         .await
         .map_err(internal_user_error)?;
     if existing.next().await.map_err(internal_user_error)?.is_some() {
-        return Err("An account with that email already exists.".to_string());
+        return Err(i18n::tr("auth.an_account_with_that_email_already_exists"));
     }
 
     let now = now_ts();
     let invite_trimmed = invite_input.trim();
     let (family_id, role) = if invite_trimmed.is_empty() {
-        let family_name = format!("{name}'s family");
+        let family_name = i18n::trf("auth.name_s_family", &[("name", name.to_string())]);
         (create_family(&conn, &family_name, now).await?.0, ROLE_OWNER)
     } else {
         let code = normalize_invite(invite_trimmed)
-            .ok_or_else(|| "Enter a valid invite code, like ABCD-EFGH.".to_string())?;
+            .ok_or_else(|| i18n::tr("auth.enter_a_valid_invite_code_like_abcd_efgh"))?;
         let family_id = family_id_by_code(&conn, &code)
             .await?
-            .ok_or_else(|| "That invite code was not found.".to_string())?;
+            .ok_or_else(|| i18n::tr("auth.that_invite_code_was_not_found"))?;
         (family_id, ROLE_EDITOR)
     };
 
@@ -354,22 +355,22 @@ pub async fn signup(
         let text = err.to_string().to_lowercase();
         tracing::warn!(error = %err, "user insert failed");
         if text.contains("unique") {
-            return Err("An account with that email already exists.".to_string());
+            return Err(i18n::tr("auth.an_account_with_that_email_already_exists"));
         }
-        return Err("Could not create the account. Try again.".to_string());
+        return Err(i18n::tr("auth.could_not_create_the_account_try_again"));
     }
 
     let user_id = conn.last_insert_rowid();
     load_user_by_id_conn(&conn, user_id)
         .await?
-        .ok_or_else(|| "Could not load the new account.".to_string())
+        .ok_or_else(|| i18n::tr("auth.could_not_load_the_new_account"))
 }
 
 pub async fn login(db: &Db, email: &str, password: &str) -> Result<CurrentUser, String> {
-    let email = validate_email(email).map_err(|_| "Email or password is incorrect.".to_string())?;
+    let email = validate_email(email).map_err(|_| i18n::tr("auth.email_or_password_is_incorrect"))?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
 
     let mut rows = conn
@@ -380,24 +381,24 @@ pub async fn login(db: &Db, email: &str, password: &str) -> Result<CurrentUser, 
         .await
         .map_err(internal_user_error)?;
     let Some(row) = rows.next().await.map_err(internal_user_error)? else {
-        return Err("Email or password is incorrect.".to_string());
+        return Err(i18n::tr("auth.email_or_password_is_incorrect"));
     };
     let user_id: i64 = row.get(0).map_err(internal_user_error)?;
     let password_hash: String = row.get(1).map_err(internal_user_error)?;
 
     if !verify_password(&password_hash, password) {
-        return Err("Email or password is incorrect.".to_string());
+        return Err(i18n::tr("auth.email_or_password_is_incorrect"));
     }
 
     load_user_by_id_conn(&conn, user_id)
         .await?
-        .ok_or_else(|| "Email or password is incorrect.".to_string())
+        .ok_or_else(|| i18n::tr("auth.email_or_password_is_incorrect"))
 }
 
 pub async fn create_session(db: &Db, user_id: i64) -> Result<String, String> {
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let token = format!(
         "{}{}",
@@ -414,7 +415,7 @@ pub async fn create_session(db: &Db, user_id: i64) -> Result<String, String> {
     .await
     .map_err(|err| {
         tracing::error!(error = %err, "session insert failed");
-        "Could not sign you in. Try again.".to_string()
+        i18n::tr("auth.could_not_sign_you_in_try_again")
     })?;
     let _ = conn
         .execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])
@@ -425,7 +426,7 @@ pub async fn create_session(db: &Db, user_id: i64) -> Result<String, String> {
 pub async fn delete_session(db: &Db, token: &str) -> Result<(), String> {
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     conn.execute("DELETE FROM sessions WHERE token = ?1", [token])
         .await
@@ -442,7 +443,7 @@ pub async fn current_user_from_headers(
     };
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let mut rows = conn
         .query(
@@ -461,17 +462,17 @@ pub async fn current_user_from_headers(
 
 pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Result<(), String> {
     let code = normalize_invite(invite_input.trim())
-        .ok_or_else(|| "Enter a valid invite code, like ABCD-EFGH.".to_string())?;
+        .ok_or_else(|| i18n::tr("auth.enter_a_valid_invite_code_like_abcd_efgh"))?;
     if code == user.invite_code {
-        return Err("You are already in that family.".to_string());
+        return Err(i18n::tr("auth.you_are_already_in_that_family"));
     }
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let family_id = family_id_by_code(&conn, &code)
         .await?
-        .ok_or_else(|| "That invite code was not found.".to_string())?;
+        .ok_or_else(|| i18n::tr("auth.that_invite_code_was_not_found"))?;
     let mut rows = conn
         .query(
             "SELECT
@@ -486,11 +487,11 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
         let other_owners: i64 = row.get(1).map_err(internal_user_error)?;
         if other_members == 0 {
             return Err(
-                "You are the only caregiver in this family. Delete your account if you want to leave this family instead of joining another one.".to_string(),
+                i18n::tr("auth.you_are_the_only_caregiver_in_this_family_delete_your_account_if_you_400a68"),
             );
         }
         if user.is_owner() && other_owners == 0 {
-            return Err("You are the last owner of this family. Make another caregiver an owner before joining another family.".to_string());
+            return Err(i18n::tr("auth.you_are_the_last_owner_of_this_family_make_another_caregiver_an_owner_62d36f"));
         }
     }
     // Joining another family starts as an editor; that family's owners can
@@ -526,7 +527,7 @@ pub async fn update_user_name(db: &Db, user: &CurrentUser, name: &str) -> Result
     let name = validate_name(name)?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     conn.execute(
         "UPDATE users SET name = ?1 WHERE id = ?2",
@@ -540,11 +541,11 @@ pub async fn update_user_name(db: &Db, user: &CurrentUser, name: &str) -> Result
 pub async fn update_family_name(db: &Db, user: &CurrentUser, name: &str) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 60 {
-        return Err("Family name must be 1-60 characters.".to_string());
+        return Err(i18n::tr("auth.family_name_must_be_1_60_characters"));
     }
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     conn.execute(
         "UPDATE families SET name = ?1 WHERE id = ?2",
@@ -558,11 +559,11 @@ pub async fn update_family_name(db: &Db, user: &CurrentUser, name: &str) -> Resu
 pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<(), String> {
     let units = match units {
         "metric" | "imperial" => units,
-        _ => return Err("Choose a valid unit system.".to_string()),
+        _ => return Err(i18n::tr("auth.choose_a_valid_unit_system")),
     };
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     conn.execute(
         "UPDATE families SET units = ?1 WHERE id = ?2",
@@ -575,12 +576,12 @@ pub async fn update_units(db: &Db, user: &CurrentUser, units: &str) -> Result<()
 
 pub async fn update_day_start_hour(db: &Db, user: &CurrentUser, hour: i64) -> Result<u32, String> {
     if !(0..=6).contains(&hour) {
-        return Err("Choose a valid day start time.".to_string());
+        return Err(i18n::tr("auth.choose_a_valid_day_start_time"));
     }
     let normalized = db::normalize_day_start_hour(hour);
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     db::set_family_day_start_hour(&conn, user.family_id, normalized)
         .await
@@ -592,11 +593,11 @@ pub async fn update_day_start_hour(db: &Db, user: &CurrentUser, hour: i64) -> Re
 /// and must differ from the current one.
 pub fn validate_password_change(current_password: &str, new_password: &str) -> Result<(), String> {
     if current_password.is_empty() {
-        return Err("Enter your current password.".to_string());
+        return Err(i18n::tr("auth.enter_your_current_password"));
     }
     validate_password(new_password)?;
     if new_password == current_password {
-        return Err("Choose a new password that is different from the current one.".to_string());
+        return Err(i18n::tr("auth.choose_a_new_password_that_is_different_from_the_current_one"));
     }
     Ok(())
 }
@@ -614,7 +615,7 @@ pub async fn update_password(
     validate_password_change(current_password, new_password)?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let mut rows = conn
         .query(
@@ -624,11 +625,11 @@ pub async fn update_password(
         .await
         .map_err(internal_user_error)?;
     let Some(row) = rows.next().await.map_err(internal_user_error)? else {
-        return Err("Account not found.".to_string());
+        return Err(i18n::tr("common.account_not_found"));
     };
     let current_hash: String = row.get(0).map_err(internal_user_error)?;
     if !verify_password(&current_hash, current_password) {
-        return Err("Current password is incorrect.".to_string());
+        return Err(i18n::tr("auth.current_password_is_incorrect"));
     }
     let new_hash = hash_password(new_password)?;
     conn.execute(
@@ -658,7 +659,7 @@ pub async fn update_password(
 /// Validates the password confirmation for account deletion.
 pub fn validate_account_delete(password: &str) -> Result<(), String> {
     if password.is_empty() {
-        return Err("Enter your password to delete your account.".to_string());
+        return Err(i18n::tr("auth.enter_your_password_to_delete_your_account"));
     }
     Ok(())
 }
@@ -691,7 +692,7 @@ pub async fn delete_account(
     validate_account_delete(password)?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let mut rows = conn
         .query(
@@ -701,11 +702,11 @@ pub async fn delete_account(
         .await
         .map_err(internal_user_error)?;
     let Some(row) = rows.next().await.map_err(internal_user_error)? else {
-        return Err("Account not found.".to_string());
+        return Err(i18n::tr("common.account_not_found"));
     };
     let password_hash: String = row.get(0).map_err(internal_user_error)?;
     if !verify_password(&password_hash, password) {
-        return Err("Password is incorrect.".to_string());
+        return Err(i18n::tr("auth.password_is_incorrect"));
     }
     let mut count_rows = conn
         .query(
@@ -788,7 +789,7 @@ async fn replacement_member_id(
         .map_err(internal_user_error)?;
     match rows.next().await.map_err(internal_user_error)? {
         Some(row) => row.get::<i64>(0).map_err(internal_user_error),
-        None => Err("A family needs at least one caregiver.".to_string()),
+        None => Err(i18n::tr("auth.a_family_needs_at_least_one_caregiver")),
     }
 }
 
@@ -871,15 +872,15 @@ pub async fn update_member_role(
     role_raw: &str,
 ) -> Result<(), String> {
     if !actor.is_owner() {
-        return Err("Only a family owner can change roles.".to_string());
+        return Err(i18n::tr("auth.only_a_family_owner_can_change_roles"));
     }
-    let role = normalize_role(role_raw).ok_or_else(|| "Choose a valid role.".to_string())?;
+    let role = normalize_role(role_raw).ok_or_else(|| i18n::tr("auth.choose_a_valid_role"))?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let Some(current) = member_role(&conn, actor.family_id, member_id).await? else {
-        return Err("That caregiver was not found in this family.".to_string());
+        return Err(i18n::tr("auth.that_caregiver_was_not_found_in_this_family"));
     };
     let current = normalize_role(&current).unwrap_or(ROLE_VIEWER);
     if current == role {
@@ -887,7 +888,7 @@ pub async fn update_member_role(
     }
     if current == ROLE_OWNER && role != ROLE_OWNER {
         if other_owner_count(&conn, actor.family_id, member_id).await? == 0 {
-            return Err("A family needs at least one owner. Make another caregiver an owner first.".to_string());
+            return Err(i18n::tr("auth.a_family_needs_at_least_one_owner_make_another_caregiver_an_owner_first"));
         }
     }
     conn.execute(
@@ -903,21 +904,21 @@ pub async fn update_member_role(
 /// connected apps and push devices are deleted; the family and its logs stay.
 pub async fn remove_member(db: &Db, actor: &CurrentUser, member_id: i64) -> Result<(), String> {
     if !actor.is_owner() {
-        return Err("Only a family owner can remove caregivers.".to_string());
+        return Err(i18n::tr("auth.only_a_family_owner_can_remove_caregivers"));
     }
     if member_id == actor.id {
-        return Err("Use Delete account to remove your own account.".to_string());
+        return Err(i18n::tr("auth.use_delete_account_to_remove_your_own_account"));
     }
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     let Some(current) = member_role(&conn, actor.family_id, member_id).await? else {
-        return Err("That caregiver was not found in this family.".to_string());
+        return Err(i18n::tr("auth.that_caregiver_was_not_found_in_this_family"));
     };
     if normalize_role(&current) == Some(ROLE_OWNER) {
         if other_owner_count(&conn, actor.family_id, member_id).await? == 0 {
-            return Err("A family needs at least one owner. Make another caregiver an owner first.".to_string());
+            return Err(i18n::tr("auth.a_family_needs_at_least_one_owner_make_another_caregiver_an_owner_first"));
         }
     }
     delete_user_account_rows(&conn, member_id, actor.id).await?;
@@ -932,7 +933,7 @@ pub async fn update_tracked_kinds(
     let stored = db::format_tracked_kinds(kinds)?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
-        "Something went wrong. Try again.".to_string()
+        i18n::tr("common.something_went_wrong_try_again")
     })?;
     conn.execute(
         "UPDATE families SET tracked_kinds = ?1 WHERE id = ?2",
@@ -961,7 +962,7 @@ mod tests {
             email: "a@example.com".to_string(),
             role: ROLE_VIEWER.to_string(),
             family_name: "F".to_string(),
-            invite_code: "ABCD-EFGH".to_string(),
+            invite_code: i18n::tr("auth.abcd_efgh"),
             units: "metric".to_string(),
             tracked_kinds: Vec::new(),
             day_start_hour: 0,
@@ -979,8 +980,8 @@ mod tests {
 
     #[test]
     fn invite_codes_are_normalized() {
-        assert_eq!(normalize_invite("abcd-efgh"), Some("ABCD-EFGH".to_string()));
-        assert_eq!(normalize_invite(" ABCD EFGH "), Some("ABCD-EFGH".to_string()));
+        assert_eq!(normalize_invite("abcd-efgh"), Some(i18n::tr("auth.abcd_efgh")));
+        assert_eq!(normalize_invite(" ABCD EFGH "), Some(i18n::tr("auth.abcd_efgh")));
         assert_eq!(normalize_invite("short"), None);
     }
 

@@ -9,23 +9,23 @@
     <div class="empty-art" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </div>
-    <h1>{% if can_write %}Add your child{% else %}No child yet{% endif %}</h1>
+    <h1>{% if can_write %}{{ t("home.add_your_child") }}{% else %}{{ t("home.no_child_yet") }}{% endif %}</h1>
     {% if can_write %}
-    <p class="page-sub">We need a name and a birth date. Once you've logged a few sleeps, SweetSpot estimates nap times from them.</p>
+    <p class="page-sub">{{ t("home.we_need_a_name_and_a_birth_date_once_you_ve_logged_a_few_sleeps_8a06a9") }}</p>
     {% if child_error %}<div class="alert alert-error" role="alert">{{ child_error }}</div>{% endif %}
     <form class="card form-card child-form" method="post" action="/children">
       <input type="hidden" name="next" value="/app">
-      <label>Child's name
-        <input type="text" name="name" required maxlength="40" placeholder="e.g. Berry" autocomplete="off" autofocus>
+      <label>{{ t("home.child_s_name") }}
+        <input type="text" name="name" required maxlength="40" placeholder="{{ t("common.e_g_berry") }}" autocomplete="off" autofocus>
       </label>
-      <label>Birth date
+      <label>{{ t("common.birth_date") }}
         <input type="date" name="birth_date" required max="{{ today_date }}">
       </label>
-      <button type="submit" class="btn btn-primary btn-block">Add child</button>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("common.add_child") }}</button>
     </form>
-    <p class="fine">You can add more children and invite caregivers later in <a href="/settings">Settings</a>.</p>
+    <p class="fine">{{ t("home.you_can_add_more_children_and_invite_caregivers_later_in") }} <a href="/settings">{{ t("common.settings") }}</a>.</p>
     {% else %}
-    <p class="page-sub">Ask a family owner to add a child profile.</p>
+    <p class="page-sub">{{ t("home.ask_a_family_owner_to_add_a_child_profile") }}</p>
     {% endif %}
   </section>
 {% endif %}

@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 function b64urlToBuffer(value: string): ArrayBuffer {
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
   const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
@@ -85,7 +87,7 @@ async function postJson(url: string, body: any): Promise<any> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.ok === false) {
-    throw new Error(data.message || "Something went wrong. Try again.");
+    throw new Error(data.message || t("common.something_went_wrong_try_again"));
   }
   return data;
 }
@@ -106,27 +108,27 @@ async function handleRegister(): Promise<void> {
   const nameInput = document.getElementById("passkey-new-name") as HTMLInputElement | null;
   if (!btn) return;
   if (!webauthnAvailable()) {
-    setStatus(status, "Passkeys are not supported in this browser.", true);
+    setStatus(status, t("passkeys.passkeys_are_not_supported_in_this_browser"), true);
     return;
   }
   btn.disabled = true;
-  setStatus(status, "Waiting for your device…");
+  setStatus(status, t("passkeys.waiting_for_your_device"));
   try {
     const start = await postJson("/settings/passkeys/register/start", {});
     const created = (await navigator.credentials.create(credentialCreationOptions(start.options))) as PublicKeyCredential | null;
-    if (!created) throw new Error("Passkey registration was cancelled.");
+    if (!created) throw new Error(t("passkeys.passkey_registration_was_cancelled"));
     const name = (nameInput?.value || "").trim();
     await postJson("/settings/passkeys/register/finish", {
       token: start.token,
       name: name || null,
       credential: serializeRegistrationCredential(created),
     });
-    setStatus(status, "Passkey saved. Reloading…");
+    setStatus(status, t("passkeys.passkey_saved_reloading"));
     window.location.reload();
   } catch (err: any) {
     const message = err?.name === "NotAllowedError"
-      ? "Passkey registration was cancelled or timed out."
-      : (err?.message || "Could not register passkey.");
+      ? t("passkeys.passkey_registration_was_cancelled_or_timed_out")
+      : (err?.message || t("passkeys.could_not_register_passkey"));
     setStatus(status, message, true);
   } finally {
     btn.disabled = false;
@@ -138,25 +140,25 @@ async function handleLogin(): Promise<void> {
   const status = document.getElementById("passkey-login-status");
   if (!btn) return;
   if (!webauthnAvailable()) {
-    setStatus(status, "Passkeys are not supported in this browser.", true);
+    setStatus(status, t("passkeys.passkeys_are_not_supported_in_this_browser"), true);
     return;
   }
   btn.disabled = true;
-  setStatus(status, "Waiting for your passkey…");
+  setStatus(status, t("passkeys.waiting_for_your_passkey"));
   try {
     const start = await postJson("/login/passkey/start", {});
     const got = (await navigator.credentials.get(credentialRequestOptions(start.options))) as PublicKeyCredential | null;
-    if (!got) throw new Error("Passkey sign-in was cancelled.");
+    if (!got) throw new Error(t("passkeys.passkey_sign_in_was_cancelled"));
     const finish = await postJson("/login/passkey/finish", {
       token: start.token,
       credential: serializeAuthenticationCredential(got),
     });
-    setStatus(status, "Signed in. Redirecting…");
+    setStatus(status, t("passkeys.signed_in_redirecting"));
     window.location.assign(finish.redirect || "/app");
   } catch (err: any) {
     const message = err?.name === "NotAllowedError"
-      ? "Passkey sign-in was cancelled or timed out."
-      : (err?.message || "Could not sign in with passkey.");
+      ? t("passkeys.passkey_sign_in_was_cancelled_or_timed_out")
+      : (err?.message || t("passkeys.could_not_sign_in_with_passkey"));
     setStatus(status, message, true);
   } finally {
     btn.disabled = false;
@@ -172,7 +174,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginBtn.addEventListener("click", () => { void handleLogin(); });
     if (!webauthnAvailable()) {
       (loginBtn as HTMLButtonElement).disabled = true;
-      setStatus(document.getElementById("passkey-login-status"), "Passkeys are not supported in this browser.", true);
+      setStatus(document.getElementById("passkey-login-status"), t("passkeys.passkeys_are_not_supported_in_this_browser"), true);
     }
   }
 });

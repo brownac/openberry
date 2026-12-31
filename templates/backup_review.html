@@ -3,8 +3,8 @@
 {% block app_content %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Restore backup</span>
-    <h1>Review this backup</h1>
+    <span class="eyebrow">{{ t("backup.restore_backup") }}</span>
+    <h1>{{ t("backup.review_this_backup") }}</h1>
     <p class="page-sub">{{ review.family_name }} · {{ review.units_label }}</p>
   </div>
 </div>
@@ -12,28 +12,28 @@
 {% if review.error %}<div class="alert alert-error" role="alert">{{ review.error }}</div>{% endif %}
 <p class="page-sub">{{ review.ttl_note }}</p>
 
-<section class="summary-grid" aria-label="Backup summary">
+<section class="summary-grid" aria-label="{{ t("backup.backup_summary") }}">
   <div class="summary-card">
-    <span class="today-label">Children</span>
+    <span class="today-label">{{ t("common.children") }}</span>
     <strong>{{ review.child_count }}</strong>
-    <small>from the backup</small>
+    <small>{{ t("backup.from_the_backup") }}</small>
   </div>
   <div class="summary-card">
-    <span class="today-label">Log entries</span>
+    <span class="today-label">{{ t("backup.log_entries") }}</span>
     <strong>{{ review.event_count }}</strong>
-    <small>from the backup</small>
+    <small>{{ t("backup.from_the_backup") }}</small>
   </div>
   <div class="summary-card">
-    <span class="today-label">Current children</span>
+    <span class="today-label">{{ t("backup.current_children") }}</span>
     <strong>{{ review.current_children }}</strong>
-    <small>will be replaced</small>
+    <small>{{ t("backup.will_be_replaced") }}</small>
   </div>
 </section>
 
 <section class="card">
   <div class="card-head">
-    <h2>What is in the backup</h2>
-    <span>{{ review.child_count }} {% if review.child_count == 1 %}child{% else %}children{% endif %}</span>
+    <h2>{{ t("backup.what_is_in_the_backup") }}</h2>
+    <span>{{ tn("backup.count_child", review.child_count) }}</span>
   </div>
   {% if review.children %}
   <ul class="member-list">
@@ -41,32 +41,32 @@
     <li>
       <span>
         <strong>{{ child.name }}</strong>
-        <small>Born {{ child.birth_date }} · {{ child.event_count }} log {% if child.event_count == 1 %}entry{% else %}entries{% endif %}</small>
+        <small>{{ t("backup.born_date", date=child.birth_date) }} · {{ tn("backup.count_log_entry", child.event_count) }}</small>
       </span>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty-note">This backup has no children. Restoring it will remove all children and logs from this family.</p>
+  <p class="empty-note">{{ t("backup.this_backup_has_no_children_restoring_it_will_remove_all_children_and_b4407f") }}</p>
   {% endif %}
-  <p class="field-hint">Family name, units and tracked activities are restored too. Caregiver accounts, sessions, push devices, AI connections and invite codes are not changed.</p>
+  <p class="field-hint">{{ t("backup.family_name_units_and_tracked_activities_are_restored_too_caregiver_17b85d") }}</p>
 </section>
 
 <section class="card">
   <div class="card-head">
-    <h2>Confirm restore</h2>
-    <span>Replaces current data</span>
+    <h2>{{ t("backup.confirm_restore") }}</h2>
+    <span>{{ t("backup.replaces_current_data") }}</span>
   </div>
-  <p class="field-hint danger-hint">Restoring replaces all children, log entries and family settings in this family. This cannot be undone unless you have another backup.</p>
+  <p class="field-hint danger-hint">{{ t("backup.restoring_replaces_all_children_log_entries_and_family_settings_in_e91f28") }}</p>
   <form method="post" action="/settings/backup/restore" class="inline-form">
     <input type="hidden" name="token" value="{{ review.token }}">
-    <label>Your current password
+    <label>{{ t("backup.your_current_password") }}
       <input type="password" name="password" required autocomplete="current-password">
     </label>
-    <label class="push-check"><input type="checkbox" name="confirm" value="1" required> <span>I understand this replaces all children, logs and family settings.</span></label>
+    <label class="push-check"><input type="checkbox" name="confirm" value="1" required> <span>{{ t("backup.i_understand_this_replaces_all_children_logs_and_family_settings") }}</span></label>
     <div class="review-actions">
-      <a class="btn btn-ghost" href="/settings#tracking">Cancel</a>
-      <button type="submit" class="btn btn-danger">Replace with this backup</button>
+      <a class="btn btn-ghost" href="/settings#tracking">{{ t("backup.cancel") }}</a>
+      <button type="submit" class="btn btn-danger">{{ t("backup.replace_with_this_backup") }}</button>
     </div>
   </form>
 </section>

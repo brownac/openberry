@@ -12,6 +12,7 @@ use serde::Serialize;
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
@@ -31,18 +32,37 @@ fn build_insights_summary_text(
     sleep_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
-    lines.push(format!("👶 {child_name} — Last 7 days ({age_label})"));
+    lines.push(i18n::trf(
+        "insights.child_last_7_days_age",
+        &[("child", child_name.to_string()), ("age", age_label.to_string())],
+    ));
     for card in cards {
-        lines.push(format!("• {}: {} ({})", card.label, card.value, card.hint));
+        lines.push(i18n::trf(
+            "insights.label_value_hint",
+            &[
+                ("label", card.label.clone()),
+                ("value", card.value.clone()),
+                ("hint", card.hint.clone()),
+            ],
+        ));
     }
     if sleep_enabled && !week_sleep_total.is_empty() {
-        lines.push(format!("😴 Sleep week: {week_sleep_total} total · {week_sleep_avg} avg/day"));
+        lines.push(i18n::trf(
+            "insights.sleep_week_total_total_avg_avg_day",
+            &[
+                ("total", week_sleep_total.to_string()),
+                ("avg", week_sleep_avg.to_string()),
+            ],
+        ));
     }
     if sleep_enabled && !sleep_goal_line.is_empty() {
-        lines.push(format!("🌙 Sleep goal (7-day avg): {sleep_goal_line}"));
+        lines.push(i18n::trf(
+            "insights.sleep_goal_7_day_avg_goal",
+            &[("goal", sleep_goal_line.to_string())],
+        ));
     }
     if lines.len() == 1 {
-        lines.push("No tracked insights yet.".to_string());
+        lines.push(i18n::tr("insights.no_tracked_insights_yet"));
     }
     lines.join("\n")
 }
@@ -246,7 +266,7 @@ pub(super) async fn render_insights_page(
         None => None,
     };
     let ctx = context! {
-        title => "Insights",
+        title => "common.insights",
         active_nav => "insights",
         user => Serde(user),
         children => Serde(views),

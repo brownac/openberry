@@ -11,24 +11,24 @@
     <span>OpenBerry</span>
   </a>
   <section class="auth-card card">
-    <h1>Sign in</h1>
+    <h1>{{ t("auth.sign_in") }}</h1>
     {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login" class="auth-form">
-      <label>Email
+      <label>{{ t("auth.email") }}
         <input type="email" name="email" value="{{ email }}" required autocomplete="email" autofocus>
       </label>
-      <label>Password
+      <label>{{ t("common.password") }}
         <input type="password" name="password" required minlength="8" autocomplete="current-password">
       </label>
-      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("auth.sign_in") }}</button>
     </form>
-    <div class="auth-divider"><span>or</span></div>
+    <div class="auth-divider"><span>{{ t("common.or") }}</span></div>
     <div class="passkey-login">
-      <button type="button" class="btn btn-secondary btn-block" id="passkey-login-btn">Sign in with a passkey</button>
+      <button type="button" class="btn btn-secondary btn-block" id="passkey-login-btn">{{ t("auth.sign_in_with_a_passkey") }}</button>
       <p class="field-hint" id="passkey-login-status" role="status" aria-live="polite"></p>
     </div>
-    <p class="auth-switch">New to OpenBerry? <a href="/signup">Create an account</a></p>
+    <p class="auth-switch">{{ t("auth.new_to_openberry") }} <a href="/signup">{{ t("auth.create_an_account") }}</a></p>
   </section>
-  <p class="fine auth-fine">Independent clone built with Rust, htmx and Turso.</p>
+  <p class="fine auth-fine">{{ t("auth.independent_clone_built_with_rust_htmx_and_turso") }}</p>
 </main>
 {% endblock %}

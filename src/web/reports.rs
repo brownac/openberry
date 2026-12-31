@@ -13,6 +13,7 @@ use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
 use super::insights::build_insights_view;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
@@ -92,70 +93,125 @@ fn build_summary_text(
     feed_goal_line: &str,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
-    lines.push(format!("👶 {} — {}", child_name, format_date_long(date)));
+    lines.push(i18n::trf(
+        "reports.child_date",
+        &[("child", child_name.to_string()), ("date", format_date_long(date))],
+    ));
 
     let mut totals: Vec<String> = Vec::new();
     if tracking.sleep {
-        totals.push(format!("😴 Sleep: {} ({})", summary.sleep, summary.sleep_hint));
+        totals.push(i18n::trf(
+            "common.sleep_value_hint",
+            &[
+                ("value", summary.sleep.clone()),
+                ("hint", summary.sleep_hint.clone()),
+            ],
+        ));
         if !sleep_goal_line.is_empty() {
-            totals.push(format!("🌙 Goal: {sleep_goal_line}"));
+            totals.push(i18n::trf(
+                "common.goal_goal",
+                &[("goal", sleep_goal_line.to_string())],
+            ));
         }
     }
     if tracking.feeds {
-        totals.push(format!("🍼 Feeds: {} ({})", summary.feeds, summary.feeds_hint));
+        totals.push(i18n::trf(
+            "common.feeds_value_hint",
+            &[
+                ("value", summary.feeds.clone()),
+                ("hint", summary.feeds_hint.clone()),
+            ],
+        ));
         if !feed_goal_line.is_empty() {
-            totals.push(format!("🍼 Bottle goal: {feed_goal_line}"));
+            totals.push(i18n::trf(
+                "common.bottle_goal_goal",
+                &[("goal", feed_goal_line.to_string())],
+            ));
         }
     }
     if tracking.diaper {
-        totals.push(format!("🧷 Diapers: {} ({})", summary.diapers, summary.diapers_hint));
+        totals.push(i18n::trf(
+            "common.diapers_value_hint",
+            &[
+                ("value", summary.diapers.clone()),
+                ("hint", summary.diapers_hint.clone()),
+            ],
+        ));
     }
     if tracking.pumping {
-        totals.push(format!(
-            "🥛 Pumping: {} ({})",
-            summary.pumping, summary.pumping_hint
+        totals.push(i18n::trf(
+            "common.pumping_value_hint",
+            &[
+                ("value", summary.pumping.clone()),
+                ("hint", summary.pumping_hint.clone()),
+            ],
         ));
     }
     if tracking.solids {
-        totals.push(format!("🥣 Solids: {} ({})", summary.solids, summary.solids_hint));
+        totals.push(i18n::trf(
+            "common.solids_value_hint",
+            &[
+                ("value", summary.solids.clone()),
+                ("hint", summary.solids_hint.clone()),
+            ],
+        ));
     }
     if tracking.medicine {
-        totals.push(format!(
-            "💊 Medicine: {} ({})",
-            summary.medicines, summary.medicines_hint
+        totals.push(i18n::trf(
+            "common.medicine_value_hint",
+            &[
+                ("value", summary.medicines.clone()),
+                ("hint", summary.medicines_hint.clone()),
+            ],
         ));
     }
     if tracking.temperature {
-        totals.push(format!(
-            "🌡️ Temperature: {} ({})",
-            summary.temperature, summary.temperature_hint
+        totals.push(i18n::trf(
+            "common.temperature_value_hint",
+            &[
+                ("value", summary.temperature.clone()),
+                ("hint", summary.temperature_hint.clone()),
+            ],
         ));
     }
     if !totals.is_empty() {
         lines.push(String::new());
         lines.extend(totals);
     } else if !tracking.any {
-        lines.push("No trackers enabled.".to_string());
+        lines.push(i18n::tr("common.no_trackers_enabled"));
     }
 
     if !day_events_asc.is_empty() {
         lines.push(String::new());
-        lines.push(format!("📋 Logs ({}):", day_events_asc.len()));
+        lines.push(i18n::trf(
+            "reports.logs_count",
+            &[("count", day_events_asc.len().to_string())],
+        ));
         for event in day_events_asc {
             let view = event_view(event, offset, now, metric, birth_date, None);
-            let mut line = format!("- {}  {}  {}", view.when_label, view.title, view.summary);
+            let mut line = i18n::trf(
+                "reports.when_title_summary",
+                &[
+                    ("when", view.when_label.clone()),
+                    ("title", view.title.clone()),
+                    ("summary", view.summary.clone()),
+                ],
+            );
             if event.kind == "milestone" && !view.age_at.is_empty() {
-                line.push_str(&format!(" ({})", view.age_at));
+                line.push_str(&i18n::trf(
+                    "reports.age",
+                    &[("age", view.age_at.clone())],
+                ));
             }
             if !view.note.is_empty() {
                 let note = view.note.replace("\r\n", " ").replace(['\n', '\r'], " ");
-                line.push_str(&format!(" — Note: {}", note));
+                line.push_str(&i18n::trf("reports.note_note", &[("note", note)]));
             }
             lines.push(line);
         }
     } else {
         lines.push(String::new());
-        lines.push("No logs for this day.".to_string());
+        lines.push(i18n::tr("reports.no_logs_for_this_day"));
     }
 
     lines.join("\n")
@@ -163,14 +219,15 @@ fn build_summary_text(
 
 fn format_avg_per_day(total: i64, days: i64) -> String {
     if days <= 0 {
-        return "0/day".to_string();
+        return i18n::tr("reports.0_day");
     }
     let avg = total as f64 / days as f64;
-    if (avg - avg.round()).abs() < 0.05 {
-        format!("{:.0}/day", avg)
+    let value = if (avg - avg.round()).abs() < 0.05 {
+        format!("{:.0}", avg)
     } else {
-        format!("{:.1}/day", avg)
-    }
+        format!("{:.1}", avg)
+    };
+    i18n::trf("reports.value_day", &[("value", value)])
 }
 
 fn week_feed_totals(
@@ -451,11 +508,17 @@ pub(crate) async fn build_reports_view(
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
-        format!("Today · {date_short}")
+        i18n::trf("reports.today_date", &[("date", date_short)])
     } else if selected_date + Duration::days(1) == today_for_age {
-        format!("Yesterday · {date_short}")
+        i18n::trf("reports.yesterday_date", &[("date", date_short)])
     } else {
-        format!("{} · {date_short}", selected_date.format("%a"))
+        i18n::trf(
+            "reports.weekday_date",
+            &[
+                ("weekday", domain::format_weekday_short(selected_date)),
+                ("date", date_short),
+            ],
+        )
     };
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
@@ -620,7 +683,7 @@ async fn render_reports_page(
     }
     let print_requested = matches!(print_raw, Some("1") | Some("true"));
     let ctx = context! {
-        title => "Reports",
+        title => "common.reports",
         active_nav => "reports",
         user => Serde(user),
         children => Serde(views),
@@ -675,7 +738,7 @@ async fn render_reports_export_page(
         None => None,
     };
     let ctx = context! {
-        title => "Export & share",
+        title => "common.export_and_share",
         active_nav => "reports",
         user => Serde(user),
         children => Serde(views),
@@ -1254,7 +1317,11 @@ pub(crate) async fn build_visit_summary_view(
         let day_sleep_secs = domain::sleep_secs_in_range(&tracked, day_start, day_end, now);
         sleep_total_secs += day_sleep_secs;
 
-        let date_short = date.format("%a, %b %-d").to_string();
+        let date_short = format!(
+            "{}, {}",
+            domain::format_weekday_short(date),
+            domain::format_date_short(date)
+        );
         days.push(VisitDayRow {
             date: date.format("%Y-%m-%d").to_string(),
             date_label: date_short,
@@ -1297,14 +1364,27 @@ pub(crate) async fn build_visit_summary_view(
         }
         let last = *temp_values.last().unwrap();
         if (min - max).abs() < 0.01 {
-            format!("{} ({} reading{})", domain::temperature_text(last, metric), temp_count, if temp_count == 1 { "" } else { "s" })
+            let value = domain::temperature_text(last, metric);
+            if temp_count == 1 {
+                i18n::trf(
+                    "reports.value_count_reading",
+                    &[("value", value), ("count", "1".to_string())],
+                )
+            } else {
+                i18n::trf(
+                    "reports.value_count_readings",
+                    &[("value", value), ("count", temp_count.to_string())],
+                )
+            }
         } else {
-            format!(
-                "last {} · range {}–{} ({} readings)",
-                domain::temperature_text(last, metric),
-                domain::temperature_text(min, metric),
-                domain::temperature_text(max, metric),
-                temp_count
+            i18n::trf(
+                "reports.last_last_range_min_max_count_readings",
+                &[
+                    ("last", domain::temperature_text(last, metric)),
+                    ("min", domain::temperature_text(min, metric)),
+                    ("max", domain::temperature_text(max, metric)),
+                    ("count", temp_count.to_string()),
+                ],
             )
         }
     };
@@ -1326,13 +1406,24 @@ pub(crate) async fn build_visit_summary_view(
         || growth_count > 0
         || milestone_count > 0;
 
-    let range_label = format!(
-        "{} – {} ({} day{})",
-        start_date.format("%b %-d, %Y"),
-        end_date.format("%b %-d, %Y"),
-        range_days,
-        if range_days == 1 { "" } else { "s" }
-    );
+    let range_label = if range_days == 1 {
+        i18n::trf(
+            "reports.start_end_1_day",
+            &[
+                ("start", domain::format_date_month_day_year(start_date)),
+                ("end", domain::format_date_month_day_year(end_date)),
+            ],
+        )
+    } else {
+        i18n::trf(
+            "reports.start_end_count_days",
+            &[
+                ("start", domain::format_date_month_day_year(start_date)),
+                ("end", domain::format_date_month_day_year(end_date)),
+                ("count", range_days.to_string()),
+            ],
+        )
+    };
 
     let generated_at = domain::format_local_input(now, offset);
     let age_label = domain::age_label(&child.birth_date, today);
@@ -1431,60 +1522,126 @@ fn build_visit_summary_text(
     milestone_count: i64,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
-    lines.push(format!("Pediatrician visit summary — {child_name}"));
-    lines.push(format!("Age: {age_label}"));
+    lines.push(i18n::trf(
+        "reports.pediatrician_visit_summary_child",
+        &[("child", child_name.to_string())],
+    ));
+    lines.push(i18n::trf("reports.age_age", &[("age", age_label.to_string())]));
     lines.push(range_label.to_string());
     lines.push(String::new());
     if tracking.sleep {
         let longest = if sleep_longest.is_empty() || sleep_longest == "0m" {
             String::new()
         } else {
-            format!(" · Longest stretch {sleep_longest}")
+            i18n::trf(
+                "reports.longest_stretch_duration",
+                &[("duration", sleep_longest.to_string())],
+            )
         };
-        lines.push(format!("Sleep: {sleep_total} total ({sleep_avg} avg/day{longest})"));
+        lines.push(i18n::trf(
+            "reports.sleep_total_total_avg_avg_day_longest",
+            &[
+                ("total", sleep_total.to_string()),
+                ("avg", sleep_avg.to_string()),
+                ("longest", longest),
+            ],
+        ));
         if !sleep_goal_line.is_empty() {
-            lines.push(format!("Sleep goal: {sleep_goal_line}"));
+            lines.push(i18n::trf(
+                "reports.sleep_goal_goal",
+                &[("goal", sleep_goal_line.to_string())],
+            ));
         }
     }
     if tracking.feeds {
-        let mut feed_line = format!("Feeds: {feed_total} total ({feed_avg})");
+        let mut feed_line = i18n::trf(
+            "reports.feeds_count_total_avg",
+            &[
+                ("count", feed_total.to_string()),
+                ("avg", feed_avg.to_string()),
+            ],
+        );
         if tracking.nursing {
-            feed_line.push_str(&format!(" · Nursing {nursing_total}"));
+            feed_line.push_str(&i18n::trf(
+                "reports.nursing_duration",
+                &[("duration", nursing_total.to_string())],
+            ));
         }
         if tracking.bottle {
-            feed_line.push_str(&format!(" · Bottle {bottle_total}"));
+            feed_line.push_str(&i18n::trf(
+                "reports.bottle_amount",
+                &[("amount", bottle_total.to_string())],
+            ));
         }
         lines.push(feed_line);
     }
     if tracking.diaper {
-        lines.push(format!("Diapers: {diaper_total} total ({diaper_avg})"));
+        lines.push(i18n::trf(
+            "reports.diapers_count_total_avg",
+            &[
+                ("count", diaper_total.to_string()),
+                ("avg", diaper_avg.to_string()),
+            ],
+        ));
     }
     if tracking.pumping {
-        let vol = if pumping_volume.is_empty() { String::new() } else { format!(" ({pumping_volume})") };
-        lines.push(format!("Pumping: {pumping_total} session(s){vol}"));
+        let vol = if pumping_volume.is_empty() {
+            String::new()
+        } else {
+            i18n::trf("reports.volume", &[("volume", pumping_volume.to_string())])
+        };
+        lines.push(i18n::trf(
+            "reports.pumping_count_session_s_vol",
+            &[
+                ("count", pumping_total.to_string()),
+                ("vol", vol),
+            ],
+        ));
     }
     if tracking.solids {
-        lines.push(format!("Solids: {solids_total}"));
+        lines.push(i18n::trf(
+            "reports.solids_count",
+            &[("count", solids_total.to_string())],
+        ));
     }
     if tracking.medicine {
-        let names = if medicine_names.is_empty() { String::new() } else { format!(" [{}]", medicine_names.join(", ")) };
-        lines.push(format!("Medicines: {medicine_total}{names}"));
+        let names = if medicine_names.is_empty() {
+            String::new()
+        } else {
+            i18n::trf(
+                "reports.names",
+                &[("names", medicine_names.join(", "))],
+            )
+        };
+        lines.push(i18n::trf(
+            "reports.medicines_count_names",
+            &[("count", medicine_total.to_string()), ("names", names)],
+        ));
     }
     if tracking.temperature {
         if temp_count > 0 {
-            lines.push(format!("Temperatures: {temp_summary}"));
+            lines.push(i18n::trf(
+                "reports.temperatures_summary",
+                &[("summary", temp_summary.to_string())],
+            ));
         } else {
-            lines.push("Temperatures: none recorded".to_string());
+            lines.push(i18n::tr("reports.temperatures_none_recorded"));
         }
     }
     if tracking.growth {
-        lines.push(format!("Growth measurements: {growth_count}"));
+        lines.push(i18n::trf(
+            "reports.growth_measurements_count",
+            &[("count", growth_count.to_string())],
+        ));
     }
     if tracking.milestone {
-        lines.push(format!("Milestones: {milestone_count}"));
+        lines.push(i18n::trf(
+            "reports.milestones_count",
+            &[("count", milestone_count.to_string())],
+        ));
     }
     if lines.len() == 3 {
-        lines.push("No tracked data in this range.".to_string());
+        lines.push(i18n::tr("reports.no_tracked_data_in_this_range"));
     }
     lines.join("\n")
 }
@@ -1748,7 +1905,7 @@ async fn render_reports_visit_page(
 
     let print_requested = matches!(query.print.as_deref(), Some("1") | Some("true"));
     let ctx = context! {
-        title => "Pediatrician summary",
+        title => "reports.visit_summary_title",
         active_nav => "reports",
         user => Serde(user),
         children => Serde(views),

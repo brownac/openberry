@@ -25,6 +25,7 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
+use crate::i18n;
 use crate::auth;
 use crate::db::Db;
 use crate::dev;
@@ -77,6 +78,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: Db) -> Result<Self, String> {
+        crate::i18n::init_from_env()?;
         let secure_cookies = std::env::var("COOKIE_SECURE")
             .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes"))
             .unwrap_or(false);
@@ -238,7 +240,7 @@ async fn require_owner(
     if user.is_owner() {
         next.run(request).await
     } else {
-        AppError::Forbidden("Only a family owner can change this.".to_string()).into_response()
+        AppError::Forbidden(i18n::tr("common.only_a_family_owner_can_change_this")).into_response()
     }
 }
 
@@ -250,7 +252,7 @@ async fn require_write(
     if user.can_write() {
         next.run(request).await
     } else {
-        AppError::Forbidden("View-only caregivers cannot make changes.".to_string())
+        AppError::Forbidden(i18n::tr("common.view_only_caregivers_cannot_make_changes"))
             .into_response()
     }
 }

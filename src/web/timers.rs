@@ -14,6 +14,7 @@ use super::helpers::{
 };
 use super::home::{home_content_partial, seconds_to_minutes};
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event, NewEvent, NursingSession};
 use crate::push;
@@ -23,12 +24,12 @@ fn timer_bad_request(message: &str) -> Response {
     (StatusCode::BAD_REQUEST, message.to_string()).into_response()
 }
 
-fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static str> {
+fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), String> {
     if ended_at <= started_at {
-        return Err("End time must be after the start time.");
+        return Err(i18n::tr("timers.end_time_must_be_after_the_start_time"));
     }
     if ended_at - started_at > 24 * 3600 {
-        return Err("A nursing session longer than 24 hours looks wrong. Check the times.");
+        return Err(i18n::tr("timers.a_nursing_session_longer_than_24_hours_looks_wrong_check_the_times"));
     }
     Ok(())
 }
@@ -36,15 +37,15 @@ fn validate_nursing_span(started_at: i64, ended_at: i64) -> Result<(), &'static 
 /// Validates a client-submitted sleep span. Returns `Ok(true)` when the sleep
 /// should be saved, `Ok(false)` for a same-second double-tap that should be
 /// discarded, and `Err` for invalid spans.
-fn validate_sleep_commit_span(started_at: i64, ended_at: i64) -> Result<bool, &'static str> {
+fn validate_sleep_commit_span(started_at: i64, ended_at: i64) -> Result<bool, String> {
     if ended_at < started_at {
-        return Err("Wake-up time must be after the sleep start time.");
+        return Err(i18n::tr("common.wake_up_time_must_be_after_the_sleep_start_time"));
     }
     if ended_at == started_at {
         return Ok(false);
     }
     if ended_at - started_at > 24 * 3600 {
-        return Err("A sleep longer than 24 hours looks wrong. Check the times.");
+        return Err(i18n::tr("common.a_sleep_longer_than_24_hours_looks_wrong_check_the_times"));
     }
     Ok(true)
 }
@@ -143,11 +144,11 @@ pub(super) async fn sleep_commit(
     if !user.tracks("sleep") {
         return timer_bad_request(&tracker_off_message("sleep"));
     }
-    let started_at = match parse_epoch(form.started_ts.as_deref(), "sleep start time") {
+    let started_at = match parse_epoch(form.started_ts.as_deref(), "timers.field_sleep_start") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
-    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "wake-up time") {
+    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "timers.field_wake_up") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
@@ -156,13 +157,13 @@ pub(super) async fn sleep_commit(
         Err(message) => return timer_bad_request(&message),
     };
     if started_at < earliest {
-        return timer_bad_request("Sleep time cannot be before the birth date.");
+        return timer_bad_request(&i18n::tr("timers.error_sleep_before_birth"));
     }
     if started_at > now + 300 {
-        return timer_bad_request("Sleep start time cannot be in the future.");
+        return timer_bad_request(&i18n::tr("common.sleep_start_time_cannot_be_in_the_future"));
     }
     if ended_at > now + 300 {
-        return timer_bad_request("Wake-up time cannot be in the future.");
+        return timer_bad_request(&i18n::tr("common.wake_up_time_cannot_be_in_the_future"));
     }
     match validate_sleep_commit_span(started_at, ended_at) {
         Ok(true) => {}
@@ -185,11 +186,11 @@ pub(super) async fn sleep_commit(
                 &user,
                 &headers,
                 &child,
-                Some("That was a double-tap, so the sleep was not saved."),
+                Some(i18n::tr("timers.that_was_a_double_tap_so_the_sleep_was_not_saved").as_str()),
             )
             .await;
         }
-        Err(message) => return timer_bad_request(message),
+        Err(message) => return timer_bad_request(&message),
     }
 
     // Save the completed sleep first so a transient DB error cannot lose it.
@@ -232,7 +233,7 @@ pub(super) async fn sleep_commit(
         )
         .await;
     }
-    home_after_nursing(&state, &user, &headers, &child, Some("Wake-up logged.")).await
+    home_after_nursing(&state, &user, &headers, &child, Some(i18n::tr("timers.wake_up_logged").as_str())).await
 }
 
 #[derive(Deserialize, Default)]
@@ -282,19 +283,19 @@ pub(super) async fn nursing_save(
     if !user.tracks("nursing") {
         return timer_bad_request(&tracker_off_message("nursing"));
     }
-    let started_at = match parse_epoch(form.started_ts.as_deref(), "nursing start time") {
+    let started_at = match parse_epoch(form.started_ts.as_deref(), "timers.field_nursing_start") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
-    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "nursing end time") {
+    let ended_at = match parse_epoch(form.ended_ts.as_deref(), "timers.field_nursing_end") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
-    let left_seconds = match parse_timer_seconds(form.left_seconds.as_deref(), "left time") {
+    let left_seconds = match parse_timer_seconds(form.left_seconds.as_deref(), "timers.field_left_time") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
-    let right_seconds = match parse_timer_seconds(form.right_seconds.as_deref(), "right time") {
+    let right_seconds = match parse_timer_seconds(form.right_seconds.as_deref(), "timers.field_right_time") {
         Ok(value) => value,
         Err(message) => return timer_bad_request(&message),
     };
@@ -303,13 +304,13 @@ pub(super) async fn nursing_save(
         Err(message) => return timer_bad_request(&message),
     };
     if started_at < earliest {
-        return timer_bad_request("Nursing time cannot be before the birth date.");
+        return timer_bad_request(&i18n::tr("timers.error_nursing_before_birth"));
     }
     if started_at > now + 300 {
-        return timer_bad_request("Nursing start time cannot be in the future.");
+        return timer_bad_request(&i18n::tr("timers.nursing_start_time_cannot_be_in_the_future"));
     }
     if ended_at > now + 300 {
-        return timer_bad_request("Nursing time cannot be in the future.");
+        return timer_bad_request(&i18n::tr("timers.error_nursing_future"));
     }
     let note = match clean_note(form.note.as_deref()) {
         Ok(note) => note,
@@ -322,7 +323,7 @@ pub(super) async fn nursing_save(
         .flatten();
 
     if let Err(message) = validate_nursing_span(started_at, ended_at) {
-        return timer_bad_request(message);
+        return timer_bad_request(&message);
     }
 
     if left_seconds + right_seconds <= 0 {
@@ -337,7 +338,7 @@ pub(super) async fn nursing_save(
             &user,
             &headers,
             &child,
-            Some("That nursing session was empty, so it was not saved."),
+            Some(i18n::tr("timers.that_nursing_session_was_empty_so_it_was_not_saved").as_str()),
         )
         .await;
     }
@@ -345,7 +346,7 @@ pub(super) async fn nursing_save(
     let left_minutes = seconds_to_minutes(left_seconds);
     let right_minutes = seconds_to_minutes(right_seconds);
     if left_minutes > 600 || right_minutes > 600 {
-        return timer_bad_request("Nursing time must be 600 minutes or less per side.");
+        return timer_bad_request(&i18n::tr("common.nursing_time_must_be_600_minutes_or_less_per_side"));
     }
 
     let event = NewEvent {
@@ -383,7 +384,7 @@ pub(super) async fn nursing_save(
     if let Err(err) = db::delete_nursing_for_child(&conn, user.family_id, child.id).await {
         tracing::warn!(error = %err, "nursing save: saved event but failed to clear timer session");
     }
-    home_after_nursing(&state, &user, &headers, &child, Some("Nursing logged.")).await
+    home_after_nursing(&state, &user, &headers, &child, Some(i18n::tr("events.logged_nursing").as_str())).await
 }
 
 pub(super) async fn nursing_discard(
@@ -475,7 +476,7 @@ async fn timer_context(
     };
     match current_child_for(&conn, user, headers).await {
         Ok(Some(child)) => Ok((conn, child)),
-        Ok(None) => Err(timer_json_error("No child is selected.")),
+        Ok(None) => Err(timer_json_error(&i18n::tr("timers.no_child_is_selected"))),
         Err(err) => Err(err.into_response()),
     }
 }
@@ -549,10 +550,13 @@ fn timer_hint_ts(
         return Ok(None);
     };
     let Ok(value) = text.parse::<i64>() else {
-        return Err(timer_json_error(&format!("Invalid {name}.")));
+        return Err(timer_json_error(&i18n::trf(
+            "common.invalid_name",
+            &[("name", i18n::tr(name))],
+        )));
     };
     if value < earliest {
-        return Err(timer_json_error(pre_birth_message));
+        return Err(timer_json_error(&i18n::tr(pre_birth_message)));
     }
     Ok(Some(value.min(now)))
 }
@@ -563,7 +567,10 @@ fn timer_hint_seconds(raw: Option<&str>, name: &str) -> Result<Option<i64>, Resp
     };
     match text.parse::<i64>() {
         Ok(value) if (0..=600 * 60).contains(&value) => Ok(Some(value)),
-        _ => Err(timer_json_error(&format!("Invalid {name}."))),
+        _ => Err(timer_json_error(&i18n::trf(
+            "common.invalid_name",
+            &[("name", i18n::tr(name))],
+        ))),
     }
 }
 
@@ -572,7 +579,7 @@ fn timer_side(raw: Option<&str>, required: bool) -> Result<Option<String>, Respo
         "left" => Ok(Some("left".to_string())),
         "right" => Ok(Some("right".to_string())),
         "" if !required => Ok(None),
-        _ => Err(timer_json_error("Choose a valid side.")),
+        _ => Err(timer_json_error(&i18n::tr("timers.choose_a_valid_side"))),
     }
 }
 
@@ -614,10 +621,10 @@ pub(super) async fn sleep_start(
     };
     let started_at = match timer_hint_ts(
         form.started_ts.as_deref(),
-        "sleep start time",
+        "timers.field_sleep_start",
         now,
         earliest,
-        "Sleep time cannot be before the birth date.",
+        "timers.error_sleep_before_birth",
     ) {
         Ok(value) => value.unwrap_or(now),
         Err(response) => return response,
@@ -672,29 +679,29 @@ pub(super) async fn sleep_wake(
                 )
                 .await;
             }
-            "Wake-up logged.".to_string()
+            i18n::tr("timers.wake_up_logged")
         }
         Ok(db::SleepWakeOutcome::Discarded) => {
             if let Some(event) = &before {
                 push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer discarded").await;
             }
-            "That was a double-tap, so the sleep was not saved.".to_string()
+            i18n::tr("timers.that_was_a_double_tap_so_the_sleep_was_not_saved")
         }
         Ok(db::SleepWakeOutcome::TooLong) => {
             if let Some(event) = &before {
                 push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer too long").await;
             }
             let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
-            "That sleep was running for over 24 hours, so it was discarded. Log it manually with the right times.".to_string()
+            i18n::tr("timers.that_sleep_was_running_for_over_24_hours_so_it_was_discarded_log_it_fc9a75")
         }
         Ok(db::SleepWakeOutcome::EndedBeforeStart) => {
             if let Some(event) = &before {
                 push::cancel_for_event(&state.db, user.family_id, event.id, "sleep timer invalid").await;
             }
             let _ = db::delete_open_sleeps(&conn, user.family_id, child.id).await;
-            "That sleep timer had an invalid time and was discarded. Log it manually with the right times.".to_string()
+            i18n::tr("timers.that_sleep_timer_had_an_invalid_time_and_was_discarded_log_it_manually_64e07e")
         }
-        Ok(db::SleepWakeOutcome::None) => "Wake-up already logged.".to_string(),
+        Ok(db::SleepWakeOutcome::None) => i18n::tr("timers.wake_up_already_logged"),
         Err(err) => return AppError::from(err).into_response(),
     };
     timer_state_response(&conn, &user, &child, Some(toast)).await
@@ -734,28 +741,28 @@ pub(super) async fn nursing_timer_start(
     };
     let started_at = match timer_hint_ts(
         form.started_ts.as_deref(),
-        "nursing start time",
+        "timers.field_nursing_start",
         now,
         earliest,
-        "Nursing time cannot be before the birth date.",
+        "timers.error_nursing_before_birth",
     ) {
         Ok(value) => value.unwrap_or(now),
         Err(response) => return response,
     };
-    let left_seconds = match timer_hint_seconds(form.left_seconds.as_deref(), "left time") {
+    let left_seconds = match timer_hint_seconds(form.left_seconds.as_deref(), "timers.field_left_time") {
         Ok(value) => value.unwrap_or(0),
         Err(response) => return response,
     };
-    let right_seconds = match timer_hint_seconds(form.right_seconds.as_deref(), "right time") {
+    let right_seconds = match timer_hint_seconds(form.right_seconds.as_deref(), "timers.field_right_time") {
         Ok(value) => value.unwrap_or(0),
         Err(response) => return response,
     };
     let side_since_hint = match timer_hint_ts(
         form.side_since.as_deref(),
-        "nursing side time",
+        "timers.field_nursing_side_time",
         now,
         earliest,
-        "Nursing time cannot be before the birth date.",
+        "timers.error_nursing_before_birth",
     ) {
         Ok(value) => value,
         Err(response) => return response,
@@ -807,7 +814,7 @@ pub(super) async fn nursing_timer_side(
     };
     let side = match timer_side(form.side.as_deref(), true) {
         Ok(Some(side)) => side,
-        Ok(None) => return timer_json_error("Choose a valid side."),
+        Ok(None) => return timer_json_error(&i18n::tr("timers.choose_a_valid_side")),
         Err(response) => return response,
     };
     match db::toggle_nursing_side(&conn, user.family_id, child.id, &side, auth::now_ts()).await {
@@ -857,36 +864,36 @@ pub(super) async fn nursing_timer_save(
                 )
                 .await;
             }
-            "Nursing logged.".to_string()
+            i18n::tr("events.logged_nursing")
         }
         Ok(db::NursingFinishOutcome::Empty) => {
             if let Some(session) = &before {
                 cancel_nursing_started(&state, child.id, session.started_at, "nursing timer empty").await;
             }
-            "That nursing session was empty, so it was not saved.".to_string()
+            i18n::tr("timers.that_nursing_session_was_empty_so_it_was_not_saved")
         }
         Ok(db::NursingFinishOutcome::TooLong) => {
             if let Some(session) = &before {
                 cancel_nursing_started(&state, child.id, session.started_at, "nursing timer too long").await;
             }
             let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
-            "That nursing session was too long per side and was discarded. Log it manually with the right times.".to_string()
+            i18n::tr("timers.that_nursing_session_was_too_long_per_side_and_was_discarded_log_it_d9bd91")
         }
         Ok(db::NursingFinishOutcome::SpanTooLong) => {
             if let Some(session) = &before {
                 cancel_nursing_started(&state, child.id, session.started_at, "nursing timer too long").await;
             }
             let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
-            "That nursing session ran over 24 hours and was discarded. Log it manually with the right times.".to_string()
+            i18n::tr("timers.that_nursing_session_ran_over_24_hours_and_was_discarded_log_it_e5b311")
         }
         Ok(db::NursingFinishOutcome::EndedBeforeStart) => {
             if let Some(session) = &before {
                 cancel_nursing_started(&state, child.id, session.started_at, "nursing timer invalid").await;
             }
             let _ = db::delete_nursing_for_child(&conn, user.family_id, child.id).await;
-            "That nursing timer had an invalid time and was discarded. Log it manually with the right times.".to_string()
+            i18n::tr("timers.that_nursing_timer_had_an_invalid_time_and_was_discarded_log_it_cda51b")
         }
-        Ok(db::NursingFinishOutcome::None) => "Nursing session already saved.".to_string(),
+        Ok(db::NursingFinishOutcome::None) => i18n::tr("timers.nursing_session_already_saved"),
         Err(err) => return AppError::from(err).into_response(),
     };
     timer_state_response(&conn, &user, &child, Some(toast)).await
@@ -910,7 +917,7 @@ pub(super) async fn nursing_timer_discard(
             if let Some(session) = &before {
                 cancel_nursing_started(&state, child.id, session.started_at, "nursing timer discarded").await;
             }
-            Some("Nursing discarded.".to_string())
+            Some(i18n::tr("timers.nursing_discarded"))
         }
         Ok(false) => None,
         Err(err) => return AppError::from(err).into_response(),

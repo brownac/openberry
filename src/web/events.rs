@@ -17,6 +17,7 @@ use super::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event, NewEvent};
 use crate::push;
+use crate::i18n;
 use crate::domain::{
     day_bounds, format_local_input, input_length_from_mm, input_length_to_mm,
     input_temperature_from_c, input_temperature_to_c, input_volume_from_ml,
@@ -66,14 +67,14 @@ async fn parse_event_input(headers: &HeaderMap, state: &AppState, req: Request) 
     if content_type.starts_with("multipart/form-data") {
         let mut multipart = Multipart::from_request(req, state)
             .await
-            .map_err(|_| "Could not read the form upload.".to_string())?;
+            .map_err(|_| i18n::tr("events.could_not_read_the_form_upload"))?;
         let mut form = EventForm::default();
         let mut photo: Option<(Vec<u8>, String)> = None;
         let mut remove_photo = false;
         while let Some(field) = multipart
             .next_field()
             .await
-            .map_err(|_| "Could not read the form upload.".to_string())?
+            .map_err(|_| i18n::tr("events.could_not_read_the_form_upload"))?
         {
             let name = field.name().unwrap_or("").to_string();
             if name == "photo" {
@@ -82,25 +83,25 @@ async fn parse_event_input(headers: &HeaderMap, state: &AppState, req: Request) 
                 let data = field
                     .bytes()
                     .await
-                    .map_err(|_| "Could not read the uploaded photo.".to_string())?;
+                    .map_err(|_| i18n::tr("events.could_not_read_the_uploaded_photo"))?;
                 if data.is_empty() || file_name.is_empty() {
                     continue;
                 }
                 if data.len() > crate::storage::MAX_PHOTO_BYTES {
-                    return Err(format!(
-                        "Photo is too large (max {} MB).",
-                        crate::storage::MAX_PHOTO_BYTES / (1024 * 1024)
+                    return Err(i18n::trf(
+                        "events.photo_is_too_large_max_limit_mb",
+                        &[("limit", (crate::storage::MAX_PHOTO_BYTES / (1024 * 1024)).to_string())],
                     ));
                 }
                 let ext = crate::storage::allowed_content_type(&ct)
-                    .ok_or_else(|| "Photo must be a JPEG, PNG, or WebP image.".to_string())?;
+                    .ok_or_else(|| i18n::tr("events.photo_must_be_a_jpeg_png_or_webp_image"))?;
                 photo = Some((data.to_vec(), ext.to_string()));
                 continue;
             }
             let value = field
                 .text()
                 .await
-                .map_err(|_| "Could not read the form upload.".to_string())?;
+                .map_err(|_| i18n::tr("events.could_not_read_the_form_upload"))?;
             match name.as_str() {
                 "kind" => form.kind = Some(value),
                 "at" => form.at = Some(value),
@@ -132,9 +133,9 @@ async fn parse_event_input(headers: &HeaderMap, state: &AppState, req: Request) 
     } else {
         let bytes = axum::body::to_bytes(req.into_body(), 2 * 1024 * 1024)
             .await
-            .map_err(|_| "Could not read the form.".to_string())?;
+            .map_err(|_| i18n::tr("events.could_not_read_the_form"))?;
         let form: EventForm = serde_urlencoded::from_bytes(&bytes)
-            .map_err(|_| "Could not read the form.".to_string())?;
+            .map_err(|_| i18n::tr("events.could_not_read_the_form"))?;
         Ok(ParsedEventInput { form, photo: None, remove_photo: false })
     }
 }
@@ -169,7 +170,10 @@ fn clean_label(raw: Option<&str>, name: &str, max: usize) -> Result<Option<Strin
         return Ok(None);
     }
     if compact.chars().count() > max {
-        return Err(format!("{name} must be {max} characters or fewer."));
+        return Err(i18n::trf(
+            "events.name_must_be_max_characters_or_fewer",
+            &[("name", name.to_string()), ("max", max.to_string())],
+        ));
     }
     Ok(Some(compact))
 }
@@ -179,7 +183,7 @@ pub(super) fn clean_note(raw: Option<&str>) -> Result<Option<String>, String> {
         return Ok(None);
     };
     if text.chars().count() > 500 {
-        return Err("Note must be 500 characters or fewer.".to_string());
+        return Err(i18n::tr("events.note_must_be_500_characters_or_fewer"));
     }
     Ok(Some(text))
 }
@@ -190,10 +194,16 @@ fn parse_opt_number(raw: Option<&str>, name: &str) -> Result<Option<f64>, String
     };
     let normalized = text.replace(',', ".");
     let Ok(number) = normalized.parse::<f64>() else {
-        return Err(format!("Enter a valid {name}."));
+        return Err(i18n::trf(
+            "events.enter_a_valid_name",
+            &[("name", i18n::tr(name))],
+        ));
     };
     if !number.is_finite() || number < 0.0 {
-        return Err(format!("Enter a valid {name}."));
+        return Err(i18n::trf(
+            "events.enter_a_valid_name",
+            &[("name", i18n::tr(name))],
+        ));
     }
     Ok(Some(number))
 }
@@ -203,7 +213,10 @@ fn parse_opt_minutes(raw: Option<&str>, name: &str) -> Result<Option<i64>, Strin
         return Ok(None);
     };
     if number.fract().abs() > 0.001 {
-        return Err(format!("{name} must be a whole number."));
+        return Err(i18n::trf(
+            "events.name_must_be_a_whole_number",
+            &[("name", i18n::tr(name))],
+        ));
     }
     Ok(Some(number.round() as i64))
 }
@@ -211,18 +224,18 @@ fn parse_opt_minutes(raw: Option<&str>, name: &str) -> Result<Option<i64>, Strin
 fn parse_at(raw: Option<&str>, now: i64, offset: i32) -> Result<i64, String> {
     let ts = match clean_opt(raw) {
         Some(text) => {
-            parse_local_datetime(&text, offset).ok_or_else(|| "Enter a valid time.".to_string())?
+            parse_local_datetime(&text, offset).ok_or_else(|| i18n::tr("events.enter_a_valid_time"))?
         }
         None => now,
     };
     if ts > now + 300 {
-        return Err("Time cannot be in the future.".to_string());
+        return Err(i18n::tr("events.time_cannot_be_in_the_future"));
     }
     Ok(ts)
 }
 
 pub(crate) fn birth_start_ts(child: &Child, offset: i32) -> Result<i64, String> {
-    let date = parse_date(&child.birth_date).ok_or_else(|| "Child birth date is invalid.".to_string())?;
+    let date = parse_date(&child.birth_date).ok_or_else(|| i18n::tr("events.child_birth_date_is_invalid"))?;
     Ok(day_bounds(date, offset).0)
 }
 
@@ -251,34 +264,34 @@ fn build_event(
         "sleep" => {
             let start = clean_opt(form.started_at.as_deref())
                 .and_then(|raw| parse_local_datetime(&raw, offset))
-                .ok_or_else(|| "Enter a valid sleep start time.".to_string())?;
+                .ok_or_else(|| i18n::tr("events.enter_a_valid_sleep_start_time"))?;
             if start < earliest {
-                return Err("Sleep time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("timers.error_sleep_before_birth"));
             }
             if start > now + 300 {
-                return Err("Sleep start time cannot be in the future.".to_string());
+                return Err(i18n::tr("common.sleep_start_time_cannot_be_in_the_future"));
             }
             let end_raw = clean_opt(form.ended_at.as_deref());
             let end = match end_raw {
                 Some(raw) => Some(
                     parse_local_datetime(&raw, offset)
-                        .ok_or_else(|| "Enter a valid wake-up time.".to_string())?,
+                        .ok_or_else(|| i18n::tr("events.enter_a_valid_wake_up_time"))?,
                 ),
                 None if require_sleep_end => {
-                    return Err("Enter a valid wake-up time.".to_string())
+                    return Err(i18n::tr("events.enter_a_valid_wake_up_time"))
                 }
                 None => None,
             };
             if let Some(end) = end {
                 if end > now + 300 {
-                    return Err("Wake-up time cannot be in the future.".to_string());
+                    return Err(i18n::tr("common.wake_up_time_cannot_be_in_the_future"));
                 }
                 if end <= start {
-                    return Err("Wake-up time must be after the sleep start time.".to_string());
+                    return Err(i18n::tr("common.wake_up_time_must_be_after_the_sleep_start_time"));
                 }
                 if end - start > 24 * 3600 {
                     return Err(
-                        "A sleep longer than 24 hours looks wrong. Check the times.".to_string(),
+                        i18n::tr("common.a_sleep_longer_than_24_hours_looks_wrong_check_the_times"),
                     );
                 }
             }
@@ -288,26 +301,26 @@ fn build_event(
         "nursing" => {
             let start = clean_opt(form.started_at.as_deref())
                 .and_then(|raw| parse_local_datetime(&raw, offset))
-                .ok_or_else(|| "Enter a valid start time.".to_string())?;
+                .ok_or_else(|| i18n::tr("events.enter_a_valid_start_time"))?;
             if start < earliest {
-                return Err("Nursing time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("timers.error_nursing_before_birth"));
             }
             if start > now + 300 {
-                return Err("Start time cannot be in the future.".to_string());
+                return Err(i18n::tr("events.start_time_cannot_be_in_the_future"));
             }
-            let left = parse_opt_minutes(form.left_minutes.as_deref(), "left minutes")?
+            let left = parse_opt_minutes(form.left_minutes.as_deref(), "events.field_left_minutes")?
                 .unwrap_or(0);
-            let right = parse_opt_minutes(form.right_minutes.as_deref(), "right minutes")?
+            let right = parse_opt_minutes(form.right_minutes.as_deref(), "events.field_right_minutes")?
                 .unwrap_or(0);
             if left <= 0 && right <= 0 {
-                return Err("Add left or right minutes.".to_string());
+                return Err(i18n::tr("events.add_left_or_right_minutes"));
             }
             if left > 600 || right > 600 {
-                return Err("Nursing time must be 600 minutes or less per side.".to_string());
+                return Err(i18n::tr("common.nursing_time_must_be_600_minutes_or_less_per_side"));
             }
             let ended_at = start + (left + right) * 60;
             if ended_at > now + 300 {
-                return Err("Nursing end time cannot be in the future.".to_string());
+                return Err(i18n::tr("events.nursing_end_time_cannot_be_in_the_future"));
             }
             out.started_at = start;
             out.ended_at = Some(ended_at);
@@ -317,26 +330,26 @@ fn build_event(
         "bottle" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let amount = parse_opt_number(form.amount.as_deref(), "amount")?
-                .ok_or_else(|| "Enter the bottle amount.".to_string())?;
+            let amount = parse_opt_number(form.amount.as_deref(), "events.field_amount")?
+                .ok_or_else(|| i18n::tr("events.enter_the_bottle_amount"))?;
             if amount <= 0.0 {
-                return Err("Enter an amount greater than zero.".to_string());
+                return Err(i18n::tr("events.enter_an_amount_greater_than_zero"));
             }
             let ml = input_volume_to_ml(amount, metric);
             if ml <= 0 {
-                return Err("Enter an amount greater than zero.".to_string());
+                return Err(i18n::tr("events.enter_an_amount_greater_than_zero"));
             }
             if ml > 2000 {
-                return Err("That bottle amount looks too large. Check the amount.".to_string());
+                return Err(i18n::tr("events.that_bottle_amount_looks_too_large_check_the_amount"));
             }
             let subtype = match form.subtype.as_deref().unwrap_or("") {
                 "breast_milk" => Some("breast_milk".to_string()),
                 "formula" => Some("formula".to_string()),
                 "mixed" => Some("mixed".to_string()),
                 "" => None,
-                _ => return Err("Choose a valid bottle type.".to_string()),
+                _ => return Err(i18n::tr("events.choose_a_valid_bottle_type")),
             };
             out.started_at = at;
             out.amount_ml = Some(ml);
@@ -345,13 +358,13 @@ fn build_event(
         "diaper" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
             let subtype = match form.subtype.as_deref().unwrap_or("") {
                 "wet" => "wet",
                 "dirty" => "dirty",
                 "both" => "both",
-                _ => return Err("Choose wet, dirty, or both.".to_string()),
+                _ => return Err(i18n::tr("events.choose_wet_dirty_or_both")),
             };
             out.started_at = at;
             out.subtype = Some(subtype.to_string());
@@ -359,29 +372,29 @@ fn build_event(
         "pumping" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let amount = parse_opt_number(form.amount.as_deref(), "amount")?;
-            let duration = parse_opt_minutes(form.duration_minutes.as_deref(), "duration")?;
+            let amount = parse_opt_number(form.amount.as_deref(), "events.field_amount")?;
+            let duration = parse_opt_minutes(form.duration_minutes.as_deref(), "events.field_duration")?;
             if amount.is_none() && duration.is_none() {
-                return Err("Add an amount or a duration.".to_string());
+                return Err(i18n::tr("events.add_an_amount_or_a_duration"));
             }
             if let Some(amount) = amount {
                 if amount <= 0.0 {
-                    return Err("Enter an amount greater than zero.".to_string());
+                    return Err(i18n::tr("events.enter_an_amount_greater_than_zero"));
                 }
                 let ml = input_volume_to_ml(amount, metric);
                 if ml <= 0 {
-                    return Err("Enter an amount greater than zero.".to_string());
+                    return Err(i18n::tr("events.enter_an_amount_greater_than_zero"));
                 }
                 if ml > 2000 {
-                    return Err("That pumping amount looks too large. Check the amount.".to_string());
+                    return Err(i18n::tr("events.that_pumping_amount_looks_too_large_check_the_amount"));
                 }
                 out.amount_ml = Some(ml);
             }
             if let Some(duration) = duration {
                 if duration == 0 || duration > 240 {
-                    return Err("Pumping duration must be between 1 and 240 minutes.".to_string());
+                    return Err(i18n::tr("events.pumping_duration_must_be_between_1_and_240_minutes"));
                 }
                 out.duration_minutes = Some(duration);
             }
@@ -390,51 +403,51 @@ fn build_event(
         "solids" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let foods = clean_label(form.label.as_deref(), "Foods", 120)?
-                .ok_or_else(|| "Enter what your child ate.".to_string())?;
+            let foods = clean_label(form.label.as_deref(), &i18n::tr("common.foods"), 120)?
+                .ok_or_else(|| i18n::tr("events.enter_what_your_child_ate"))?;
             out.started_at = at;
             out.label = Some(foods);
         }
         "growth" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let weight = parse_opt_number(form.weight.as_deref(), "weight")?;
-            let height = parse_opt_number(form.height.as_deref(), "height")?;
-            let head = parse_opt_number(form.head.as_deref(), "head measurement")?;
+            let weight = parse_opt_number(form.weight.as_deref(), "events.field_weight")?;
+            let height = parse_opt_number(form.height.as_deref(), "events.field_height")?;
+            let head = parse_opt_number(form.head.as_deref(), "events.field_head_measurement")?;
             if weight.is_none() && height.is_none() && head.is_none() {
-                return Err("Add at least one measurement.".to_string());
+                return Err(i18n::tr("events.add_at_least_one_measurement"));
             }
             if let Some(value) = weight {
                 if value <= 0.0 {
-                    return Err("Enter a weight greater than zero.".to_string());
+                    return Err(i18n::tr("events.enter_a_weight_greater_than_zero"));
                 }
                 let grams = input_weight_to_g(value, metric);
                 if !(500..=60_000).contains(&grams) {
-                    return Err("Weight must be between 1.1 lb and 132 lb (0.5–60 kg).".to_string());
+                    return Err(i18n::tr("events.weight_must_be_between_1_1_lb_and_132_lb_0_5_60_kg"));
                 }
                 out.weight_g = Some(grams);
             }
             if let Some(value) = height {
                 if value <= 0.0 {
-                    return Err("Enter a height greater than zero.".to_string());
+                    return Err(i18n::tr("events.enter_a_height_greater_than_zero"));
                 }
                 let mm = input_length_to_mm(value, metric);
                 if !(200..=1500).contains(&mm) {
-                    return Err("Height must be between 8 and 59 inches (20–150 cm).".to_string());
+                    return Err(i18n::tr("events.height_must_be_between_8_and_59_inches_20_150_cm"));
                 }
                 out.height_mm = Some(mm);
             }
             if let Some(value) = head {
                 if value <= 0.0 {
-                    return Err("Enter a head measurement greater than zero.".to_string());
+                    return Err(i18n::tr("events.enter_a_head_measurement_greater_than_zero"));
                 }
                 let mm = input_length_to_mm(value, metric);
                 if !(200..=700).contains(&mm) {
-                    return Err("Head measurement must be between 8 and 28 inches (20–70 cm).".to_string());
+                    return Err(i18n::tr("events.head_measurement_must_be_between_8_and_28_inches_20_70_cm"));
                 }
                 out.head_mm = Some(mm);
             }
@@ -443,11 +456,11 @@ fn build_event(
         "medicine" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let name = clean_label(form.label.as_deref(), "Medicine name", 80)?
-                .ok_or_else(|| "Enter the medicine name.".to_string())?;
-            let dose = clean_label(form.dose.as_deref(), "Dose", 80)?;
+            let name = clean_label(form.label.as_deref(), &i18n::tr("events.medicine_name"), 80)?
+                .ok_or_else(|| i18n::tr("events.enter_the_medicine_name"))?;
+            let dose = clean_label(form.dose.as_deref(), &i18n::tr("common.dose"), 80)?;
             out.started_at = at;
             out.label = Some(name);
             out.dose = dose;
@@ -455,13 +468,13 @@ fn build_event(
         "temperature" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let value = parse_opt_number(form.temperature.as_deref(), "temperature")?
-                .ok_or_else(|| "Enter the temperature.".to_string())?;
+            let value = parse_opt_number(form.temperature.as_deref(), "tracker.kind_temperature")?
+                .ok_or_else(|| i18n::tr("events.enter_the_temperature"))?;
             let celsius = input_temperature_to_c(value, metric);
             if !(30.0..=45.0).contains(&celsius) {
-                return Err("Temperature must be between 30°C and 45°C (86–113°F).".to_string());
+                return Err(i18n::tr("events.temperature_must_be_between_30_c_and_45_c_86_113_f"));
             }
             out.started_at = at;
             out.temperature_c = Some(celsius);
@@ -469,20 +482,20 @@ fn build_event(
         "milestone" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
-            let title = clean_label(form.label.as_deref(), "Milestone", 100)?
-                .ok_or_else(|| "Enter a milestone title.".to_string())?;
+            let title = clean_label(form.label.as_deref(), &i18n::tr("tracker.milestone"), 100)?
+                .ok_or_else(|| i18n::tr("events.enter_a_milestone_title"))?;
             out.started_at = at;
             out.label = Some(title);
         }
         "activity" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
-                return Err("Time cannot be before the birth date.".to_string());
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
             }
             out.started_at = at;
-            out.label = clean_label(form.label.as_deref(), "Activity", 120)?;
+            out.label = clean_label(form.label.as_deref(), &i18n::tr("tracker.activity"), 120)?;
             // Activity subtype support: tummy_time, bathtime, playtime, etc.
             let activity_subtype = form.subtype.as_deref().unwrap_or("");
             if !activity_subtype.is_empty() {
@@ -496,27 +509,27 @@ fn build_event(
                 }
             }
         }
-        _ => return Err("Unknown log type.".to_string()),
+        _ => return Err(i18n::tr("events.unknown_log_type")),
     }
 
     out.note = clean_note(form.note.as_deref())?;
     Ok(out)
 }
 
-fn logged_message(kind: &str) -> &'static str {
-    match kind {
-        "sleep" => "Sleep logged.",
-        "nursing" => "Nursing logged.",
-        "bottle" => "Bottle logged.",
-        "diaper" => "Diaper logged.",
-        "pumping" => "Pumping logged.",
-        "solids" => "Meal logged.",
-        "growth" => "Growth logged.",
-        "medicine" => "Medicine logged.",
-        "temperature" => "Temperature logged.",
-        "milestone" => "Milestone saved.",
-        _ => "Saved.",
-    }
+fn logged_message(kind: &str) -> String {
+    i18n::tr(match kind {
+        "sleep" => "events.logged_sleep",
+        "nursing" => "events.logged_nursing",
+        "bottle" => "events.logged_bottle",
+        "diaper" => "events.logged_diaper",
+        "pumping" => "events.logged_pumping",
+        "solids" => "events.logged_solids",
+        "growth" => "events.logged_growth",
+        "medicine" => "events.logged_medicine",
+        "temperature" => "events.logged_temperature",
+        "milestone" => "events.logged_milestone",
+        _ => "events.logged_default",
+    })
 }
 
 pub(super) async fn create_event(
@@ -564,11 +577,11 @@ pub(super) async fn create_event(
     // page or another device that has not refreshed yet. Activity is not a
     // tracked kind but is always allowed.
     let build_result = if !known_kind {
-        Err("Unknown log type.".to_string())
+        Err(i18n::tr("events.unknown_log_type"))
     } else if kind != "activity" && !user.tracks(&kind) {
         Err(tracker_off_message(&kind))
     } else if input.photo.is_some() && !supports_photo(&kind) {
-        Err("Photos are only supported for milestone, growth, and solids logs.".to_string())
+        Err(i18n::tr("events.photos_are_only_supported_for_milestone_growth_and_solids_logs"))
     } else {
         build_event(&form, &kind, &user, &child, offset, now, true)
     };
@@ -698,12 +711,13 @@ pub(super) async fn create_event(
     }
 
     if is_htmx(&headers) {
+        let message = logged_message(&kind);
         match home_content_partial(
             &state,
             &user,
             &child,
             &headers,
-            Some(logged_message(&kind)),
+            Some(message.as_str()),
         )
         .await
         {
@@ -927,7 +941,7 @@ pub(super) async fn update_event(
     };
     let require_sleep_end = existing.ended_at.is_some();
     if input.photo.is_some() && !supports_photo(&existing.kind) {
-        let message = "Photos are only supported for milestone, growth, and solids logs.".to_string();
+        let message = i18n::tr("events.photos_are_only_supported_for_milestone_growth_and_solids_logs");
         if is_htmx(&headers) {
             return match form_error_response(&state, "#edit-error", &message) {
                 Ok(response) => response,
@@ -1053,16 +1067,20 @@ pub(super) async fn serve_attachment_photo(
 
 pub(super) fn parse_epoch(raw: Option<&str>, name: &str) -> Result<i64, String> {
     let Some(text) = clean_opt(raw) else {
-        return Err(format!("Missing {name}."));
+        return Err(i18n::trf(
+            "events.missing_name",
+            &[("name", i18n::tr(name))],
+        ));
     };
-    text.parse::<i64>()
-        .map_err(|_| format!("Invalid {name}."))
+    text.parse::<i64>().map_err(|_| {
+        i18n::trf("common.invalid_name", &[("name", i18n::tr(name))])
+    })
 }
 
 pub(super) fn parse_timer_seconds(raw: Option<&str>, name: &str) -> Result<i64, String> {
     let value = parse_epoch(raw, name)?;
     if value < 0 {
-        return Err(format!("Invalid {name}."));
+        return Err(i18n::trf("common.invalid_name", &[("name", i18n::tr(name))]));
     }
     Ok(value)
 }
@@ -1096,7 +1114,7 @@ fn safe_next(raw: Option<&str>) -> String {
 
 fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<NewEvent, String> {
     if !creatable_kind(&existing.kind) {
-        return Err("This log can't be duplicated.".to_string());
+        return Err(i18n::tr("events.this_log_can_t_be_duplicated"));
     }
     let mut out = NewEvent {
         family_id: user.family_id,
@@ -1122,7 +1140,7 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
     match existing.kind.as_str() {
         "sleep" => {
             let end = existing.ended_at.ok_or_else(|| {
-                "An open sleep can't be logged again until it's finished.".to_string()
+                i18n::tr("events.an_open_sleep_can_t_be_logged_again_until_it_s_finished")
             })?;
             let duration = (end - existing.started_at).max(60);
             out.started_at = now - duration;
@@ -1154,17 +1172,17 @@ fn validate_duplicate_event_time(
 ) -> Result<(), String> {
     let earliest = birth_start_ts(child, offset)?;
     if new_event.started_at < earliest {
-        return Err("That log can't be duplicated before the birth date.".to_string());
+        return Err(i18n::tr("events.that_log_can_t_be_duplicated_before_the_birth_date"));
     }
     if new_event.started_at > now + 300 {
-        return Err("That log can't be duplicated in the future.".to_string());
+        return Err(i18n::tr("events.that_log_can_t_be_duplicated_in_the_future"));
     }
     if let Some(end) = new_event.ended_at {
         if end > now + 300 {
-            return Err("That log can't be duplicated in the future.".to_string());
+            return Err(i18n::tr("events.that_log_can_t_be_duplicated_in_the_future"));
         }
         if end < new_event.started_at {
-            return Err("That log can't be duplicated with an invalid time range.".to_string());
+            return Err(i18n::tr("events.that_log_can_t_be_duplicated_with_an_invalid_time_range"));
         }
     }
     Ok(())
@@ -1265,7 +1283,7 @@ pub(super) async fn duplicate_event(
             set_header(&mut response, "hx-redirect", &next);
             return response;
         }
-        match home_content_partial(&state, &user, &child, &headers, Some("Logged again.")).await {
+        match home_content_partial(&state, &user, &child, &headers, Some(i18n::tr("events.logged_again").as_str())).await {
             Ok(response) => return response,
             Err(err) => return err.into_response(),
         }
@@ -1367,7 +1385,7 @@ pub(super) async fn delete_event(
         let Some(child) = pick_selected_child(&children, &headers) else {
             return error_redirect(&state, &headers, "/app");
         };
-        match home_content_partial(&state, &user, &child, &headers, Some("Log deleted.")).await {
+        match home_content_partial(&state, &user, &child, &headers, Some(i18n::tr("events.log_deleted").as_str())).await {
             Ok(response) => response,
             Err(err) => err.into_response(),
         }

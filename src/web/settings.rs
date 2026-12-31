@@ -14,6 +14,7 @@ use super::helpers::{
 use super::home::validate_child_profile;
 use super::import::import_job_views;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db;
 use crate::domain::{self, child_views, local_date, tz_offset};
@@ -76,18 +77,27 @@ fn connection_views(grants: Vec<crate::oauth::GrantSummary>, now: i64) -> Vec<Co
     grants
         .into_iter()
         .map(|grant| {
-            let scope_label = match grant.scope.as_str() {
-                "read write" => "Read + write".to_string(),
-                "write" => "Write".to_string(),
-                _ => "Read".to_string(),
-            };
+            let scope_label = i18n::tr(match grant.scope.as_str() {
+                "read write" => "settings.scope_read_write",
+                "write" => "settings.scope_write",
+                _ => "settings.scope_read",
+            });
             let last_used = grant
                 .last_used_at
-                .map(|ts| format!("last used {}", domain::time_ago(ts, now)))
-                .unwrap_or_else(|| "not used yet".to_string());
+                .map(|ts| {
+                    i18n::trf(
+                        "settings.last_used_when",
+                        &[("when", domain::time_ago(ts, now))],
+                    )
+                })
+                .unwrap_or_else(|| i18n::tr("settings.not_used_yet"));
             let days_left = ((grant.refresh_expires_at - now).max(0) + 86399) / 86400;
-            let detail = format!(
-                "{last_used} · access renews silently · disconnects in ~{days_left}d if unused"
+            let detail = i18n::trf(
+                "settings.last_used_access_renews_silently_disconnects_in_days_d_if_unused",
+                &[
+                    ("last_used", last_used),
+                    ("days", days_left.to_string()),
+                ],
             );
             ConnectionView {
                 id: grant.id,
@@ -103,19 +113,19 @@ fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
     db::TRACKABLE_KINDS
         .iter()
         .map(|kind| {
-            let description = match *kind {
-                "sleep" => "Naps, nights and SweetSpot prediction",
-                "nursing" => "Left/right nursing timer",
-                "bottle" => "Bottle feeds",
-                "diaper" => "Wet and dirty changes",
-                "pumping" => "Pumping sessions",
-                "solids" => "Meals and foods",
-                "growth" => "Weight, height and head measurements",
-                "medicine" => "Medicine doses",
-                "temperature" => "Temperature checks",
-                "milestone" => "Milestones",
+            let description = i18n::tr(match *kind {
+                "sleep" => "settings.tracker_sleep_description",
+                "nursing" => "settings.tracker_nursing_description",
+                "bottle" => "settings.tracker_bottle_description",
+                "diaper" => "settings.tracker_diaper_description",
+                "pumping" => "settings.tracker_pumping_description",
+                "solids" => "settings.tracker_solids_description",
+                "growth" => "settings.tracker_growth_description",
+                "medicine" => "settings.tracker_medicine_description",
+                "temperature" => "settings.tracker_temperature_description",
+                "milestone" => "settings.tracker_milestone_description",
                 _ => "",
-            };
+            });
             TrackingOptionView {
                 kind: kind.to_string(),
                 title: tracker_title(kind).to_string(),
@@ -184,7 +194,7 @@ pub(super) async fn render_settings_page(
         .map_err(AppError::Internal)?;
     let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
-        title => "Settings",
+        title => "common.settings",
         active_nav => "settings",
         user => Serde(user),
         children => Serde(children.clone()),
@@ -304,7 +314,7 @@ pub(super) async fn change_password(
     let confirm = form.confirm_password.unwrap_or_default();
     let token = auth::session_token(&headers);
     let result = if new != confirm {
-        Err("New passwords do not match.".to_string())
+        Err(i18n::tr("settings.new_passwords_do_not_match"))
     } else {
         auth::update_password(&state.db, &user, &current, &new, token.as_deref()).await
     };

@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -360,7 +361,7 @@ pub fn format_tracked_kinds(kinds: &[String]) -> Result<String, String> {
     for kind in kinds {
         let kind = kind.trim();
         if !kind.is_empty() && !TRACKABLE_KINDS.contains(&kind) {
-            return Err(format!("Unknown tracker: {kind}."));
+            return Err(i18n::trf("common.unknown_tracker_kind", &[("kind", kind.to_string())]));
         }
     }
     let cleaned: Vec<String> = kinds

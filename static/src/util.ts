@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { TimerError } from "./types";
 
 export const pad = (value: number | string): string => {
@@ -67,7 +68,7 @@ export const postTimerJson = <T = any>(url: string, data: Record<string, unknown
         err.timerMessage = message;
         throw err;
       }
-      if (!parsed) throw new Error("Something went wrong. Try again.");
+      if (!parsed) throw new Error(t("common.something_went_wrong_try_again"));
       return parsed as T;
     });
   });
@@ -87,7 +88,7 @@ export const readToastHeader = (response: Response): string => {
 export const extractErrorMessage = (text: string): string => {
   const value = (text || "").trim();
   if (!value || value.charAt(0) === "<" || value.length > 300) {
-    return "Something went wrong. Try again.";
+    return t("common.something_went_wrong_try_again");
   }
   return value;
 }

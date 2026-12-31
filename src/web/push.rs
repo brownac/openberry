@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, tracker_title};
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::push::{
@@ -61,15 +62,15 @@ pub(super) fn device_id_from_headers(headers: &HeaderMap) -> Option<String> {
     auth::cookie_value(headers, "device_id").filter(|value| valid_device_id(value))
 }
 
-fn action_label(action: &str) -> &'static str {
-    match action {
-        ACTION_STARTED => "Started",
-        ACTION_FINISHED => "Finished / woke",
-        ACTION_CREATED => "Logged",
-        ACTION_UPDATED => "Edited",
-        ACTION_DELETED => "Deleted",
-        _ => "Updated",
-    }
+fn action_label(action: &str) -> String {
+    i18n::tr(match action {
+        ACTION_STARTED => "push.action_started",
+        ACTION_FINISHED => "push.action_finished",
+        ACTION_CREATED => "push.action_logged",
+        ACTION_UPDATED => "push.action_edited",
+        ACTION_DELETED => "push.action_deleted",
+        _ => "push.action_updated",
+    })
 }
 
 pub(super) async fn settings_view(
@@ -178,7 +179,7 @@ pub(super) async fn update_reminders(
 ) -> Result<Response, AppError> {
     if !user.can_write() {
         return Err(AppError::Forbidden(
-            "Only owners and editors can change reminders.".into(),
+            i18n::tr("common.only_owners_and_editors_can_change_reminders").into(),
         ));
     }
     let minutes = crate::reminders::parse_interval(form.feeding_interval_minutes.as_deref())
@@ -270,15 +271,11 @@ async fn render_notifications_page(
     let reminder_intervals = (1..=12)
         .map(|hours| ReminderIntervalView {
             minutes: hours * 60,
-            label: if hours == 1 {
-                "1 hour".to_string()
-            } else {
-                format!("{hours} hours")
-            },
+            label: i18n::trn("push.1_hour", hours),
         })
         .collect::<Vec<_>>();
     let ctx = context! {
-        title => "Notifications",
+        title => "common.notifications",
         active_nav => "notifications",
         user => Serde(user),
         children => Serde(children.clone()),
@@ -396,7 +393,7 @@ fn clean_label(raw: Option<&str>, headers: &HeaderMap) -> String {
     let cleaned: String = text.chars().take(80).collect();
     let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     if cleaned.is_empty() {
-        "This device".into()
+        i18n::tr("push.this_device")
     } else {
         cleaned
     }
@@ -408,19 +405,19 @@ fn guess_device_label(headers: &HeaderMap) -> String {
         .and_then(|value| value.to_str().ok())
         .unwrap_or("");
     let os = if ua.contains("iPhone") {
-        "iPhone"
+        "iPhone".to_string()
     } else if ua.contains("iPad") {
-        "iPad"
+        "iPad".to_string()
     } else if ua.contains("Android") {
-        "Android"
+        "Android".to_string()
     } else if ua.contains("Windows") {
-        "Windows"
+        "Windows".to_string()
     } else if ua.contains("Macintosh") || ua.contains("Mac OS") {
-        "Mac"
+        "Mac".to_string()
     } else if ua.contains("Linux") {
-        "Linux"
+        "Linux".to_string()
     } else {
-        "This device"
+        i18n::tr("push.this_device")
     };
     let browser = if ua.contains("Edg/") {
         "Edge"
@@ -434,7 +431,7 @@ fn guess_device_label(headers: &HeaderMap) -> String {
         ""
     };
     if browser.is_empty() {
-        os.into()
+        os
     } else {
         format!("{os} · {browser}")
     }
@@ -447,7 +444,7 @@ pub(super) async fn current_subscription(
     Query(query): Query<CurrentQuery>,
 ) -> Response {
     let Some(device_id) = resolve_device_id(query.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -455,7 +452,7 @@ pub(super) async fn current_subscription(
     };
     match push::get_subscription_by_user_device(&conn, user.id, &device_id).await {
         Ok(Some(subscription)) => json_ok(subscription),
-        Ok(None) => json_error(StatusCode::NOT_FOUND, "No subscription on this device."),
+        Ok(None) => json_error(StatusCode::NOT_FOUND, &i18n::tr("push.no_subscription_on_this_device")),
         Err(err) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
     }
 }
@@ -469,30 +466,30 @@ pub(super) async fn subscribe(
     if state.push.is_none() {
         return json_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Push notifications are not configured on this server.",
+            &i18n::tr("push.push_notifications_are_not_configured_on_this_server"),
         );
     }
     let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     if body.endpoint.len() > 2000 {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid push endpoint.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_push_endpoint"));
     }
     let endpoint = match url::Url::parse(&body.endpoint) {
         Ok(url) if url.scheme() == "https" && url.host().is_some() => body.endpoint.clone(),
-        _ => return json_error(StatusCode::BAD_REQUEST, "Invalid push endpoint."),
+        _ => return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_push_endpoint")),
     };
     let Some(p256dh) = decode_key(&body.keys.p256dh) else {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid p256dh key.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_p256dh_key"));
     };
     if p256dh.len() != 65 || p256dh.first() != Some(&4) {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid p256dh key.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_p256dh_key"));
     }
     let Some(auth_secret) = decode_key(&body.keys.auth) else {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid auth key.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_auth_key"));
     };
     if !(16..=64).contains(&auth_secret.len()) {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid auth key.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_auth_key"));
     }
     let tz_offset = body
         .tz_offset_minutes
@@ -537,27 +534,27 @@ pub(super) async fn update_preferences(
     Json(body): Json<PreferencesRequest>,
 ) -> Response {
     let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     if !matches!(body.detail_level.as_str(), "minimal" | "standard" | "detailed")
         || !matches!(body.time_style.as_str(), "relative" | "clock")
         || !matches!(body.badge_mode.as_str(), "off" | "one" | "count")
         || !matches!(body.quiet_mode.as_str(), "defer" | "drop")
     {
-        return json_error(StatusCode::BAD_REQUEST, "Invalid notification preference.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_notification_preference"));
     }
     let quiet_start = match body.quiet_start.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(value) => match parse_hhmm(value) {
             Some(minutes) => Some(minutes),
-            None => return json_error(StatusCode::BAD_REQUEST, "Invalid quiet-hours start."),
+            None => return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_quiet_hours_start")),
         },
     };
     let quiet_end = match body.quiet_end.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(value) => match parse_hhmm(value) {
             Some(minutes) => Some(minutes),
-            None => return json_error(StatusCode::BAD_REQUEST, "Invalid quiet-hours end."),
+            None => return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_quiet_hours_end")),
         },
     };
 
@@ -569,7 +566,7 @@ pub(super) async fn update_preferences(
         Ok(current) => current,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "Enable notifications on this device first.");
+        return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.enable_notifications_on_this_device_first"));
     };
 
     let children = match db::list_children(&conn, user.family_id).await {
@@ -579,7 +576,7 @@ pub(super) async fn update_preferences(
     let valid_child_ids: std::collections::BTreeSet<i64> =
         children.iter().map(|child| child.id).collect();
     if body.child_ids.iter().any(|id| !valid_child_ids.contains(id)) {
-        return json_error(StatusCode::BAD_REQUEST, "Unknown child in notification scope.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.unknown_child_in_notification_scope"));
     }
 
     let mut rule_map: std::collections::BTreeMap<(String, String), PushRule> =
@@ -599,10 +596,10 @@ pub(super) async fn update_preferences(
     }
     for rule in &body.rules {
         if !push::valid_rule_kind(&rule.kind) || !push::valid_rule_action(&rule.action) {
-            return json_error(StatusCode::BAD_REQUEST, "Unknown notification rule.");
+            return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.unknown_notification_rule"));
         }
         if !(0..=10_080).contains(&rule.delay_minutes) {
-            return json_error(StatusCode::BAD_REQUEST, "Notification delay must be 0–10080 minutes.");
+            return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.notification_delay_must_be_0_10080_minutes"));
         }
         rule_map.insert(
             (rule.kind.clone(), rule.action.clone()),
@@ -652,7 +649,7 @@ pub(super) async fn heartbeat(
     Json(body): Json<DeviceRequest>,
 ) -> Response {
     let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -670,7 +667,7 @@ pub(super) async fn heartbeat(
             }
             return json_ok(serde_json::json!({ "ok": true }));
         }
-        return json_error(StatusCode::NOT_FOUND, "No subscription on this device.");
+        return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.no_subscription_on_this_device"));
     };
     let tz = body
         .tz_offset_minutes
@@ -696,7 +693,7 @@ pub(super) async fn delete_current(
     Query(query): Query<CurrentQuery>,
 ) -> Response {
     let Some(device_id) = resolve_device_id(query.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -730,7 +727,7 @@ pub(super) async fn delete_by_id(
         return json_ok(serde_json::json!({ "ok": true }));
     };
     if subscription.user_id != user.id {
-        return json_error(StatusCode::NOT_FOUND, "Subscription not found.");
+        return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.subscription_not_found"));
     }
     match push::delete_subscription(&conn, id).await {
         Ok(()) => json_ok(serde_json::json!({ "ok": true })),
@@ -745,7 +742,7 @@ pub(super) async fn apply_to_my_devices(
     Json(body): Json<DeviceRequest>,
 ) -> Response {
     let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -755,7 +752,7 @@ pub(super) async fn apply_to_my_devices(
         Ok(current) => current,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "No subscription on this device.");
+        return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.no_subscription_on_this_device"));
     };
     match push::apply_preferences_to_my_devices(&conn, &current).await {
         Ok(count) => json_ok(serde_json::json!({ "ok": true, "updated": count })),
@@ -772,11 +769,11 @@ pub(super) async fn test_notification(
     if state.push.is_none() {
         return json_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Push notifications are not configured on this server.",
+            &i18n::tr("push.push_notifications_are_not_configured_on_this_server"),
         );
     }
     let Some(device_id) = resolve_device_id(body.device_id.as_deref(), &headers) else {
-        return json_error(StatusCode::BAD_REQUEST, "Missing device ID.");
+        return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.missing_device_id"));
     };
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -786,7 +783,7 @@ pub(super) async fn test_notification(
         Ok(current) => current,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err),
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "Enable notifications on this device first.");
+        return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.enable_notifications_on_this_device_first"));
     };
     let delivery_id = match push::enqueue_test(&state.db, &current).await {
         Ok(id) => id,
@@ -809,7 +806,7 @@ pub(super) async fn test_notification(
             );
             return json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Test notification was queued but could not be sent.",
+                &i18n::tr("push.test_notification_was_queued_but_could_not_be_sent"),
             );
         }
     }
@@ -826,7 +823,7 @@ pub(super) async fn test_notification(
         Ok(Some((status, error))) => {
             let message = error
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| format!("Test notification was not sent (status: {status})."));
+                .unwrap_or_else(|| i18n::trf("push.test_notification_was_not_sent_status_status", &[("status", status.to_string())]));
             tracing::warn!(
                 subscription_id = current.id,
                 device_id = %current.device_id,
@@ -845,7 +842,7 @@ pub(super) async fn test_notification(
             );
             json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Test notification was queued but could not be sent.",
+                &i18n::tr("push.test_notification_was_queued_but_could_not_be_sent"),
             )
         }
         Err(err) => {
