@@ -12,7 +12,7 @@
 .auth-divider::after {
   content: "";
   flex: 1;
-  height: 1px;
+  height: var(--border-width);
   background: currentColor;
   opacity: var(--opacity-faint);
 }
