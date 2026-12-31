@@ -801,7 +801,7 @@ fn positive_number(value: Option<i64>) -> String {
 
 fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str, photo_id: Option<i64>) -> EditEventView {
     let title = match event.kind.as_str() {
-        "solids" => "meal".to_string(),
+        "solids" => i18n::tr("events.meal"),
         other => tracker_title(other).to_lowercase(),
     };
     EditEventView {
