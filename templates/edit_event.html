@@ -16,8 +16,8 @@
   {% elif edit.kind == 'nursing' %}
   <label>{{ t("push.action_started") }} <input type="datetime-local" name="started_at" value="{{ edit.at }}" required></label>
   <div class="field-row">
-    <label>{{ t("common.left_min") }} <input type="number" name="left_minutes" value="{{ edit.left_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
-    <label>{{ t("common.right_min") }} <input type="number" name="right_minutes" value="{{ edit.right_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="0"></label>
+    <label>{{ t("common.left_min") }} <input type="number" name="left_minutes" value="{{ edit.left_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="{{ t('common.zero') }}"></label>
+    <label>{{ t("common.right_min") }} <input type="number" name="right_minutes" value="{{ edit.right_minutes }}" min="0" max="600" step="1" inputmode="numeric" placeholder="{{ t('common.zero') }}"></label>
   </div>
   <p class="field-hint">{{ t("common.add_minutes_for_at_least_one_side") }}</p>
 

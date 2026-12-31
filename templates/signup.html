@@ -25,7 +25,7 @@
         <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="{{ t("common.at_least_8_characters") }}">
       </label>
       <label>{{ t("common.caregiver_invite_code") }} <small>({{ t("common.optional_2") }})</small>
-        <input type="text" name="invite_code" value="{{ invite_code }}" maxlength="12" autocomplete="off" placeholder="ABCD-EFGH">
+        <input type="text" name="invite_code" value="{{ invite_code }}" maxlength="12" autocomplete="off" placeholder="{{ t('settings.invite_code_format') }}">
       </label>
       <p class="field-hint">{{ t("auth.have_a_code_from_your_family_enter_it_to_share_their_children_and_logs_ec7e57") }}</p>
       <button type="submit" class="btn btn-primary btn-block">{{ t("auth.create_account") }}</button>

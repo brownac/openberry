@@ -214,7 +214,7 @@
 }
 
 .milestone-list {
-  margin-top: var(--space-2xs);
+  margin-top: 0;
 }
 
 .insights-grid {
@@ -223,6 +223,10 @@
   gap: var(--gap-section);
   align-items: flex-start;
   margin-bottom: var(--gap-section);
+}
+
+.insights-grid > .card {
+  margin-bottom: 0;
 }
 
 .insights-grid > :only-child {

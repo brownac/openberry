@@ -62,3 +62,40 @@
     max-width: min(100%, var(--export-menu-max-width-sm));
   }
 }
+
+.export-range {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.export-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.export-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 10rem;
+}
+
+.export-range-field input {
+  min-width: 10rem;
+}
+
+.export-range-form .export-actions {
+  margin-top: 0;
+}
+
+@include m.down(m.$small) {
+  .export-range-field,
+  .export-range-field input {
+    width: 100%;
+    min-width: 0;
+  }
+}

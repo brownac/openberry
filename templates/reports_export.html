@@ -88,6 +88,23 @@
     <a class="btn btn-secondary btn-small" href="/export.csv" download>{{ t("reports_export.all_logs_csv") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.json" download>{{ t("reports_export.all_logs_json") }}</a>
   </div>
+  <div class="export-range">
+    <p class="field-hint"><strong>{{ t("reports_export.custom_date_range") }}</strong> · {{ t("reports_export.custom_date_range_hint") }}</p>
+    <form method="get" class="export-range-form">
+      <label class="export-range-field">
+        <span>{{ t("reports_export.start_date") }}</span>
+        <input type="date" name="start" value="{% if visit %}{{ visit.start_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+      </label>
+      <label class="export-range-field">
+        <span>{{ t("reports_export.end_date") }}</span>
+        <input type="date" name="end" value="{% if visit %}{{ visit.end_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+      </label>
+      <div class="export-actions">
+        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.csv">{{ t("reports_export.export_range_csv") }}</button>
+        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.json">{{ t("reports_export.export_range_json") }}</button>
+      </div>
+    </form>
+  </div>
 </section>
 {% else %}
 <div class="empty-card card">

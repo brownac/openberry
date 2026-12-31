@@ -141,6 +141,7 @@
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2xs);
 }
 
 .member-list strong,
@@ -310,7 +311,6 @@
 
 .sleep-plan-status {
   display: block;
-  margin-top: var(--space-3xs);
   color: var(--color-text-soft);
 }
 

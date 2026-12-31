@@ -541,6 +541,9 @@ msgstr "Only owners and editors can change reminders."
 msgid "common.optional"
 msgstr "Optional"
 
+msgid "common.zero"
+msgstr "0"
+
 msgid "common.optional_2"
 msgstr "optional"
 
@@ -3161,6 +3164,12 @@ msgstr "Copy a summary or link to share with a partner, caregiver, or pediatrici
 msgid "reports_export.day_json"
 msgstr "Day JSON"
 
+msgid "reports_export.custom_date_range"
+msgstr "Custom date range"
+
+msgid "reports_export.custom_date_range_hint"
+msgstr "Choose a start and end date to export logs for that window."
+
 msgid "reports_export.day_summary_copied"
 msgstr "Day summary copied."
 
@@ -3169,6 +3178,9 @@ msgstr "Download"
 
 msgid "reports_export.download_summary_txt"
 msgstr "Download summary (.txt)"
+
+msgid "reports_export.end_date"
+msgstr "End date"
 
 msgid "reports_export.export_day_csv"
 msgstr "Export day CSV"
@@ -3238,6 +3250,9 @@ msgstr "Share summary"
 
 msgid "reports_export.share_this_day"
 msgstr "Share this day"
+
+msgid "reports_export.start_date"
+msgstr "Start date"
 
 msgid "reports_export.share_visit_summary"
 msgstr "Share visit summary"
@@ -3548,6 +3563,9 @@ msgstr "Install the app"
 
 msgid "settings.invite_code"
 msgstr "Invite code"
+
+msgid "settings.invite_code_format"
+msgstr "ABCD-EFGH"
 
 msgid "settings.invite_code_copied"
 msgstr "Invite code copied."
