@@ -1256,6 +1256,9 @@ msgstr "e.g. tummy_time, bathtime"
 msgid "events.edit_title"
 msgstr "Edit {title}"
 
+msgid "events.meal"
+msgstr "meal"
+
 msgid "events.enter_a_head_measurement_greater_than_zero"
 msgstr "Enter a head measurement greater than zero."
 
