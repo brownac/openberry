@@ -1430,9 +1430,8 @@ pub fn event_duration_seconds(event: &Event) -> Option<i64> {
 /// Export a child's log history as CSV, oldest first, with local date/time
 /// and human-readable summaries alongside the UTC timestamps.
 pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
-    let mut out = i18n::tr(
-        "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5",
-    );
+    // Import/export format header: keep English and stable (not translated).
+    let mut out = "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)".to_string();
     out.push('\n');
     for event in events {
         let text = describe_event(event, metric, offset);
