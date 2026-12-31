@@ -79,7 +79,7 @@
       <details class="join-details">
         <summary>{{ t("settings.use_an_invite_code_to_join_another_family") }}</summary>
         <form class="inline-form" method="post" action="/settings/join">
-          <label>{{ t("settings.invite_code") }} <input type="text" name="invite_code" placeholder="ABCD-EFGH" required minlength="8" maxlength="12" autocomplete="off"></label>
+          <label>{{ t("settings.invite_code") }} <input type="text" name="invite_code" placeholder="{{ t('settings.invite_code_format') }}" required minlength="8" maxlength="12" autocomplete="off"></label>
           <button type="submit" class="btn btn-secondary">{{ t("settings.join_family") }}</button>
         </form>
         <p class="field-hint">{{ t("settings.joining_moves_your_account_to_the_other_family_your_children_and_fde364") }}</p>

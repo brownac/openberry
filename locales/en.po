@@ -541,6 +541,9 @@ msgstr "Only owners and editors can change reminders."
 msgid "common.optional"
 msgstr "Optional"
 
+msgid "common.zero"
+msgstr "0"
+
 msgid "common.optional_2"
 msgstr "optional"
 
@@ -3548,6 +3551,9 @@ msgstr "Install the app"
 
 msgid "settings.invite_code"
 msgstr "Invite code"
+
+msgid "settings.invite_code_format"
+msgstr "ABCD-EFGH"
 
 msgid "settings.invite_code_copied"
 msgstr "Invite code copied."
