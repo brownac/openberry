@@ -3426,6 +3426,9 @@ msgstr "Auto-detect (recommended)"
 msgid "settings.baby_tracker_nara_csv"
 msgstr "Baby Tracker / Nara CSV"
 
+msgid "settings.birth_date_cannot_be_after_existing_logs"
+msgstr "Birth date can't be after existing logs."
+
 msgid "settings.backup_file_json"
 msgstr "Backup file (JSON)"
 

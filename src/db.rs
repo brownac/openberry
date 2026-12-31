@@ -985,6 +985,23 @@ pub async fn get_child(
     }
 }
 
+pub async fn earliest_event_started_at(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Option<i64>> {
+    let mut rows = conn
+        .query(
+            "SELECT MIN(started_at) FROM events WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(row.get::<Option<i64>>(0)?),
+        None => Ok(None),
+    }
+}
+
 pub async fn create_child(
     conn: &Connection,
     family_id: i64,
@@ -2398,6 +2415,57 @@ mod tests {
         let row = rows.next().await.unwrap().unwrap();
         let count: i64 = row.get(0).unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn earliest_event_started_at_returns_min_or_none() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-birth.db",
+            std::process::id(),
+            crate::auth::now_ts() + 2
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(earliest_event_started_at(&conn, 1, 10).await.unwrap(), None);
+
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (100, 1, 10, 'sleep', ?1, 1, ?1)",
+            [now + 3600],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (101, 1, 10, 'diaper', ?1, 1, ?1)",
+            [now + 60],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            earliest_event_started_at(&conn, 1, 10).await.unwrap(),
+            Some(now + 60)
+        );
     }
 
     #[tokio::test]
