@@ -450,13 +450,13 @@ pub(crate) async fn build_reports_view(
             })
             .sum();
         let total = if total_secs <= 0 {
-            "0m".to_string()
+            i18n::tr("domain.0m")
         } else {
             domain::format_duration_short(total_secs)
         };
         let avg_secs = total_secs / 7;
         let avg = if avg_secs <= 0 {
-            "0m".to_string()
+            i18n::tr("domain.0m")
         } else {
             domain::format_duration_short(avg_secs)
         };
@@ -467,12 +467,12 @@ pub(crate) async fn build_reports_view(
             .filter(|secs| *secs > 0)
             .collect();
         let avg_session = if completed_durations.is_empty() {
-            "0m".to_string()
+            i18n::tr("domain.0m")
         } else {
             let avg_session_secs =
                 completed_durations.iter().sum::<i64>() / completed_durations.len() as i64;
             if avg_session_secs <= 0 {
-                "0m".to_string()
+                i18n::tr("domain.0m")
             } else {
                 domain::format_duration_short(avg_session_secs)
             }
@@ -1336,11 +1336,11 @@ pub(crate) async fn build_visit_summary_view(
         });
     }
 
-    let sleep_total = if sleep_total_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_total_secs) };
+    let sleep_total = if sleep_total_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_total_secs) };
     let sleep_avg_secs = if range_days > 0 { sleep_total_secs / range_days } else { 0 };
-    let sleep_avg = if sleep_avg_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_avg_secs) };
+    let sleep_avg = if sleep_avg_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_avg_secs) };
     let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, now);
-    let sleep_longest = if sleep_longest_secs <= 0 { "0m".to_string() } else { domain::format_duration_short(sleep_longest_secs) };
+    let sleep_longest = if sleep_longest_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_longest_secs) };
     let sleep_goal_line = if tracking.sleep {
         domain::sleep_goal_targets_line(child).unwrap_or_default()
     } else {
@@ -1530,7 +1530,7 @@ fn build_visit_summary_text(
     lines.push(range_label.to_string());
     lines.push(String::new());
     if tracking.sleep {
-        let longest = if sleep_longest.is_empty() || sleep_longest == "0m" {
+        let longest = if sleep_longest.is_empty() || sleep_longest == i18n::tr("domain.0m") {
             String::new()
         } else {
             i18n::trf(
@@ -2331,6 +2331,38 @@ mod tests {
         assert!(!text.contains("Medicines:"));
         assert!(!text.contains("Temperatures:"));
         assert!(!text.contains("Sleep goal:"));
+    }
+
+    #[test]
+    fn build_visit_summary_text_omits_zero_longest_sleep_stretch() {
+        let tracking = TrackingFlags::from_kinds(&["sleep".to_string()]);
+        let text = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            &crate::i18n::tr("domain.0m"),
+            &crate::i18n::tr("domain.0m"),
+            &crate::i18n::tr("domain.0m"),
+            "",
+            0,
+            "0/day",
+            "0m",
+            "0 ml",
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Sleep:"));
+        assert!(!text.contains("Longest stretch"));
     }
 
     #[test]
