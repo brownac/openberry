@@ -2968,18 +2968,25 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let (avg_pumping, pumping_hint) = if week_pumping.is_empty() {
-        (i18n::tr("domain.text_4"), i18n::tr("domain.no_pumping_sessions"))
-    } else {
-        let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
-        let avg = volume_ml_text(
-            (total_ml as f64 / week_pumping.len() as f64).round() as i64,
-            metric,
-        );
-        let hint = i18n::trn("domain.count_pumping_session_total_total", week_pumping.len() as i64, )
-        .replace("{total}", &volume_ml_text(total_ml, metric));
-        (avg, hint)
-    };
+    let (avg_pumping, pumping_hint, avg_pumping_volume_day, avg_pumping_volume_day_hint) =
+        if week_pumping.is_empty() {
+            (
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_pumping_sessions"),
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_pumping_sessions"),
+            )
+        } else {
+            let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
+            let avg = volume_ml_text(
+                (total_ml as f64 / week_pumping.len() as f64).round() as i64,
+                metric,
+            );
+            let hint = i18n::trn("domain.count_pumping_session_total_total", week_pumping.len() as i64, )
+            .replace("{total}", &volume_ml_text(total_ml, metric));
+            let per_day = volume_ml_text((total_ml as f64 / days as f64).round() as i64, metric);
+            (avg, hint, per_day, i18n::tr("common.last_7_days"))
+        };
 
     let week_diapers: Vec<&Event> = events
         .iter()
@@ -3112,6 +3119,11 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.avg_pumping"),
             value: avg_pumping,
             hint: pumping_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.pumping_volume_day"),
+            value: avg_pumping_volume_day,
+            hint: avg_pumping_volume_day_hint,
         });
     }
     if tracking.diaper {
