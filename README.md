@@ -300,7 +300,7 @@ Two GitHub Actions workflows are included:
 
 #### Versioning
 
-Versions are UTC timestamps: `YYYY.MM.DD-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release:
+Versions are UTC timestamps without leading zeros: `YYYY.M.D-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release:
 
 ```bash
 make version                  # prints the timestamp to put in Cargo.toml

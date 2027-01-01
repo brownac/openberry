@@ -35,4 +35,4 @@ clean: ## Remove build output and the local database
 	rm -rf target openberry.db openberry.db-shm openberry.db-wal
 
 version: ## Print a new timestamp version (UTC) for Cargo.toml
-	@date -u +%Y.%m.%d-%H%MZ
+	@date -u +%Y.%-m.%-d-%H%MZ
