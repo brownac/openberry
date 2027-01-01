@@ -539,6 +539,9 @@ pub(super) async fn create_event(
     headers: HeaderMap,
     req: Request,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let input = match parse_event_input(&headers, &state, req).await {
@@ -911,6 +914,9 @@ pub(super) async fn update_event(
     Path(id): Path<i64>,
     req: Request,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let input = match parse_event_input(&headers, &state, req).await {
@@ -1199,6 +1205,9 @@ pub(super) async fn duplicate_event(
     Path(id): Path<i64>,
     Query(query): Query<DeleteQuery>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -1303,6 +1312,9 @@ pub(super) async fn delete_event(
     Path(id): Path<i64>,
     Query(query): Query<DeleteQuery>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),

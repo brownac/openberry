@@ -734,6 +734,9 @@ pub(super) async fn create_child(
     headers: HeaderMap,
     Form(form): Form<ChildForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let wants_settings = form.next.as_deref() == Some("/settings");
     let birth_raw = form.birth_date.unwrap_or_default();
     let offset = tz_offset(&headers);

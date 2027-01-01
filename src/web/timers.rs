@@ -129,6 +129,9 @@ pub(super) async fn sleep_commit(
     headers: HeaderMap,
     Form(form): Form<SleepCommitForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let conn = match state.db.conn() {
@@ -268,6 +271,9 @@ pub(super) async fn nursing_save(
     headers: HeaderMap,
     Form(form): Form<NursingSaveForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let conn = match state.db.conn() {
@@ -392,6 +398,9 @@ pub(super) async fn nursing_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("nursing") {
         return timer_bad_request(&tracker_off_message("nursing"));
     }
@@ -606,6 +615,9 @@ pub(super) async fn sleep_start(
     headers: HeaderMap,
     Form(form): Form<SleepStartForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("sleep") {
         return timer_json_error(&tracker_off_message("sleep"));
     }
@@ -652,6 +664,9 @@ pub(super) async fn sleep_wake(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("sleep") {
         return timer_json_error(&tracker_off_message("sleep"));
     }
@@ -722,6 +737,9 @@ pub(super) async fn nursing_timer_start(
     headers: HeaderMap,
     Form(form): Form<NursingTimerStartForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("nursing") {
         return timer_json_error(&tracker_off_message("nursing"));
     }
@@ -805,6 +823,9 @@ pub(super) async fn nursing_timer_side(
     headers: HeaderMap,
     Form(form): Form<NursingTimerSideForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("nursing") {
         return timer_json_error(&tracker_off_message("nursing"));
     }
@@ -834,6 +855,9 @@ pub(super) async fn nursing_timer_save(
     headers: HeaderMap,
     Form(form): Form<NursingTimerSaveForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("nursing") {
         return timer_json_error(&tracker_off_message("nursing"));
     }
@@ -904,6 +928,9 @@ pub(super) async fn nursing_timer_discard(
     Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     if !user.tracks("nursing") {
         return timer_json_error(&tracker_off_message("nursing"));
     }
