@@ -4179,6 +4179,15 @@ msgstr "Couldn't copy. Please copy manually."
 msgid "ui.couldn_t_refresh_check_your_connection_and_try_again"
 msgstr "Couldn't refresh. Check your connection and try again."
 
+msgid "ui.delete_cancelled"
+msgstr "Delete cancelled."
+
+msgid "ui.log_will_be_deleted_in_5_seconds"
+msgstr "Log will be deleted in 5 seconds."
+
+msgid "ui.undo"
+msgstr "Undo"
+
 msgid "ui.enter_a_number"
 msgstr "Enter a number."
 
