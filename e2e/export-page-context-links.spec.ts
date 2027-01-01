@@ -23,13 +23,13 @@ test('export page shows child age and a Today link when viewing a past day', asy
   // Age label is shown (Berry was born 2025-01-15, so on 2026-12-20 is ~23 months old).
   await expect(sub).toContainText(/\d+.*old/);
 
-  const todayLink = page.locator('.page-actions').getByRole('link', { name: 'Jump to today', exact: true });
+  const todayLink = page.locator('.date-nav').getByRole('link', { name: 'Jump to today', exact: true });
   await expect(todayLink).toBeVisible();
   await expect(todayLink).toHaveAttribute('href', '/reports/export');
 
   await todayLink.click();
   await expect(page).toHaveURL(/\/reports\/export$/);
-  await expect(page.locator('.page-actions').getByRole('link', { name: 'Jump to today', exact: true })).toHaveCount(0);
+  await expect(page.locator('.date-nav').getByRole('link', { name: 'Jump to today', exact: true })).toHaveCount(0);
 
   // Download section hint should mention the available export options.
   await expect(page.getByText('Save this day, a recent range, a custom range, or all logs for Berry as a file.')).toBeVisible();
