@@ -2150,6 +2150,15 @@ msgstr "👶 {child} — Last 7 days ({age})"
 msgid "insights.couldn_t_load_insights"
 msgstr "Couldn't load insights"
 
+msgid "insights.comparison_diapers"
+msgstr "Diapers"
+
+msgid "insights.comparison_feeds"
+msgstr "Feeds"
+
+msgid "insights.comparison_sleep_avg_day"
+msgstr "Sleep avg/day"
+
 msgid "insights.count_measurement"
 msgid_plural "insights.count_measurement_plural"
 msgstr[0] "{count} measurement"
@@ -2226,6 +2235,12 @@ msgstr "Taller bars mean more logged sleep. A few missing logs can make a day lo
 
 msgid "insights.total_total_avg_avg_day"
 msgstr "{total} total · {avg} avg/day"
+
+msgid "insights.vs_previous_7_days"
+msgstr "Vs previous 7 days"
+
+msgid "insights.vs_previous_7_days_comparison"
+msgstr "📈 Vs previous 7 days: {comparison}"
 
 msgid "insights.weekly_averages"
 msgstr "Weekly averages"
@@ -3432,6 +3447,9 @@ msgstr "Last 14 days"
 
 msgid "reports_visit.last_30_days"
 msgstr "Last 30 days"
+
+msgid "reports_visit.last_90_days"
+msgstr "Last 90 days"
 
 msgid "reports_visit.last_3_days"
 msgstr "Last 3 days"
