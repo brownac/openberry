@@ -1326,6 +1326,7 @@ pub(crate) async fn build_visit_summary_view(
     let (range_start_ts, _) = day_bounds_with_start(start_date, offset, user.day_start_hour());
     let (_, range_end_ts) = day_bounds_with_start(end_date, offset, user.day_start_hour());
     let range_days = (end_date - start_date).num_days() + 1;
+    let range_display_now = now.min(range_end_ts);
 
     // Include lookback for sleeps that started before the range but overlap it.
     let raw_events = db::events_in_range(
@@ -1405,10 +1406,10 @@ pub(crate) async fn build_visit_summary_view(
                 }
             }
             "growth" if in_range => {
-                growth_items.push(event_view(event, offset, now, metric, Some(&child.birth_date), None));
+                growth_items.push(event_view(event, offset, range_display_now, metric, Some(&child.birth_date), None));
             }
             "milestone" if in_range => {
-                milestones.push(event_view(event, offset, now, metric, Some(&child.birth_date), None));
+                milestones.push(event_view(event, offset, range_display_now, metric, Some(&child.birth_date), None));
             }
             _ => {}
         }
@@ -1419,9 +1420,10 @@ pub(crate) async fn build_visit_summary_view(
     for i in 0..range_days {
         let date = start_date + Duration::days(i);
         let (day_start, day_end) = day_bounds_with_start(date, offset, user.day_start_hour());
-        let day_events_asc = filter_tracked_events(&events_for_day(&tracked, day_start, day_end, now), &tracking);
-        let summary = today_summary(&day_events_asc, day_start, day_end, now, metric);
-        let day_sleep_secs = domain::sleep_secs_in_range(&tracked, day_start, day_end, now);
+        let display_now = now.min(day_end);
+        let day_events_asc = filter_tracked_events(&events_for_day(&tracked, day_start, day_end, display_now), &tracking);
+        let summary = today_summary(&day_events_asc, day_start, day_end, display_now, metric);
+        let day_sleep_secs = domain::sleep_secs_in_range(&tracked, day_start, day_end, display_now);
         sleep_total_secs += day_sleep_secs;
 
         let date_short = format!(
@@ -1446,7 +1448,7 @@ pub(crate) async fn build_visit_summary_view(
     let sleep_total = if sleep_total_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_total_secs) };
     let sleep_avg_secs = if range_days > 0 { sleep_total_secs / range_days } else { 0 };
     let sleep_avg = if sleep_avg_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_avg_secs) };
-    let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, now);
+    let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, range_display_now);
     let sleep_longest = if sleep_longest_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_longest_secs) };
     let sleep_goal_line = if tracking.sleep {
         domain::sleep_goal_targets_line(child).unwrap_or_default()
