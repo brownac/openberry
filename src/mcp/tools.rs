@@ -2423,6 +2423,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         let input = EventInput {
             kind: "activity".to_string(),
@@ -2473,6 +2474,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         let input = EventInput {
             kind: "activity".to_string(),

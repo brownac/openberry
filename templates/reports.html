@@ -48,6 +48,13 @@
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
     {% if reports.feed_goal_line %}<small class="feed-goal-line">{{ reports.feed_goal_line }}</small>{% endif %}
+    {% if reports.tracking.bottle and reports.bottle_breakdown | length > 0 %}
+    <small class="visit-bottle-breakdown">
+      {% for row in reports.bottle_breakdown %}
+      <span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %}<br>{% endif %}
+      {% endfor %}
+    </small>
+    {% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.diaper %}

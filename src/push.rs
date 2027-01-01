@@ -23,6 +23,7 @@ pub const SOURCE_REMINDER: &str = "reminder";
 pub const KIND_REMINDER: &str = "reminder";
 pub const ACTION_REMINDER_FEED: &str = "feed";
 pub const ACTION_REMINDER_SLEEP: &str = "sleep";
+pub const ACTION_REMINDER_MEDICINE: &str = "medicine";
 
 pub const ACTION_STARTED: &str = "started";
 pub const ACTION_FINISHED: &str = "finished";
@@ -1621,6 +1622,7 @@ pub fn render_notification(
         let body = snapshot.label.clone().unwrap_or_else(|| match action {
             ACTION_REMINDER_FEED => i18n::tr("push.time_for_a_feed"),
             ACTION_REMINDER_SLEEP => i18n::tr("push.wake_window_is_open"),
+            ACTION_REMINDER_MEDICINE => i18n::tr("push.time_for_medicine"),
             _ => i18n::tr("push.reminder_from_openberry"),
         });
         return (title, body);

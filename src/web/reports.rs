@@ -48,6 +48,7 @@ pub(crate) struct ReportsView {
     pub(crate) summary: TodaySummary,
     pub(crate) sleep_goal_line: String,
     pub(crate) feed_goal_line: String,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
@@ -321,6 +322,11 @@ pub(crate) async fn build_reports_view(
     } else {
         String::new()
     };
+    let bottle_breakdown = if tracking.bottle {
+        bottle_breakdown_for_events(&day_events_asc, metric)
+    } else {
+        Vec::new()
+    };
     let lanes = build_timeline(
         &day_events_asc,
         day_start,
@@ -571,6 +577,7 @@ pub(crate) async fn build_reports_view(
         summary,
         sleep_goal_line,
         feed_goal_line,
+        bottle_breakdown,
         lanes,
         logs,
         total_logs,
@@ -2214,8 +2221,8 @@ async fn render_reports_visit_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_summary_text, build_visit_summary_text, export_events_json, export_filename,
-        parse_range_days, query_matches, resolve_visit_range,
+        bottle_breakdown_for_events, build_summary_text, build_visit_summary_text,
+        export_events_json, export_filename, parse_range_days, query_matches, resolve_visit_range,
     };
     use crate::db::Event;
     use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
@@ -2666,6 +2673,84 @@ mod tests {
         let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
         assert!(!text.contains("Breast milk:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
         assert!(!text.contains("Formula:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
+    }
+
+    #[test]
+    fn bottle_breakdown_for_events_groups_by_type_and_respects_units() {
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "bottle".to_string(),
+                started_at: 100,
+                amount_ml: Some(120),
+                subtype: Some("formula".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: 200,
+                amount_ml: Some(60),
+                subtype: Some("breast_milk".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "bottle".to_string(),
+                started_at: 300,
+                amount_ml: Some(30),
+                subtype: Some("formula".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 4,
+                kind: "bottle".to_string(),
+                started_at: 400,
+                amount_ml: Some(45),
+                subtype: None,
+                ..Default::default()
+            },
+            // Non-bottle events are ignored.
+            Event {
+                id: 5,
+                kind: "nursing".to_string(),
+                started_at: 500,
+                left_minutes: Some(10),
+                ..Default::default()
+            },
+        ];
+
+        let metric = bottle_breakdown_for_events(&events, true);
+        assert_eq!(metric.len(), 3);
+        assert_eq!(metric[0].label, "Breast milk");
+        assert_eq!(metric[0].count, 1);
+        assert_eq!(metric[0].volume, "60 ml");
+        assert!(metric[0].text.contains("Breast milk: 1 (60 ml)"));
+        assert_eq!(metric[1].label, "Formula");
+        assert_eq!(metric[1].count, 2);
+        assert_eq!(metric[1].volume, "150 ml");
+        assert_eq!(metric[2].label, "Unspecified");
+        assert_eq!(metric[2].count, 1);
+        assert_eq!(metric[2].volume, "45 ml");
+
+        let imperial = bottle_breakdown_for_events(&events, false);
+        assert_eq!(imperial[0].label, "Breast milk");
+        assert_eq!(imperial[0].volume, "2 oz");
+        assert!(imperial[0].text.contains("2 oz"));
+        assert_eq!(imperial[1].volume, "5.1 oz");
+    }
+
+    #[test]
+    fn bottle_breakdown_for_events_empty_when_no_bottles() {
+        let events = vec![Event {
+            id: 1,
+            kind: "nursing".to_string(),
+            started_at: 100,
+            left_minutes: Some(10),
+            ..Default::default()
+        }];
+        assert!(bottle_breakdown_for_events(&events, true).is_empty());
+        assert!(bottle_breakdown_for_events(&[], true).is_empty());
     }
 
     #[test]
