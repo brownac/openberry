@@ -10,37 +10,7 @@
 }
 
 .push-check input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
-  flex: 0 0 var(--checkbox-size);
-  border: var(--border-width-strong) solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  display: grid;
-  place-content: center;
-  cursor: pointer;
-}
-
-.push-check input[type="checkbox"]::before {
-  content: "";
-  width: var(--checkbox-mark-size);
-  height: var(--checkbox-mark-size);
-  border-radius: var(--radius-2xs);
-  transform: scale(0);
-  transition: transform var(--duration-fast) var(--ease-in-out);
-  background: var(--color-accent);
-}
-
-.push-check input[type="checkbox"]:checked {
-  border-color: var(--color-accent);
-  background: var(--color-hover);
-}
-
-.push-check input[type="checkbox"]:checked::before {
-  transform: scale(1);
 }
 
 
