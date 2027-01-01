@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS children (
     avatar_data_url TEXT,
     feed_interval_minutes INTEGER,
     feed_goal_ml INTEGER,
+    medicine_interval_minutes INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -673,6 +674,14 @@ impl Db {
             .await
             .map_err(|err| format!("could not migrate feeding reminder settings: {err}"))?;
         }
+        if !child_columns
+            .iter()
+            .any(|name| name == "medicine_interval_minutes")
+        {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN medicine_interval_minutes INTEGER")
+                .await
+                .map_err(|err| format!("could not add medicine_interval_minutes column: {err}"))?;
+        }
         // Offline queue idempotency: a client-supplied key per logged event.
         let mut event_columns: Vec<String> = Vec::new();
         let mut columns = conn
@@ -836,6 +845,8 @@ pub struct Child {
     pub feed_interval_minutes: Option<i64>,
     /// Optional daily bottle volume goal in ml (canonical). NULL = no goal.
     pub feed_goal_ml: Option<i64>,
+    /// Minutes between medicine doses for the optional next-dose reminder. NULL/0 = off.
+    pub medicine_interval_minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -938,7 +949,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml
+    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml, medicine_interval_minutes
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -954,6 +965,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         avatar_data_url: row.get(8)?,
         feed_interval_minutes: row.get(9)?,
         feed_goal_ml: row.get(10)?,
+        medicine_interval_minutes: row.get(11)?,
     })
 }
 
@@ -1102,6 +1114,22 @@ pub async fn update_child_feed_interval(
             "UPDATE children SET feed_interval_minutes = ?1
              WHERE id = ?2 AND family_id = ?3",
             params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_medicine_interval(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    medicine_interval_minutes: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET medicine_interval_minutes = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![medicine_interval_minutes, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
