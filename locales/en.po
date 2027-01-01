@@ -4274,3 +4274,39 @@ msgstr "{count} bottle"
 
 msgid "reports_visit.count_nursing"
 msgstr "{count} nursing"
+
+msgid "common.separator_comma_space"
+msgstr ", "
+
+msgid "notifications.daily_recap"
+msgstr "Daily recap"
+
+msgid "notifications.daily_recap_hint"
+msgstr "Send one end-of-day summary for each child with logged activity. It respects quiet hours and opens that day's report when tapped."
+
+msgid "notifications.send_daily_recap"
+msgstr "Send daily recap"
+
+msgid "notifications.daily_recap_time"
+msgstr "Daily recap time"
+
+msgid "push.invalid_daily_recap_time"
+msgstr "Choose a valid daily recap time."
+
+msgid "reminders.recap_sleep"
+msgstr "Sleep {duration} ({count})"
+
+msgid "reminders.recap_feeds"
+msgstr "Feeds {count}"
+
+msgid "reminders.recap_diapers"
+msgstr "Diapers {count}"
+
+msgid "reminders.recap_pumping"
+msgstr "Pumping {count}"
+
+msgid "reminders.recap_solids"
+msgstr "Solids {count}"
+
+msgid "reminders.daily_recap_body"
+msgstr "Today: {summary}"

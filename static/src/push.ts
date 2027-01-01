@@ -154,6 +154,8 @@ const collectPushPrefs = (): PushPrefs => {
     quiet_end: value("push-quiet-end") || null,
     quiet_mode: value("push-quiet-mode") || "defer",
     tz_offset_minutes: pushTzOffset(),
+    daily_recap_enabled: checked("push-daily-recap-enabled"),
+    daily_recap_time: value("push-daily-recap-time") || null,
     rules: rules
   };
 }
@@ -186,6 +188,8 @@ const applyPushPrefs = (sub: PushSubscriptionPrefs): void => {
   setValue("push-quiet-mode", sub.quiet_mode);
   setValue("push-quiet-start", minutesToTime(sub.quiet_start_minutes));
   setValue("push-quiet-end", minutesToTime(sub.quiet_end_minutes));
+  setChecked("push-daily-recap-enabled", sub.daily_recap_enabled);
+  setValue("push-daily-recap-time", minutesToTime(sub.daily_recap_time_minutes ?? 19 * 60));
   const all = document.getElementById("push-child-all") as HTMLInputElement | null;
   const ids = sub.child_ids || [];
   if (all) all.checked = ids.length === 0;

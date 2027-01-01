@@ -78,6 +78,8 @@ export interface PushPrefs {
   quiet_end: string | null;
   quiet_mode: string;
   tz_offset_minutes: number;
+  daily_recap_enabled: boolean;
+  daily_recap_time: string | null;
   rules: PushRule[];
 }
 
@@ -99,6 +101,8 @@ export interface PushSubscriptionPrefs {
   quiet_mode?: string;
   quiet_start_minutes?: number | null;
   quiet_end_minutes?: number | null;
+  daily_recap_enabled?: boolean;
+  daily_recap_time_minutes?: number | null;
   child_ids?: number[];
   rules?: PushRule[];
 }

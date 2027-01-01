@@ -159,6 +159,19 @@
         </div>
       </details>
 
+      <details class="push-details">
+        <summary>{{ t("notifications.daily_recap") }}</summary>
+        <div class="push-details-body">
+          <p class="field-hint">{{ t("notifications.daily_recap_hint") }}</p>
+          <div class="push-check-group">
+            <label class="push-check"><input type="checkbox" id="push-daily-recap-enabled" {% if push.prefs.daily_recap_enabled %}checked{% endif %}> <span>{{ t("notifications.send_daily_recap") }}</span></label>
+          </div>
+          <div class="field-row">
+            <label>{{ t("notifications.daily_recap_time") }} <input type="time" id="push-daily-recap-time" value="{{ push.daily_recap_time_label }}"></label>
+          </div>
+        </div>
+      </details>
+
       <div class="push-actions">
         <button type="submit" class="btn btn-primary" id="push-save-btn">{{ t("notifications.save_notification_settings") }}</button>
         <button type="button" class="btn btn-secondary" id="push-copy-btn" {% if not push.subscribed %}hidden{% endif %}>{{ t("notifications.copy_to_my_other_devices") }}</button>

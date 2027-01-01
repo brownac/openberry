@@ -47,6 +47,7 @@ pub(super) struct PushSettingsView {
     pub prefs: PushSubscription,
     pub quiet_start_label: String,
     pub quiet_end_label: String,
+    pub daily_recap_time_label: String,
     pub devices: Vec<PushDeviceView>,
     pub rules: Vec<PushRuleView>,
 }
@@ -137,6 +138,8 @@ pub(super) async fn settings_view(
     };
     let quiet_start_label = quiet_label(prefs.quiet_start_minutes);
     let quiet_end_label = quiet_label(prefs.quiet_end_minutes);
+    let recap_minutes = prefs.daily_recap_time_minutes.clamp(0, 23 * 60 + 59);
+    let daily_recap_time_label = format!("{:02}:{:02}", recap_minutes / 60, recap_minutes % 60);
     Ok(PushSettingsView {
         configured,
         vapid_public_key,
@@ -145,6 +148,7 @@ pub(super) async fn settings_view(
         prefs,
         quiet_start_label,
         quiet_end_label,
+        daily_recap_time_label,
         devices,
         rules,
     })
@@ -364,6 +368,10 @@ pub(super) struct PreferencesRequest {
     #[serde(default)]
     tz_offset_minutes: Option<i32>,
     #[serde(default)]
+    daily_recap_enabled: bool,
+    #[serde(default)]
+    daily_recap_time: Option<String>,
+    #[serde(default)]
     rules: Vec<RuleInput>,
 }
 
@@ -557,6 +565,18 @@ pub(super) async fn update_preferences(
             None => return json_error(StatusCode::BAD_REQUEST, &i18n::tr("push.invalid_quiet_hours_end")),
         },
     };
+    let daily_recap_time_minutes = match body.daily_recap_time.as_deref().map(str::trim) {
+        None | Some("") => 19 * 60,
+        Some(value) => match parse_hhmm(value) {
+            Some(minutes) => minutes,
+            None => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    &i18n::tr("push.invalid_daily_recap_time"),
+                )
+            }
+        },
+    };
 
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -635,6 +655,8 @@ pub(super) async fn update_preferences(
             .tz_offset_minutes
             .filter(|value| (-840..=840).contains(value))
             .unwrap_or(current.tz_offset_minutes),
+        daily_recap_enabled: body.daily_recap_enabled,
+        daily_recap_time_minutes,
     };
     match push::update_subscription_preferences(&conn, current.id, &prefs, &rules).await {
         Ok(subscription) => json_ok(subscription),

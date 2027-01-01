@@ -189,3 +189,33 @@ test('export page supports jumping to a selected date', async ({ page }) => {
   await expect(page.locator('#export-date')).toHaveValue('2026-12-25');
   await expect(page.getByRole('link', { name: 'Back to day' })).toHaveAttribute('href', '/reports?date=2026-12-25');
 });
+
+test('notifications settings expose the daily recap control', async ({ page }) => {
+  const email = `e2e-recap-${Date.now()}@example.com`;
+
+  await page.goto('/signup');
+  await page.getByLabel('Your name').fill('E2E Caregiver');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.getByLabel("Child's name").fill('Berry');
+  await page.getByLabel('Birth date').fill('2025-01-15');
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto('/notifications');
+  await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+  const recap = page.locator('details.push-details', { hasText: 'Daily recap' }).first();
+  await recap.locator('summary').click();
+  const toggle = page.locator('#push-daily-recap-enabled');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  const time = page.locator('#push-daily-recap-time');
+  await expect(time).toHaveValue('19:00');
+  await time.fill('20:30');
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  await expect(time).toHaveValue('20:30');
+});
