@@ -10,6 +10,7 @@ use serde_json::json;
 use super::error::AppError;
 use super::helpers::secured;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::passkeys::{self, AuthenticationState, RegistrationState};
 
@@ -104,7 +105,7 @@ pub(super) async fn register_start(
     let token = passkeys::make_challenge_token();
     let state_json = match serde_json::to_string(&state) {
         Ok(v) => v,
-        Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not start passkey registration."),
+        Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, i18n::tr("passkeys.could_not_start_passkey_registration")),
     };
     if let Err(msg) = passkeys::store_challenge(&conn, &token, Some(user.id), passkeys::KIND_REGISTER, &state_json).await {
         return json_error(StatusCode::INTERNAL_SERVER_ERROR, msg);
@@ -151,17 +152,17 @@ pub(super) async fn register_finish(
         Err(msg) => return json_error(StatusCode::BAD_REQUEST, msg),
     };
     if challenge_user != Some(user.id) {
-        return json_error(StatusCode::BAD_REQUEST, "That passkey request does not match your account.");
+        return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.that_passkey_request_does_not_match_your_account"));
     }
     let reg_state: RegistrationState = match serde_json::from_str(&state_json) {
         Ok(v) => v,
-        Err(_) => return json_error(StatusCode::BAD_REQUEST, "That passkey request expired. Try again."),
+        Err(_) => return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.that_passkey_request_expired_try_again")),
     };
     // Ensure the request is for the same origin/rp we issued.
     let current_origin = passkeys::origin_string(&headers).unwrap_or_default();
     let current_rp = passkeys::rp_id_from_headers(&headers).unwrap_or_default();
     if reg_state.origin != current_origin || reg_state.rp_id != current_rp {
-        return json_error(StatusCode::BAD_REQUEST, "Passkey origin did not match this app.");
+        return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.passkey_origin_did_not_match_this_app"));
     }
 
     let client_data_json = match passkeys::b64url_decode(&payload.credential.response.client_data_json) {
@@ -193,15 +194,15 @@ pub(super) async fn register_finish(
 
     // Sanity: credential id from response should match attested credential id.
     if credential_id != result.credential.credential_id {
-        return json_error(StatusCode::BAD_REQUEST, "Passkey credential did not match.");
+        return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.passkey_credential_did_not_match"));
     }
 
     let name = passkeys::validate_passkey_name(payload.name.as_deref().unwrap_or("Passkey"))
-        .unwrap_or_else(|_| "Passkey".to_string());
+        .unwrap_or_else(|_| i18n::tr("passkeys.passkey"));
     if let Err(msg) = passkeys::insert_passkey(&conn, user.id, user.family_id, &name, &result.credential).await {
         return json_error(StatusCode::BAD_REQUEST, msg);
     }
-    (StatusCode::OK, Json(json!({ "ok": true, "message": "Passkey saved." }))).into_response()
+    (StatusCode::OK, Json(json!({ "ok": true, "message": i18n::tr("passkeys.passkey_saved") }))).into_response()
 }
 
 #[derive(Deserialize)]
@@ -269,7 +270,7 @@ pub(super) async fn login_start(
         Err(msg) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, msg),
     };
     if all.is_empty() {
-        return json_error(StatusCode::BAD_REQUEST, "No passkeys are registered yet. Sign in with your password.");
+        return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.no_passkeys_are_registered_yet_sign_in_with_your_password"));
     }
     let allow: Vec<serde_json::Value> = all
         .iter()
@@ -284,7 +285,7 @@ pub(super) async fn login_start(
     let token = passkeys::make_challenge_token();
     let state_json = match serde_json::to_string(&state) {
         Ok(v) => v,
-        Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not start passkey sign-in."),
+        Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, i18n::tr("passkeys.could_not_start_passkey_sign_in")),
     };
     if let Err(msg) = passkeys::store_challenge(&conn, &token, None, passkeys::KIND_LOGIN, &state_json).await {
         return json_error(StatusCode::INTERNAL_SERVER_ERROR, msg);
@@ -316,12 +317,12 @@ pub(super) async fn login_finish(
     };
     let auth_state: AuthenticationState = match serde_json::from_str(&state_json) {
         Ok(v) => v,
-        Err(_) => return json_error(StatusCode::BAD_REQUEST, "That passkey request expired. Try again."),
+        Err(_) => return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.that_passkey_request_expired_try_again")),
     };
     let current_origin = passkeys::origin_string(&headers).unwrap_or_default();
     let current_rp = passkeys::rp_id_from_headers(&headers).unwrap_or_default();
     if auth_state.origin != current_origin || auth_state.rp_id != current_rp {
-        return json_error(StatusCode::BAD_REQUEST, "Passkey origin did not match this app.");
+        return json_error(StatusCode::BAD_REQUEST, i18n::tr("passkeys.passkey_origin_did_not_match_this_app"));
     }
 
     let credential_id = match passkeys::b64url_decode(&payload.credential.raw_id) {
@@ -343,7 +344,7 @@ pub(super) async fn login_finish(
 
     let stored = match passkeys::find_passkey_by_credential_id(&conn, &credential_id).await {
         Ok(Some(v)) => v,
-        Ok(None) => return json_error(StatusCode::UNAUTHORIZED, "That passkey is not recognized."),
+        Ok(None) => return json_error(StatusCode::UNAUTHORIZED, i18n::tr("passkeys.that_passkey_is_not_recognized")),
         Err(msg) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, msg),
     };
 
@@ -359,7 +360,7 @@ pub(super) async fn login_finish(
         Ok(v) => v,
         Err(msg) => {
             tracing::warn!(error = %msg, user_id = stored.user_id, "passkey auth verify failed");
-            return json_error(StatusCode::UNAUTHORIZED, "Passkey sign-in failed. Try again or use your password.");
+            return json_error(StatusCode::UNAUTHORIZED, i18n::tr("passkeys.passkey_sign_in_failed_try_again_or_use_your_password"));
         }
     };
 
@@ -369,7 +370,7 @@ pub(super) async fn login_finish(
 
     let _user = match auth::load_user_by_id_conn(&conn, stored.user_id).await {
         Ok(Some(u)) => u,
-        _ => return json_error(StatusCode::UNAUTHORIZED, "Account not found."),
+        _ => return json_error(StatusCode::UNAUTHORIZED, i18n::tr("common.account_not_found")),
     };
 
     let session_token = match auth::create_session(&state.db, stored.user_id).await {

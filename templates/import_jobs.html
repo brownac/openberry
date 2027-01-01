@@ -1,7 +1,7 @@
 <div id="import-jobs"{% if import_jobs_active %} hx-get="/settings/import/jobs" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if import_jobs %}
   <div class="card-head review-subhead">
-    <h2>Recent imports</h2>
+    <h2>{{ t("import.recent_imports") }}</h2>
     <span>{{ import_jobs|length }}</span>
   </div>
   <ul class="review-list" aria-live="polite">

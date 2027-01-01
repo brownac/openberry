@@ -3,8 +3,8 @@
 {% block app_content %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Settings</span>
-    <h1>Settings</h1>
+    <span class="eyebrow">{{ t("common.settings") }}</span>
+    <h1>{{ t("common.settings") }}</h1>
     <p class="page-sub">{{ user.name }} · {{ user.email }} · {{ settings.my_role_label }}</p>
   </div>
 </div>
@@ -12,38 +12,38 @@
 {% if settings.error %}<div class="alert alert-error" role="alert">{{ settings.error }}</div>{% endif %}
 {% if settings.notice %}<div class="alert alert-success" role="status">{{ settings.notice }}</div>{% endif %}
 
-<div class="settings-tabs" role="tablist" aria-label="Settings sections">
-  <button type="button" class="settings-tab is-active" id="settings-tab-family" role="tab" aria-selected="true" aria-controls="settings-panel-family" data-settings-tab="family">Family</button>
-  <button type="button" class="settings-tab" id="settings-tab-tracking" role="tab" aria-selected="false" aria-controls="settings-panel-tracking" data-settings-tab="tracking" tabindex="-1">Tracking</button>
-  <button type="button" class="settings-tab" id="settings-tab-apps" role="tab" aria-selected="false" aria-controls="settings-panel-apps" data-settings-tab="apps" tabindex="-1">Apps</button>
-  <button type="button" class="settings-tab" id="settings-tab-account" role="tab" aria-selected="false" aria-controls="settings-panel-account" data-settings-tab="account" tabindex="-1">Account</button>
+<div class="settings-tabs" role="tablist" aria-label="{{ t("settings.settings_sections") }}">
+  <button type="button" class="settings-tab is-active" id="settings-tab-family" role="tab" aria-selected="true" aria-controls="settings-panel-family" data-settings-tab="family">{{ t("settings.family") }}</button>
+  <button type="button" class="settings-tab" id="settings-tab-tracking" role="tab" aria-selected="false" aria-controls="settings-panel-tracking" data-settings-tab="tracking" tabindex="-1">{{ t("settings.tracking") }}</button>
+  <button type="button" class="settings-tab" id="settings-tab-apps" role="tab" aria-selected="false" aria-controls="settings-panel-apps" data-settings-tab="apps" tabindex="-1">{{ t("settings.apps") }}</button>
+  <button type="button" class="settings-tab" id="settings-tab-account" role="tab" aria-selected="false" aria-controls="settings-panel-account" data-settings-tab="account" tabindex="-1">{{ t("settings.account") }}</button>
 </div>
 
 <div class="settings-panel" id="settings-panel-family" role="tabpanel" aria-labelledby="settings-tab-family" data-settings-panel="family">
   <div class="settings-grid">
     <section class="card family-card">
       <div class="card-head">
-        <h2>Family</h2>
-        <span>{{ settings.members|length }} caregiver{% if settings.members|length != 1 %}s{% endif %}</span>
+        <h2>{{ t("settings.family") }}</h2>
+        <span>{{ tn("settings.count_caregiver", settings.members|length) }}</span>
       </div>
       {% if settings.can_manage_family %}
       <form class="inline-form" method="post" action="/settings/family" data-settings-form>
-        <label>Family name <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
-        <button type="submit" class="btn btn-secondary">Save</button>
+        <label>{{ t("settings.family_name") }} <input type="text" name="name" value="{{ user.family_name }}" required maxlength="60"></label>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.save") }}</button>
       </form>
 
       <div class="invite-box">
-        <span class="eyebrow">Caregiver invite code</span>
+        <span class="eyebrow">{{ t("common.caregiver_invite_code") }}</span>
         <div class="invite-code">
           <code id="invite-code">{{ user.invite_code }}</code>
-          <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code" data-copy-message="Invite code copied.">Copy code</button>
-          <button type="button" class="btn btn-small btn-secondary" data-copy="#invite-link" data-copy-message="Invite link copied.">Copy link</button>
+          <button type="button" class="btn btn-small btn-lime" data-copy="#invite-code" data-copy-message="{{ t("settings.invite_code_copied") }}">{{ t("settings.copy_code") }}</button>
+          <button type="button" class="btn btn-small btn-secondary" data-copy="#invite-link" data-copy-message="{{ t("settings.invite_link_copied") }}">{{ t("common.copy_link") }}</button>
         </div>
         <span id="invite-link" data-origin-path="/signup?invite_code={{ user.invite_code }}" hidden></span>
-        <p class="field-hint">Share the code or link with another caregiver. New caregivers start as editors; change their role below to let someone view logs only.</p>
+        <p class="field-hint">{{ t("settings.share_the_code_or_link_with_another_caregiver_new_caregivers_start_df886d") }}</p>
       </div>
       {% else %}
-      <p class="field-hint">Family name: <strong>{{ user.family_name }}</strong></p>
+      <p class="field-hint">{{ t("settings.family_name_2") }} <strong>{{ user.family_name }}</strong></p>
       {% endif %}
 
       <ul class="member-list">
@@ -51,22 +51,22 @@
         <li>
           <span class="avatar avatar-small">{{ member.initial }}</span>
           <div class="member-info">
-            <strong>{{ member.name }}{% if member.is_you %} <em>you</em>{% endif %}</strong>
+            <strong>{{ member.name }}{% if member.is_you %} <em>{{ t("settings.you") }}</em>{% endif %}</strong>
             <small>{{ member.role_label }} · {{ member.email }}</small>
             {% if settings.can_manage_family %}
             <div class="member-actions">
               <form class="inline-form" method="post" action="/settings/caregivers/{{ member.id }}/role">
-                <label class="sr-only" for="role-{{ member.id }}">Role for {{ member.name }}</label>
+                <label class="sr-only" for="role-{{ member.id }}">{{ t("settings.role_for_name", name=member.name) }}</label>
                 <select id="role-{{ member.id }}" name="role">
-                  <option value="owner"{% if member.role == 'owner' %} selected{% endif %}>Owner</option>
-                  <option value="editor"{% if member.role == 'editor' %} selected{% endif %}>Editor</option>
-                  <option value="viewer"{% if member.role == 'viewer' %} selected{% endif %}>View only</option>
+                  <option value="owner"{% if member.role == 'owner' %} selected{% endif %}>{{ t("role.owner") }}</option>
+                  <option value="editor"{% if member.role == 'editor' %} selected{% endif %}>{{ t("role.editor") }}</option>
+                  <option value="viewer"{% if member.role == 'viewer' %} selected{% endif %}>{{ t("role.viewer") }}</option>
                 </select>
-                <button type="submit" class="btn btn-small btn-secondary">Save role</button>
+                <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.save_role") }}</button>
               </form>
               {% if not member.is_you %}
-              <form method="post" action="/settings/caregivers/{{ member.id }}/remove" onsubmit="return confirm('Remove {{ member.name }} from this family? Their account is deleted and logs stay.');">
-                <button type="submit" class="btn btn-small btn-danger">Remove</button>
+              <form method="post" action="/settings/caregivers/{{ member.id }}/remove" data-confirm="{{ t("settings.remove_name_from_this_family_their_account_is_deleted_and_logs_stay", name=member.name) }}">
+                <button type="submit" class="btn btn-small btn-danger">{{ t("common.remove") }}</button>
               </form>
               {% endif %}
             </div>
@@ -77,79 +77,84 @@
       </ul>
 
       <details class="join-details">
-        <summary>Use an invite code to join another family</summary>
+        <summary>{{ t("settings.use_an_invite_code_to_join_another_family") }}</summary>
         <form class="inline-form" method="post" action="/settings/join">
-          <label>Invite code <input type="text" name="invite_code" placeholder="ABCD-EFGH" required minlength="8" maxlength="12" autocomplete="off"></label>
-          <button type="submit" class="btn btn-secondary">Join family</button>
+          <label>{{ t("settings.invite_code") }} <input type="text" name="invite_code" placeholder="{{ t('settings.invite_code_format') }}" required minlength="8" maxlength="12" autocomplete="off"></label>
+          <button type="submit" class="btn btn-secondary">{{ t("settings.join_family") }}</button>
         </form>
-        <p class="field-hint">Joining moves your account to the other family. Your children and logs stay with your current family.</p>
+        <p class="field-hint">{{ t("settings.joining_moves_your_account_to_the_other_family_your_children_and_fde364") }}</p>
       </details>
     </section>
 
     <section class="card children-settings-card">
       <div class="card-head">
-        <h2>Children</h2>
+        <h2>{{ t("common.children") }}</h2>
         <span>{{ settings.children|length }}</span>
       </div>
       {% if settings.children %}
       <ul class="child-list">
         {% for child in settings.children %}
         <li>
-          <span class="child-avatar">{% if child.avatar_url %}<img src="{{ child.avatar_url }}" alt="{{ child.name }} photo">{% else %}{{ child.initial }}{% endif %}</span>
+          <span class="child-avatar">{% if child.avatar_url %}<img src="{{ child.avatar_url }}" alt="{{ t("settings.name_photo", name=child.name) }}">{% else %}{{ child.initial }}{% endif %}</span>
           <div>
             <strong>{{ child.name }}</strong>
-            <small>{{ child.age_label }} · Born {{ child.birth_date }}</small>
+            <small>{{ t("settings.age_born_date", age=child.age_label, date=child.birth_date) }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
             <small class="sleep-plan-status">{{ child.feed_interval_label }}</small>
+            <small class="sleep-plan-status">{{ child.feed_goal_label }}</small>
             {% if settings.can_manage_family %}
             <details class="child-edit-details">
-              <summary>Edit {{ child.name }}</summary>
+              <summary>{{ t("settings.edit_name", name=child.name) }}</summary>
               <form class="inline-form" method="post" action="/children/{{ child.id }}">
-                <label>Name <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
-                <label>Birth date <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
-                <label>Sex (optional, for growth percentiles)
+                <label>{{ t("settings.name") }} <input type="text" name="name" value="{{ child.name }}" required maxlength="40"></label>
+                <label>{{ t("common.birth_date") }} <input type="date" name="birth_date" value="{{ child.birth_date }}" required max="{{ today_date }}"></label>
+                <label>{{ t("settings.sex_optional_for_growth_percentiles") }}
                   <select name="sex">
-                    <option value="" {% if not child.sex %}selected{% endif %}>Not set</option>
-                    <option value="female" {% if child.sex == 'female' %}selected{% endif %}>Female</option>
-                    <option value="male" {% if child.sex == 'male' %}selected{% endif %}>Male</option>
+                    <option value="" {% if not child.sex %}selected{% endif %}>{{ t("settings.not_set") }}</option>
+                    <option value="female" {% if child.sex == 'female' %}selected{% endif %}>{{ t("settings.female") }}</option>
+                    <option value="male" {% if child.sex == 'male' %}selected{% endif %}>{{ t("settings.male") }}</option>
                   </select>
                 </label>
                 <div class="sleep-plan-fields">
-                  <label>Day sleep goal (hours) <input type="number" name="sleep_goal_day_hours" value="{{ child.sleep_plan.day_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>
-                  <label>Night sleep goal (hours) <input type="number" name="sleep_goal_night_hours" value="{{ child.sleep_plan.night_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="Default"></label>
-                  <label>Wake window override (minutes) <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="Default ({{ child.sleep_plan.default_wake_window }})"></label>
+                  <label>{{ t("settings.day_sleep_goal_hours") }} <input type="number" name="sleep_goal_day_hours" value="{{ child.sleep_plan.day_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="{{ t("settings.default") }}"></label>
+                  <label>{{ t("settings.night_sleep_goal_hours") }} <input type="number" name="sleep_goal_night_hours" value="{{ child.sleep_plan.night_goal_hours }}" min="0.25" max="24" step="0.25" placeholder="{{ t("settings.default") }}"></label>
+                  <label>{{ t("settings.wake_window_override_minutes") }} <input type="number" name="wake_window_override_minutes" value="{{ child.sleep_plan.wake_window_minutes }}" min="15" max="720" step="5" placeholder="{{ t("settings.default_window", window=child.sleep_plan.default_wake_window) }}"></label>
                 </div>
-                <p class="field-hint">{{ child.sleep_plan.summary }} Leave a field blank to use the age-based default.</p>
-                <label>Next feed reminder
+                <p class="field-hint">{{ child.sleep_plan.summary }} {{ t("settings.leave_a_field_blank_to_use_the_age_based_default") }}</p>
+                <label>{{ t("settings.next_feed_reminder") }}
                   <select name="feed_interval_hours">
-                    <option value="" {% if not child.feed_interval_hours %}selected{% endif %}>Off</option>
-                    <option value="2" {% if child.feed_interval_hours == "2" %}selected{% endif %}>Every 2 hours</option>
-                    <option value="2.5" {% if child.feed_interval_hours == "2.5" %}selected{% endif %}>Every 2½ hours</option>
-                    <option value="3" {% if child.feed_interval_hours == "3" %}selected{% endif %}>Every 3 hours</option>
-                    <option value="3.5" {% if child.feed_interval_hours == "3.5" %}selected{% endif %}>Every 3½ hours</option>
-                    <option value="4" {% if child.feed_interval_hours == "4" %}selected{% endif %}>Every 4 hours</option>
+                    <option value="" {% if not child.feed_interval_hours %}selected{% endif %}>{{ t("common.off") }}</option>
+                    <option value="2" {% if child.feed_interval_hours == "2" %}selected{% endif %}>{{ t("settings.every_2_hours") }}</option>
+                    <option value="2.5" {% if child.feed_interval_hours == "2.5" %}selected{% endif %}>{{ t("settings.every_2_hours_2") }}</option>
+                    <option value="3" {% if child.feed_interval_hours == "3" %}selected{% endif %}>{{ t("settings.every_3_hours") }}</option>
+                    <option value="3.5" {% if child.feed_interval_hours == "3.5" %}selected{% endif %}>{{ t("settings.every_3_hours_2") }}</option>
+                    <option value="4" {% if child.feed_interval_hours == "4" %}selected{% endif %}>{{ t("settings.every_4_hours") }}</option>
                     {% if child.feed_interval_hours and child.feed_interval_hours != "2" and child.feed_interval_hours != "2.5" and child.feed_interval_hours != "3" and child.feed_interval_hours != "3.5" and child.feed_interval_hours != "4" %}
-                    <option value="{{ child.feed_interval_hours }}" selected>Every {{ child.feed_interval_hours }} hours (custom)</option>
+                    <option value="{{ child.feed_interval_hours }}" selected>{{ t("settings.every_hours_hours_custom", hours=child.feed_interval_hours) }}</option>
                     {% endif %}
                   </select>
                 </label>
-                <p class="field-hint">Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device.</p>
+                <p class="field-hint">{{ t("settings.shows_next_feed_around_on_home_and_sends_a_one_time_push_reminder_ae54ac") }}</p>
+                <label>{{ t("settings.daily_bottle_goal_unit_optional", unit=("ml" if settings.is_metric else "oz")) }}
+                  <input type="number" name="feed_goal" value="{{ child.feed_goal_input }}" min="0" step="{{ '1' if settings.is_metric else '0.1' }}" inputmode="decimal" placeholder="{{ t("settings.none") }}">
+                </label>
+                <p class="field-hint">{{ t("settings.shows_bottle_progress_toward_this_daily_goal_on_today_and_in_the_day_0c2d4b") }}</p>
                 <div class="avatar-field">
-                  <label>Photo (optional)
+                  <label>{{ t("common.photo_optional") }}
                     <input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-input>
                   </label>
                   <input type="hidden" name="avatar_data_url" value="" data-avatar-data>
-                  <img class="avatar-preview" src="{% if child.avatar_url %}{{ child.avatar_url }}{% endif %}" alt="Photo preview for {{ child.name }}" {% if not child.avatar_url %}hidden{% endif %} data-avatar-preview>
+                  <img class="avatar-preview" src="{% if child.avatar_url %}{{ child.avatar_url }}{% endif %}" alt="{{ t("settings.photo_preview_for_name", name=child.name) }}" {% if not child.avatar_url %}hidden{% endif %} data-avatar-preview>
                   {% if child.avatar_url %}
-                  <label class="push-check"><input type="checkbox" name="remove_avatar" value="1" data-avatar-remove> <span>Remove photo</span></label>
+                  <label class="push-check"><input type="checkbox" name="remove_avatar" value="1" data-avatar-remove> <span>{{ t("common.remove_photo") }}</span></label>
                   {% endif %}
-                  <p class="field-hint">JPEG, PNG or WebP. Your browser shrinks the photo to 128 × 128 pixels; check the preview before saving.</p>
+                  <p class="field-hint">{{ t("settings.jpeg_png_or_webp_your_browser_shrinks_the_photo_to_128_128_pixels_12d0af") }}</p>
                 </div>
-                <button type="submit" class="btn btn-small btn-secondary">Save</button>
+                <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.save") }}</button>
               </form>
-              <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" onsubmit="return confirm('Delete {{ child.name }} and all of their logs? This cannot be undone.');">
-                <p class="field-hint danger-hint">Remove {{ child.name }} and all of their logs from this family. This cannot be undone.</p>
-                <button type="submit" class="btn btn-small btn-danger">Delete child</button>
+              <form method="post" action="/children/{{ child.id }}/delete" class="child-delete-form" data-confirm="{{ t("settings.delete_name_and_all_of_their_logs_this_cannot_be_undone", name=child.name) }}">
+                <p class="field-hint danger-hint">{{ t("settings.remove_name_and_all_of_their_logs_from_this_family_this_cannot_be_1410e0", name=child.name) }}</p>
+                <button type="submit" class="btn btn-small btn-danger">{{ t("settings.delete_child") }}</button>
               </form>
             </details>
             {% endif %}
@@ -162,12 +167,12 @@
       {% if settings.can_manage_family %}
       <form class="form-card compact" method="post" action="/children">
         <input type="hidden" name="next" value="/settings">
-        <span class="eyebrow">Add a child</span>
+        <span class="eyebrow">{{ t("common.add_a_child") }}</span>
         <div class="field-row">
-          <label>Name <input type="text" name="name" required maxlength="40" placeholder="e.g. Berry"></label>
-          <label>Birth date <input type="date" name="birth_date" required max="{{ today_date }}"></label>
+          <label>{{ t("settings.name") }} <input type="text" name="name" required maxlength="40" placeholder="{{ t("common.e_g_berry") }}"></label>
+          <label>{{ t("common.birth_date") }} <input type="date" name="birth_date" required max="{{ today_date }}"></label>
         </div>
-        <button type="submit" class="btn btn-secondary">Add child</button>
+        <button type="submit" class="btn btn-secondary">{{ t("common.add_child") }}</button>
       </form>
       {% endif %}
     </section>
@@ -178,33 +183,55 @@
   <div class="settings-grid">
     <section class="card units-card">
       <div class="card-head">
-        <h2>Units</h2>
-        <span>Used for all logs</span>
+        <h2>{{ t("settings.units") }}</h2>
+        <span>{{ t("settings.used_for_all_logs") }}</span>
       </div>
       {% if settings.can_manage_family %}
       <form method="post" action="/settings/units" class="unit-form" data-settings-form>
         <label class="segment">
           <input type="radio" name="units" value="imperial" {% if not settings.is_metric %}checked{% endif %}>
-          <span>Imperial (oz, lb, in, °F)</span>
+          <span>{{ t("settings.imperial_oz_lb_in_f") }}</span>
         </label>
         <label class="segment">
           <input type="radio" name="units" value="metric" {% if settings.is_metric %}checked{% endif %}>
-          <span>Metric (ml, kg, cm, °C)</span>
+          <span>{{ t("settings.metric_ml_kg_cm_c") }}</span>
         </label>
-        <button type="submit" class="btn btn-secondary">Save units</button>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.save_units") }}</button>
       </form>
       {% else %}
-      <p class="field-hint">{% if settings.is_metric %}Metric (ml, kg, cm, °C){% else %}Imperial (oz, lb, in, °F){% endif %}</p>
+      <p class="field-hint">{% if settings.is_metric %}{{ t("settings.metric_ml_kg_cm_c") }}{% else %}{{ t("settings.imperial_oz_lb_in_f") }}{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card day-start-card">
+      <div class="card-head">
+        <h2>{{ t("settings.report_day_starts_at") }}</h2>
+        <span>{{ t("settings.used_for_daily_totals") }}</span>
+      </div>
+      {% if settings.can_manage_family %}
+      <form method="post" action="/settings/day-start" class="unit-form" data-settings-form>
+        <label class="segment">
+          <select name="day_start_hour">
+            {% for option in settings.day_start_options %}
+            <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.save_day_start") }}</button>
+      </form>
+      <p class="field-hint">{{ t("settings.a_day_runs_from_this_time_to_the_same_time_the_next_day_leave_at_bdb0f9") }}</p>
+      {% else %}
+      <p class="field-hint">{{ settings.day_start_label }}</p>
       {% endif %}
     </section>
 
     <section class="card tracking-card">
       <div class="card-head">
-        <h2>What to track</h2>
-        <span>Applies to all children</span>
+        <h2>{{ t("settings.what_to_track") }}</h2>
+        <span>{{ t("settings.applies_to_all_children") }}</span>
       </div>
       {% if settings.can_manage_family %}
-      <p class="field-hint">Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver &mdash; logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off.</p>
+      <p class="field-hint">{{ t("settings.choose_what_your_family_logs_turning_something_off_hides_its_tile_66308c") }}</p>
       <form method="post" action="/settings/tracking" class="tracking-form" data-settings-form>
         <div class="tracking-list">
           {% for option in settings.tracking_options %}
@@ -214,10 +241,10 @@
           </label>
           {% endfor %}
         </div>
-        <button type="submit" class="btn btn-secondary">Save trackers</button>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.save_trackers") }}</button>
       </form>
       {% else %}
-      <p class="field-hint">Only a family owner can change what is tracked.</p>
+      <p class="field-hint">{{ t("settings.only_a_family_owner_can_change_what_is_tracked") }}</p>
       <div class="tracking-list">
         {% for option in settings.tracking_options %}
         {% if option.enabled %}
@@ -232,84 +259,83 @@
 
     <section class="card import-card card-wide">
       <div class="card-head">
-        <h2>Import logs</h2>
-        <span>CSV export</span>
+        <h2>{{ t("settings.import_logs") }}</h2>
+        <span>{{ t("settings.csv_export") }}</span>
       </div>
       {% if settings.can_write %}
-      <p>Bring logs over from another tracker. Upload a CSV export and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm.</p>
-      <p>Supported formats: <strong>Huckleberry</strong> (child profile &rarr; <em>Export tracking data as CSV</em>; columns <code>Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes</code>) and <strong>Baby Tracker / Nara</strong> (CSV with columns like <code>Type/Activity</code>, <code>Start Time</code> or <code>Date</code>+<code>Time</code>, optional <code>End Time</code>, <code>Duration</code>, <code>Amount</code>, <code>Unit</code>, <code>Side/Subtype</code>, <code>Notes</code>).</p>
-      <p>Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged (safe to re-run).</p>
+      <p>{{ t("settings.bring_logs_over_from_another_tracker_upload_a_csv_export_and_you_ll_a38200") }}</p>
+      <p>{{ t("settings.supported_formats") }} <strong>Huckleberry</strong> ({{ t("settings.child_profile") }} <em>{{ t("settings.export_tracking_data_as_csv") }}</em>; {{ t("settings.columns") }} <code>Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes</code>) {{ t("settings.and") }} <strong>Baby Tracker / Nara</strong> ({{ t("settings.csv_with_columns_like") }} <code>Type/Activity</code>, <code>Start Time</code> {{ t("common.or") }} <code>Date</code>+<code>Time</code>, {{ t("common.optional_2") }} <code>End Time</code>, <code>Duration</code>, <code>Amount</code>, <code>Unit</code>, <code>Side/Subtype</code>, <code>Notes</code>).</p>
+      <p>{{ t("settings.times_in_the_file_have_no_time_zone_so_they_re_read_in_your_browser_8f8ffb") }}</p>
       {% if settings.children %}
       <form class="form-card compact" method="post" action="/settings/import" enctype="multipart/form-data">
         <div class="field-row">
-          <label>Child this file belongs to
+          <label>{{ t("settings.child_this_file_belongs_to") }}
             <select name="child_id" required>
               {% for child in settings.children %}
               <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }}</option>
               {% endfor %}
             </select>
           </label>
-          <label>Export format
+          <label>{{ t("settings.export_format") }}
             <select name="format">
-              <option value="auto" selected>Auto-detect (recommended)</option>
-              <option value="huckleberry">Huckleberry CSV</option>
-              <option value="baby_tracker">Baby Tracker / Nara CSV</option>
+              <option value="auto" selected>{{ t("settings.auto_detect_recommended") }}</option>
+              <option value="huckleberry">{{ t("settings.huckleberry_csv") }}</option>
+              <option value="baby_tracker">{{ t("settings.baby_tracker_nara_csv") }}</option>
             </select>
           </label>
-          <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+          <label>{{ t("settings.csv_file") }} <input type="file" name="file" accept=".csv,text/csv" required></label>
         </div>
-        <p class="field-hint">Unknown or unsupported rows are reported in the preview and skipped &mdash; they are never silently dropped.</p>
-        <button type="submit" class="btn btn-secondary">Review import</button>
+        <p class="field-hint">{{ t("settings.unknown_or_unsupported_rows_are_reported_in_the_preview_and_skipped_a9df15") }}</p>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.review_import") }}</button>
       </form>
       {% include "import_jobs.html" %}
       {% else %}
-      <p class="field-hint">Add a child on the Family tab first &mdash; CSV exports don&rsquo;t say which child they belong to, so the import needs to know.</p>
+      <p class="field-hint">{{ t("settings.add_a_child_on_the_family_tab_first_csv_exports_don_t_say_which_a246ca") }}</p>
       {% endif %}
       {% else %}
-      <p class="field-hint">View-only caregivers cannot import logs.</p>
+      <p class="field-hint">{{ t("settings.view_only_caregivers_cannot_import_logs") }}</p>
       {% endif %}
     </section>
 
     <section class="card backup-card">
           <div class="card-head">
-            <h2>Full-family backup</h2>
-            <span>JSON snapshot</span>
+            <h2>{{ t("settings.full_family_backup") }}</h2>
+            <span>{{ t("settings.json_snapshot") }}</span>
           </div>
-          <p>Download every child, log entry and family setting in one portable file for disaster recovery or moving to another instance.</p>
+          <p>{{ t("settings.download_every_child_log_entry_and_family_setting_in_one_portable_4b4949") }}</p>
           <div class="export-actions">
-            <a class="btn btn-secondary btn-small" href="/backup.json" download>Download full backup</a>
+            <a class="btn btn-secondary btn-small" href="/backup.json" download>{{ t("settings.download_full_backup") }}</a>
           </div>
-          <p class="field-hint">This backup includes children, logs, family name, units and tracked activities. It does not include caregiver accounts, sessions, push devices, AI connections or shared invite codes.</p>
+          <p class="field-hint">{{ t("settings.this_backup_includes_children_logs_family_name_units_and_tracked_fc3e99") }}</p>
           {% if settings.can_manage_family %}
           <details class="backup-restore-details">
-            <summary>Restore from a backup</summary>
-            <p class="field-hint">Restoring replaces every child, log entry and family setting in this family with the backup. Caregiver accounts, devices and AI connections stay as they are. You will review the file before anything changes, and you must enter your password to confirm.</p>
+            <summary>{{ t("settings.restore_from_a_backup") }}</summary>
+            <p class="field-hint">{{ t("settings.restoring_replaces_every_child_log_entry_and_family_setting_in_this_007ef5") }}</p>
             <form method="post" action="/settings/backup/preview" enctype="multipart/form-data" class="inline-form">
-              <label>Backup file (JSON)
+              <label>{{ t("settings.backup_file_json") }}
                 <input type="file" name="backup" accept="application/json,.json" required>
               </label>
-              <button type="submit" class="btn btn-small btn-secondary">Review backup</button>
+              <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.review_backup") }}</button>
             </form>
           </details>
           {% else %}
-          <p class="field-hint">Only a family owner can restore a backup.</p>
+          <p class="field-hint">{{ t("settings.only_a_family_owner_can_restore_a_backup") }}</p>
           {% endif %}
         </section>
 
     <section class="card export-card">
       <div class="card-head">
-        <h2>Export data</h2>
-        <span>CSV or JSON</span>
+        <h2>{{ t("settings.export_data") }}</h2>
+        <span>{{ t("settings.csv_or_json") }}</span>
       </div>
       {% if selected_child %}
-      <p>Download {{ selected_child.name }}'s logs to keep a backup or open in a spreadsheet.</p>
+      <p>{{ t("settings.open_export_and_share_to_download_name_s_logs_share_a_summary_or_51db39", name=selected_child.name) }}</p>
       <div class="export-actions">
-        <a class="btn btn-secondary btn-small" href="/export.csv" download>Export all logs (CSV)</a>
-        <a class="btn btn-secondary btn-small" href="/export.json" download>Export all logs (JSON)</a>
+        <a class="btn btn-secondary btn-small" href="/reports/export">{{ t("settings.open_export_and_share") }}</a>
       </div>
-      <p class="field-hint">This exports all logs for the selected child. To export a single day or copy a summary, use <a href="/reports">Reports</a>.</p>
+      <p class="field-hint">{{ t("settings.export_and_share_is_the_single_place_for_all_log_exports_summaries_9ad012") }}</p>
       {% else %}
-      <p class="field-hint">Add a child first to export logs.</p>
+      <p class="field-hint">{{ t("settings.add_a_child_first_to_export_logs") }}</p>
       {% endif %}
     </section>
   </div>
@@ -319,17 +345,17 @@
   <div class="settings-grid">
     <section class="card connections-card">
       <div class="card-head">
-        <h2>Connected AI apps</h2>
-        <span>MCP</span>
+        <h2>{{ t("settings.connected_ai_apps") }}</h2>
+        <span>{{ t("settings.mcp") }}</span>
       </div>
-      <p>Let Claude, ChatGPT or another AI assistant log and read OpenBerry entries. Add a custom MCP connector in the app with this server's URL:</p>
+      <p>{{ t("settings.let_claude_chatgpt_or_another_ai_assistant_log_and_read_openberry_ab22b3") }}</p>
       <div class="invite-box">
-        <span class="eyebrow">MCP server URL</span>
+        <span class="eyebrow">{{ t("settings.mcp_server_url") }}</span>
         <div class="invite-code">
           <code id="mcp-url">{{ mcp_url }}</code>
-          <button type="button" class="btn btn-small btn-lime" data-copy="#mcp-url" data-copy-message="MCP URL copied.">Copy URL</button>
+          <button type="button" class="btn btn-small btn-lime" data-copy="#mcp-url" data-copy-message="{{ t("settings.mcp_url_copied") }}">{{ t("settings.copy_url") }}</button>
         </div>
-        <p class="field-hint">You'll sign in here once to approve access. Revoking disconnects the app immediately.</p>
+        <p class="field-hint">{{ t("settings.you_ll_sign_in_here_once_to_approve_access_revoking_disconnects_the_25de7e") }}</p>
       </div>
       {% if settings.connections %}
       <ul class="member-list">
@@ -340,24 +366,24 @@
             <small>{{ connection.detail }}</small>
           </div>
           <form method="post" action="/settings/connections/{{ connection.id }}/revoke">
-            <button type="submit" class="btn btn-ghost">Revoke</button>
+            <button type="submit" class="btn btn-ghost">{{ t("settings.revoke") }}</button>
           </form>
         </li>
         {% endfor %}
       </ul>
       {% else %}
-      <p class="field-hint">No AI apps are connected yet.</p>
+      <p class="field-hint">{{ t("settings.no_ai_apps_are_connected_yet") }}</p>
       {% endif %}
     </section>
 
     <section class="card install-card">
       <div class="card-head">
-        <h2>Install the app</h2>
-        <span>PWA</span>
+        <h2>{{ t("settings.install_the_app") }}</h2>
+        <span>{{ t("settings.pwa") }}</span>
       </div>
-      <p>Add OpenBerry to your home screen. Timers can start offline, and new logs are saved on this device then synced when you reconnect.</p>
-      <button type="button" class="btn btn-primary" id="install-btn" hidden>Install OpenBerry</button>
-      <p class="field-hint" id="install-hint">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”.</p>
+      <p>{{ t("settings.add_openberry_to_your_home_screen_timers_can_start_offline_and_new_161042") }}</p>
+      <button type="button" class="btn btn-primary" id="install-btn" hidden>{{ t("settings.install_openberry") }}</button>
+      <p class="field-hint" id="install-hint">{{ t("settings.on_iphone_or_ipad_tap_share_then_add_to_home_screen_on_android_or_54d7af") }}</p>
     </section>
   </div>
 </div>
@@ -366,80 +392,89 @@
   <div class="settings-grid">
     <section class="card account-card">
       <div class="card-head">
-        <h2>Account</h2>
+        <h2>{{ t("settings.account") }}</h2>
         <span>{{ user.email }}</span>
       </div>
       <form class="inline-form" method="post" action="/settings/name" data-settings-form>
-        <label>Your name <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
-        <button type="submit" class="btn btn-secondary">Save</button>
+        <label>{{ t("common.your_name") }} <input type="text" name="name" value="{{ user.name }}" required maxlength="60" autocomplete="name"></label>
+        <button type="submit" class="btn btn-secondary">{{ t("settings.save") }}</button>
       </form>
       <div class="invite-box">
-        <span class="eyebrow">Change password</span>
+        <span class="eyebrow">{{ t("settings.change_password") }}</span>
         <form class="auth-form" method="post" action="/settings/password">
-          <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
-          <label>New password <input type="password" name="new_password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>
-          <label>Confirm new password <input type="password" name="confirm_password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
-          <button type="submit" class="btn btn-secondary">Change password</button>
+          <label>{{ t("settings.current_password") }} <input type="password" name="current_password" required autocomplete="current-password"></label>
+          <label>{{ t("settings.new_password") }} <input type="password" name="new_password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="{{ t("common.at_least_8_characters") }}"></label>
+          <label>{{ t("settings.confirm_new_password") }} <input type="password" name="confirm_password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+          <button type="submit" class="btn btn-secondary">{{ t("settings.change_password") }}</button>
         </form>
-        <p class="field-hint">Changing your password signs out your other devices.</p>
+        <p class="field-hint">{{ t("settings.changing_your_password_signs_out_your_other_devices") }}</p>
       </div>
 
       <div class="invite-box" id="passkeys">
-        <span class="eyebrow">Passkeys</span>
-        <p class="field-hint">Passkeys let you sign in with Face ID, Touch ID, Windows Hello or a device PIN. Your password still works as a fallback.</p>
+        <span class="eyebrow">{{ t("settings.passkeys") }}</span>
+        <p class="field-hint">{{ t("settings.passkeys_let_you_sign_in_with_face_id_touch_id_windows_hello_or_a_d09cbd") }}</p>
         {% if settings.passkeys %}
         <ul class="member-list passkey-list">
           {% for pk in settings.passkeys %}
           <li class="passkey-row">
             <div class="member-info">
               <strong>{{ pk.name }}</strong>
-              <small>Added {{ pk.created_at_label }} · Last used {{ pk.last_used_label }}</small>
+              <small>{{ t("settings.added_added_last_used_used", added=pk.created_at_label, used=pk.last_used_label) }}</small>
             </div>
             <div class="passkey-actions">
               <details class="passkey-rename">
-                <summary class="btn btn-ghost btn-small">Rename</summary>
+                <summary class="btn btn-ghost btn-small">{{ t("settings.rename") }}</summary>
                 <form method="post" action="/settings/passkeys/{{ pk.id }}/rename" class="inline-form passkey-rename-form">
-                  <label class="sr-only" for="passkey-name-{{ pk.id }}">Passkey name</label>
+                  <label class="sr-only" for="passkey-name-{{ pk.id }}">{{ t("settings.passkey_name") }}</label>
                   <input id="passkey-name-{{ pk.id }}" type="text" name="name" value="{{ pk.name }}" maxlength="60" required>
-                  <button type="submit" class="btn btn-secondary btn-small">Save</button>
+                  <button type="submit" class="btn btn-secondary btn-small">{{ t("settings.save") }}</button>
                 </form>
               </details>
-              <form method="post" action="/settings/passkeys/{{ pk.id }}/delete" onsubmit="return confirm('Remove this passkey? You can still sign in with your password.')">
-                <button type="submit" class="btn btn-ghost btn-small">Remove</button>
+              <form method="post" action="/settings/passkeys/{{ pk.id }}/delete" data-confirm="{{ t("settings.remove_this_passkey_you_can_still_sign_in_with_your_password") }}">
+                <button type="submit" class="btn btn-ghost btn-small">{{ t("common.remove") }}</button>
               </form>
             </div>
           </li>
           {% endfor %}
         </ul>
         {% else %}
-        <p class="field-hint">No passkeys registered yet.</p>
+        <p class="field-hint">{{ t("settings.no_passkeys_registered_yet") }}</p>
         {% endif %}
         <div class="passkey-add">
-          <label for="passkey-new-name">Passkey name (optional)
-            <input type="text" id="passkey-new-name" maxlength="60" placeholder="e.g. iPhone">
+          <label for="passkey-new-name">{{ t("settings.passkey_name_optional") }}
+            <input type="text" id="passkey-new-name" maxlength="60" placeholder="{{ t("settings.e_g_iphone") }}">
           </label>
-          <button type="button" class="btn btn-secondary" id="passkey-register-btn">Add a passkey</button>
+          <button type="button" class="btn btn-secondary" id="passkey-register-btn">{{ t("settings.add_a_passkey") }}</button>
           <p class="field-hint" id="passkey-register-status" role="status" aria-live="polite"></p>
         </div>
       </div>
       <form method="post" action="/logout" class="account-signout">
-        <button type="submit" class="btn btn-ghost">Sign out</button>
+        <button type="submit" class="btn btn-ghost">{{ t("common.sign_out") }}</button>
       </form>
     </section>
 
     <section class="card danger-card">
       <div class="card-head">
-        <h2>Delete account</h2>
-        <span>Permanent</span>
+        <h2>{{ t("settings.delete_account") }}</h2>
+        <span>{{ t("settings.permanent") }}</span>
       </div>
-      <p class="field-hint">If you are the only caregiver, deleting your account also deletes your family, children and all logs. If another caregiver still uses this family, only your account is removed and their logs stay.</p>
+      <p class="field-hint">{{ t("settings.if_you_are_the_only_caregiver_deleting_your_account_also_deletes_b46331") }}</p>
       <form class="auth-form" method="post" action="/settings/account/delete">
-        <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
-        <button type="submit" class="btn btn-danger">Delete account</button>
+        <label>{{ t("common.password") }} <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn btn-danger">{{ t("settings.delete_account") }}</button>
       </form>
+    </section>
+
+    <section class="card about-card">
+      <div class="card-head">
+        <h2>{{ t("settings.about") }}</h2>
+        <span>OpenBerry</span>
+      </div>
+      <p class="field-hint">{{ t("settings.version_version", version=app_version) }}</p>
+      <p class="field-hint"><a href="https://github.com/brownac/openberry/issues" target="_blank" rel="noopener noreferrer">{{ t("settings.report_an_issue") }}</a></p>
     </section>
   </div>
 </div>
 
-<button type="button" id="settings-floating-save" class="btn btn-primary floating-save" hidden>Save changes</button>
+<button type="button" id="settings-floating-save" class="btn btn-primary floating-save" hidden>{{ t("common.save_changes") }}</button>
 {% endblock %}

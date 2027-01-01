@@ -4,61 +4,121 @@
 {% if selected_child and reports %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Reports</span>
-    <h1>Export &amp; share</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }}</p>
+    <span class="eyebrow">{{ t("common.reports") }}</span>
+    <h1>{{ t("common.export_and_share") }}</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %} · {{ tn("reports.count_event", reports.total_logs) }}</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-secondary btn-small" href="/reports?date={{ reports.date_value }}">Back to day</a>
+    <a class="icon-btn" href="/reports/export?date={{ reports.prev_date }}" aria-label="{{ t("reports.previous_day") }}">‹</a>
+    {% if reports.next_disabled %}
+    <span class="icon-btn is-disabled" aria-hidden="true">›</span>
+    {% else %}
+    <a class="icon-btn" href="/reports/export?date={{ reports.next_date }}" aria-label="{{ t("reports.next_day") }}">›</a>
+    {% endif %}
+    {% if not reports.is_today %}
+    <a class="btn btn-secondary btn-small" href="/reports/export">{{ t("common.jump_to_today") }}</a>
+    {% endif %}
+    <a class="btn btn-secondary btn-small" href="/reports?date={{ reports.date_value }}">{{ t("common.back_to_day") }}</a>
   </div>
 </div>
 
 <section class="card">
   <div class="card-head">
-    <h2>Share this day</h2>
+    <h2>{{ t("reports_export.share_this_day") }}</h2>
     <span>{{ reports.date_label }}</span>
   </div>
-  <p class="field-hint">Copy a summary or link to share with a partner, caregiver, or pediatrician.</p>
+  <p class="field-hint">{{ t("reports_export.copy_a_summary_or_link_to_share_with_a_partner_caregiver_or_72f904") }}</p>
   <div class="export-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
-    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">Print day</button>
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-message="{{ t("reports_export.day_summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">{{ t("reports_export.share_summary") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="{{ t("reports_export.report_link_copied") }}">{{ t("common.copy_link") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports?date={{ reports.date_value }}&amp;print=1">{{ t("reports_export.print_day") }}</button>
   </div>
   <textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
   <span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 </section>
 
+{% if insights %}
+<section class="card" id="insights-share">
+  <div class="card-head">
+    <h2>{{ t("reports_export.share_insights") }}</h2>
+    <span>{{ t("common.last_7_days") }}</span>
+  </div>
+  <p class="field-hint">{{ t("reports_export.share_a_short_summary_of_the_last_7_days") }}</p>
+  <div class="export-actions">
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-message="{{ t("reports_export.insights_summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ t("common.insights") }}" data-share-url-origin="/insights">{{ t("reports_export.share_insights_summary") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-link" data-copy-message="{{ t("reports_export.insights_link_copied") }}">{{ t("common.copy_link") }}</button>
+    <a class="btn btn-secondary btn-small" href="/insights/summary.txt" download>{{ t("reports_export.download_summary_txt") }}</a>
+  </div>
+  <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
+  <span id="insights-link" data-origin-path="/insights" hidden></span>
+</section>
+{% endif %}
+
+{% if visit %}
 <section class="card">
   <div class="card-head">
-    <h2>Pediatrician visit summary</h2>
-    <span>{{ selected_child.name }}</span>
+    <h2>{{ t("common.pediatrician_visit_summary") }}</h2>
+    <span>{{ visit.range_label }}</span>
   </div>
-  <p class="field-hint">A print-friendly summary for a date range (last 3, 7, 14, or 30 days) to bring to a pediatrician visit.</p>
+  <p class="field-hint">{{ t("reports_export.a_print_friendly_summary_for_a_date_range_to_bring_to_a_98e6c0") }}</p>
   <div class="export-actions">
-    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Open visit summary</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">{{ t("reports_export.open_visit_summary") }}</a>
+    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-message="{{ t("common.summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ t("reports_export.visit_summary") }}" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">{{ t("reports_export.share_visit_summary") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-link" data-copy-message="{{ t("reports_export.visit_link_copied") }}">{{ t("common.copy_link") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}&amp;print=1">{{ t("reports_export.print_visit") }}</button>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.download_summary_txt") }}</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.export_range_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.export_range_json") }}</a>
   </div>
+  <textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
+  <span id="visit-link" data-origin-path="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}" hidden></span>
 </section>
+{% endif %}
 
 <section class="card">
   <div class="card-head">
-    <h2>Download</h2>
+    <h2>{{ t("reports_export.download") }}</h2>
     <span>{{ selected_child.name }}</span>
   </div>
-  <p class="field-hint">Save this day or all logs for {{ selected_child.name }} as a file.</p>
+  <p class="field-hint">{{ t("reports_export.save_this_day_or_all_logs_for_name_as_a_file", name=selected_child.name) }}</p>
   <div class="export-actions">
-    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary (.txt)</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>Export day CSV</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>Day JSON</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv" download>All logs CSV</a>
-    <a class="btn btn-secondary btn-small" href="/export.json" download>All logs JSON</a>
+    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>{{ t("reports_export.download_summary_txt") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>{{ t("reports_export.export_day_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>{{ t("reports_export.day_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=7" download>{{ t("reports_export.last_7_days_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=7" download>{{ t("reports_export.last_7_days_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=14" download>{{ t("reports_export.last_14_days_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=14" download>{{ t("reports_export.last_14_days_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=30" download>{{ t("reports_export.last_30_days_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=30" download>{{ t("reports_export.last_30_days_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=90" download>{{ t("reports_export.last_90_days_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=90" download>{{ t("reports_export.last_90_days_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv" download>{{ t("reports_export.all_logs_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json" download>{{ t("reports_export.all_logs_json") }}</a>
+  </div>
+  <div class="export-range">
+    <p class="field-hint"><strong>{{ t("reports_export.custom_date_range") }}</strong> · {{ t("reports_export.custom_date_range_hint") }}</p>
+    <form method="get" class="export-range-form">
+      <label class="export-range-field">
+        <span>{{ t("reports_export.start_date") }}</span>
+        <input type="date" name="start" value="{% if visit %}{{ visit.start_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+      </label>
+      <label class="export-range-field">
+        <span>{{ t("reports_export.end_date") }}</span>
+        <input type="date" name="end" value="{% if visit %}{{ visit.end_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+      </label>
+      <div class="export-actions">
+        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.csv">{{ t("reports_export.export_range_csv") }}</button>
+        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.json">{{ t("reports_export.export_range_json") }}</button>
+      </div>
+    </form>
   </div>
 </section>
 {% else %}
 <div class="empty-card card">
-  <h2>No child selected</h2>
-  <p>Add a child to view reports and exports.</p>
-  <a class="btn btn-primary" href="/app">Go to Today</a>
+  <h2>{{ t("reports_export.no_child_selected") }}</h2>
+  <p>{{ t("reports_export.add_a_child_to_view_reports_and_exports") }}</p>
+  <a class="btn btn-primary" href="/app">{{ t("reports_export.go_to_today") }}</a>
 </div>
 {% endif %}
 {% endblock %}

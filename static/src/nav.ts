@@ -1,4 +1,5 @@
 import { showToast } from "./ui";
+import { t } from "./i18n";
 import { markSettingsClean, setupSettingsTabs } from "./settings";
 import { pushCard, refreshPushState } from "./push";
 import { syncHomeTimers } from "./timers";
@@ -18,11 +19,11 @@ const TAB_PATHS: Record<string, string> = {
   "/settings": "settings"
 };
 const TAB_TITLES: Record<string, string> = {
-  home: "Today",
-  reports: "Reports",
-  insights: "Insights",
-  notifications: "Notifications",
-  settings: "Settings"
+  home: "common.today",
+  reports: "common.reports",
+  insights: "common.insights",
+  notifications: "common.notifications",
+  settings: "common.settings"
 };
 const NAV_CACHE_TTL = 30000;
 const NAV_REVALIDATE_AFTER = 5000;
@@ -181,7 +182,7 @@ const navigateTo = (target: string, push: boolean, force: boolean): boolean => {
   const seq = ++navSeq;
   // Optimistic: switch tab, title and URL before any data loads.
   setActiveTab(tab);
-  document.title = TAB_TITLES[tab] + " · OpenBerry";
+  document.title = t(TAB_TITLES[tab]) + " · OpenBerry";
   if (push) {
     window.history.pushState({}, "", url.pathname + url.search + url.hash);
   }
@@ -224,7 +225,7 @@ const navigateTo = (target: string, push: boolean, force: boolean): boolean => {
       if (seq !== navSeq || navRedirecting) return;
       setNavLoading(false);
       renderContent(navErrorHtml(key), false);
-      showToast("Couldn't load that page. Check your connection and try again.");
+      showToast(t("nav.couldn_t_load_that_page_check_your_connection_and_try_again"));
     });
   return true;
 }

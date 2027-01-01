@@ -1,9 +1,11 @@
 use std::sync::{Arc, RwLock};
 use std::time::SystemTime;
 
+use minijinja::value::{Kwargs, Value};
 use minijinja::{AutoEscape, Environment, UndefinedBehavior};
 
 use crate::dev;
+use crate::i18n;
 
 pub(super) const TEMPLATE_NAMES: [&str; 18] = [
     "base.html",
@@ -91,6 +93,18 @@ impl TemplateCache {
     }
 }
 
+fn kwargs_to_args(kwargs: Kwargs) -> Vec<(String, String)> {
+    let names: Vec<String> = kwargs.args().map(str::to_string).collect();
+    names
+        .into_iter()
+        .filter_map(|name| match kwargs.get::<Value>(&name) {
+            Ok(value) if value.is_undefined() || value.is_none() => None,
+            Ok(value) => Some((name, value.to_string())),
+            Err(_) => None,
+        })
+        .collect()
+}
+
 fn base_environment() -> Environment<'static> {
     let mut env = Environment::new();
     env.set_auto_escape_callback(|name| {
@@ -101,6 +115,27 @@ fn base_environment() -> Environment<'static> {
         }
     });
     env.set_undefined_behavior(UndefinedBehavior::Strict);
+
+    env.add_global("locale", i18n::locale());
+    env.add_global("text_dir", i18n::text_direction());
+    env.add_global("client_i18n_json", i18n::client_json());
+
+    env.add_function("t", |key: &str, kwargs: Kwargs| -> String {
+        let args = kwargs_to_args(kwargs);
+        let borrowed: Vec<(&str, String)> = args
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        i18n::trf(key, &borrowed)
+    });
+    env.add_function("tn", |key: &str, count: i64, kwargs: Kwargs| -> String {
+        let args = kwargs_to_args(kwargs);
+        let borrowed: Vec<(&str, String)> = args
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        i18n::trnf(key, count, &borrowed)
+    });
     env
 }
 

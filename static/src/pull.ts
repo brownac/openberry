@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { refreshCurrentPage } from "./nav";
 import { showToast } from "./ui";
 
@@ -70,7 +71,7 @@ const updateIndicator = (pull: number): void => {
   }
   el.classList.toggle("is-armed", pull >= PULL_THRESHOLD);
   if (indicatorLabel) {
-    indicatorLabel.textContent = pull >= PULL_THRESHOLD ? "Release to refresh" : "Pull to refresh";
+    indicatorLabel.textContent = pull >= PULL_THRESHOLD ? t("ui.release_to_refresh") : t("ui.pull_to_refresh");
   }
 };
 
@@ -82,7 +83,7 @@ const resetIndicator = (): void => {
   el.style.opacity = "";
   el.style.transform = "";
   if (indicatorIcon) indicatorIcon.style.transform = "";
-  if (indicatorLabel) indicatorLabel.textContent = "Pull to refresh";
+  if (indicatorLabel) indicatorLabel.textContent = t("ui.pull_to_refresh");
 };
 
 const startRefresh = (): void => {
@@ -94,17 +95,17 @@ const startRefresh = (): void => {
   el.style.opacity = "";
   el.style.transform = "";
   if (indicatorIcon) indicatorIcon.style.transform = "";
-  if (indicatorLabel) indicatorLabel.textContent = "Refreshing…";
+  if (indicatorLabel) indicatorLabel.textContent = t("ui.refreshing");
   refreshCurrentPage()
     .then((ok) => {
       refreshing = false;
       resetIndicator();
-      if (!ok) showToast("Couldn't refresh. Check your connection and try again.");
+      if (!ok) showToast(t("ui.couldn_t_refresh_check_your_connection_and_try_again"));
     })
     .catch(() => {
       refreshing = false;
       resetIndicator();
-      showToast("Couldn't refresh. Check your connection and try again.");
+      showToast(t("ui.couldn_t_refresh_check_your_connection_and_try_again"));
     });
 };
 

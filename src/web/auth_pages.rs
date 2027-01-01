@@ -37,9 +37,9 @@ fn render_auth_page(
     invite_code: &str,
 ) -> Response {
     let title = if template == "signup.html" {
-        "Create your account"
+        "auth.create_your_account"
     } else {
-        "Sign in"
+        "auth.sign_in"
     };
     let ctx = context! {
         title => title,

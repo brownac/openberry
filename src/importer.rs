@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::NaiveDateTime;
 
+use crate::i18n;
 use crate::db::{Event, NewEvent};
 use crate::domain::local_date;
 
@@ -29,18 +30,19 @@ impl ImportFormat {
             "" | "auto" => Ok(Self::Auto),
             "huckleberry" | "huckleberry_csv" => Ok(Self::Huckleberry),
             "baby_tracker" | "babytracker" | "nara" | "baby_tracker_nara" => Ok(Self::BabyTracker),
-            other => Err(format!(
-                "Unknown import format '{other}'. Supported: auto, huckleberry, baby_tracker."
+            other => Err(i18n::trf(
+                "import.unknown_import_format_format_supported_auto_huckleberry_baby_tracker",
+                &[("format", other.to_string())],
             )),
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Auto => "Auto-detect",
-            Self::Huckleberry => "Huckleberry",
-            Self::BabyTracker => "Baby Tracker (Nara CSV)",
-        }
+    pub fn label(self) -> String {
+        i18n::tr(match self {
+            Self::Auto => "import.format_auto",
+            Self::Huckleberry => "import.format_huckleberry",
+            Self::BabyTracker => "import.format_baby_tracker",
+        })
     }
 
     pub fn as_str(self) -> &'static str {
@@ -80,26 +82,55 @@ pub struct ImportReport {
     pub last_ts: Option<i64>,
 }
 
+/// Translate an internal skip reason string for display.
+pub fn skip_reason_label(reason: &str) -> String {
+    let key = match reason {
+        "tracker turned off" => "import.skip_tracker_off",
+        "missing type" => "import.skip_missing_type",
+        "missing start time" => "import.skip_missing_start_time",
+        "invalid start time" => "import.skip_invalid_start_time",
+        "before birth date" => "import.skip_before_birth",
+        "in the future" => "import.skip_in_future",
+        "feed without breast or bottle details" => "import.skip_feed_without_details",
+        "end not after start" => "import.skip_end_not_after_start",
+        "sleep without an end time" => "import.skip_sleep_without_end",
+        "sleep longer than 24 hours" => "import.skip_sleep_too_long",
+        "nursing side over 600 minutes" => "import.skip_nursing_side_too_long",
+        "bottle without an amount" => "import.skip_bottle_without_amount",
+        "bottle amount out of range" => "import.skip_bottle_amount_range",
+        "pump without an amount or duration" => "import.skip_pump_without_amount",
+        "pump amount out of range" => "import.skip_pump_amount_range",
+        "solids without a food" => "import.skip_solids_without_food",
+        "growth without a valid measurement" => "import.skip_growth_without_measurement",
+        "medicine without a name" => "import.skip_medicine_without_name",
+        "temperature without a reading" => "import.skip_temperature_without_reading",
+        "temperature out of range" => "import.skip_temperature_range",
+        "milestone without a title" => "import.skip_milestone_without_title",
+        _ => return reason.to_string(),
+    };
+    i18n::tr(key)
+}
+
 impl ImportReport {
     /// Per-kind counts in a stable, presentation-friendly order.
     pub fn kind_counts(&self) -> Vec<(String, usize)> {
         let labels: [(&str, &str); 11] = [
-            ("sleep", "sleep"),
-            ("nursing", "nursing"),
-            ("bottle", "bottles"),
-            ("diaper", "diapers"),
-            ("pumping", "pumping"),
-            ("solids", "solids"),
-            ("growth", "growth"),
-            ("medicine", "medicine"),
-            ("temperature", "temperature"),
-            ("milestone", "milestones"),
-            ("activity", "activities"),
+            ("sleep", "tracker.kind_sleep"),
+            ("nursing", "tracker.kind_nursing"),
+            ("bottle", "tracker.kind_bottles"),
+            ("diaper", "tracker.kind_diapers"),
+            ("pumping", "tracker.kind_pumping"),
+            ("solids", "tracker.kind_solids"),
+            ("growth", "tracker.kind_growth"),
+            ("medicine", "tracker.kind_medicine"),
+            ("temperature", "tracker.kind_temperature"),
+            ("milestone", "tracker.kind_milestones"),
+            ("activity", "tracker.kind_activities"),
         ];
         let mut counts = Vec::new();
         for (kind, label) in labels {
             if let Some(count) = self.by_kind.get(kind) {
-                counts.push((label.to_string(), *count));
+                counts.push((i18n::tr(label), *count));
             }
         }
         for (kind, count) in &self.by_kind {
@@ -113,12 +144,12 @@ impl ImportReport {
     pub fn date_range_label(&self, offset: i32) -> String {
         match (self.first_ts, self.last_ts) {
             (Some(first), Some(last)) => {
-                let first = local_date(first, offset).format("%b %-d, %Y");
-                let last = local_date(last, offset).format("%b %-d, %Y");
-                if first.to_string() == last.to_string() {
-                    format!("{first}")
+                let first = crate::domain::format_date_month_day_year(local_date(first, offset));
+                let last = crate::domain::format_date_month_day_year(local_date(last, offset));
+                if first == last {
+                    first
                 } else {
-                    format!("{first} – {last}")
+                    i18n::trf("import.first_last", &[("first", first), ("last", last)])
                 }
             }
             _ => String::new(),
@@ -130,49 +161,80 @@ impl ImportReport {
             let parts: Vec<String> = self
                 .kind_counts()
                 .iter()
-                .map(|(label, count)| format!("{count} {label}"))
+                .map(|(label, count)| {
+                    i18n::trf(
+                        "import.count_label",
+                        &[("count", count.to_string()), ("label", label.clone())],
+                    )
+                })
                 .collect();
-            format!(
-                "Imported {} {} for {}: {}.",
-                self.imported,
-                if self.imported == 1 {
-                    "entry"
-                } else {
-                    "entries"
-                },
-                child_name,
-                parts.join(", ")
+            let unit = i18n::trn("import.entry", self.imported as i64);
+            i18n::trf(
+                "import.imported_count_unit_for_child_details",
+                &[
+                    ("count", self.imported.to_string()),
+                    ("unit", unit),
+                    ("child", child_name.to_string()),
+                    ("details", parts.join(", ")),
+                ],
             )
         } else {
-            format!("No new entries were imported for {child_name}.")
+            i18n::trf(
+                "import.no_new_entries_were_imported_for_child",
+                &[("child", child_name.to_string())],
+            )
         };
         let range = self.date_range_label(offset);
         if !range.is_empty() {
             if range.contains('–') {
-                out.push_str(&format!(" Dates: {range}."));
+                out.push_str(&i18n::trf("import.dates_range", &[("range", range)]));
             } else {
-                out.push_str(&format!(" Date: {range}."));
+                out.push_str(&i18n::trf("import.date_range", &[("range", range)]));
             }
         }
         if self.duplicates > 0 {
-            out.push_str(&format!(
-                " {} duplicate{} already present and skipped.",
-                self.duplicates,
-                if self.duplicates == 1 { "" } else { "s" }
-            ));
+            if self.duplicates == 1 {
+                out.push_str(&i18n::tr(
+                    "import.1_duplicate_already_present_and_skipped",
+                ));
+            } else {
+                out.push_str(&i18n::trf(
+                    "import.count_duplicates_already_present_and_skipped",
+                    &[("count", self.duplicates.to_string())],
+                ));
+            }
         }
         if self.skipped > 0 {
             let reasons: Vec<String> = self
                 .skip_reasons
                 .iter()
-                .map(|(reason, count)| format!("{reason}: {count}"))
+                .map(|(reason, count)| {
+                    i18n::trf(
+                        "import.reason_count",
+                        &[
+                            ("reason", skip_reason_label(reason)),
+                            ("count", count.to_string()),
+                        ],
+                    )
+                })
                 .collect();
-            out.push_str(&format!(
-                " {} row{} skipped ({}).",
-                self.skipped,
-                if self.skipped == 1 { "" } else { "s" },
-                reasons.join(", ")
-            ));
+            if self.skipped == 1 {
+                out.push_str(&i18n::trf(
+                    "import.count_row_skipped_reasons",
+                    &[
+                        ("count", "1".to_string()),
+                        ("reasons", reasons.join(", ")),
+                    ],
+                ));
+            } else {
+                out.push_str(&i18n::trf(
+                    "import.count_rows_skipped_reasons",
+                    &[
+                        ("count", self.skipped.to_string()),
+                        ("reasons", reasons.join(", ")),
+                    ],
+                ));
+            }
         }
         out
     }
@@ -235,7 +297,7 @@ pub fn prepare_import_with_format(
 ) -> Result<PreparedImport, String> {
     let records = parse_csv(text);
     let Some(header) = records.first() else {
-        return Err("That file is empty. Choose a CSV export from a supported tracker.".to_string());
+        return Err(i18n::tr("import.that_file_is_empty_choose_a_csv_export_from_a_supported_tracker"));
     };
     let resolved = match format {
         ImportFormat::Auto => detect_format(header)?,
@@ -251,11 +313,9 @@ pub fn prepare_import_with_format(
     match resolved {
         ImportFormat::Huckleberry => {
             if !columns.contains_key("type") || !columns.contains_key("start") {
-                return Err(
-                    "This does not look like a Huckleberry CSV export. Expected columns: \
-                     Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes."
-                        .to_string(),
-                );
+                return Err(i18n::tr(
+                    "import.this_does_not_look_like_a_huckleberry_csv_export_expected_columns_type_7f3cb5",
+                ));
             }
         }
         ImportFormat::BabyTracker => {
@@ -263,18 +323,15 @@ pub fn prepare_import_with_format(
             let has_start = columns.contains_key("start")
                 || (columns.contains_key("date") && columns.contains_key("time"));
             if !has_type || !has_start {
-                return Err(
-                    "This does not look like a supported Baby Tracker CSV export. Expected columns include \
-                     Type/Activity, a start time (Start Time/Start or Date + Time), and optionally End Time, \
-                     Duration, Amount/Quantity, Unit, Side/Subtype, Notes."
-                        .to_string(),
-                );
+                return Err(i18n::tr(
+                    "import.this_does_not_look_like_a_supported_baby_tracker_csv_export_expected_ee4fab",
+                ));
             }
         }
         ImportFormat::Auto => {}
     }
     if records.len() < 2 {
-        return Err("This CSV has a header but no entries to import.".to_string());
+        return Err(i18n::tr("import.this_csv_has_a_header_but_no_entries_to_import"));
     }
 
     let mut report = ImportReport::default();
@@ -390,10 +447,9 @@ pub fn detect_format(header: &[String]) -> Result<ImportFormat, String> {
         return Ok(ImportFormat::Huckleberry);
     }
 
-    Err(
-        "Could not recognize this CSV format. Supported formats: Huckleberry (Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes) and Baby Tracker/Nara CSV (Type/Activity, Start Time or Date+Time, optional End Time, Duration, Amount, Unit, Side, Notes). Select a format or export a supported CSV."
-            .to_string(),
-    )
+    Err(i18n::tr(
+        "import.could_not_recognize_this_csv_format_supported_formats_huckleberry_type_ac4cc8",
+    ))
 }
 
 #[derive(Default, Clone, Debug)]

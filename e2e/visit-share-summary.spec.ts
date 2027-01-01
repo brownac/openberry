@@ -15,13 +15,15 @@ test('visit summary share summary falls back to copy when Web Share is unavailab
   await page.getByRole('button', { name: 'Add child' }).click();
   await expect(page).toHaveURL(/\/app$/);
 
-  await page.goto('/reports/visit?range=7');
-  await expect(page.getByRole('heading', { name: 'Pediatrician visit summary' })).toBeVisible();
+  // Visit share actions live on the Export & share page (single place for exports/shares).
+  await page.goto('/reports/export?range=7');
+  await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
 
-  const shareButton = page.getByRole('button', { name: 'Share summary' });
-  await expect(shareButton).toBeVisible();
+  const visitCard = page.locator('section.card', { has: page.getByRole('heading', { name: 'Pediatrician visit summary' }) });
+  const visitShare = visitCard.getByRole('button', { name: 'Share visit summary' });
+  await expect(visitShare).toBeVisible();
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await shareButton.click();
+  await visitShare.click();
   await expect(page.locator('#toast')).toContainText('Summary copied.');
 });

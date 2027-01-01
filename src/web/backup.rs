@@ -13,12 +13,11 @@ use super::helpers::{
 };
 use super::settings::render_settings_page;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::backup::{self, BackupSnapshot, RestoreSummary};
 use crate::db;
 use crate::domain::{child_views, tz_offset};
-
-const BACKUP_PREVIEW_TTL_NOTE: &str = "Nothing has been saved yet. Review the file below, then confirm with your current password. This preview expires after 1 hour.";
 
 #[derive(Clone, Debug, Serialize)]
 struct BackupReviewView {
@@ -66,33 +65,35 @@ async fn read_backup_upload(mut multipart: Multipart) -> Result<BackupSnapshot, 
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|_| "Could not read the uploaded file. Try choosing the backup again.".to_string())?
+        .map_err(|_| i18n::tr("backup.could_not_read_the_uploaded_file_try_choosing_the_backup_again"))?
     {
         if matches!(field.name(), Some("backup" | "file")) {
             let bytes = field
                 .bytes()
                 .await
-                .map_err(|_| "Could not read the uploaded file. Try choosing the backup again.".to_string())?;
+                .map_err(|_| i18n::tr("backup.could_not_read_the_uploaded_file_try_choosing_the_backup_again"))?;
             if bytes.len() > backup::BACKUP_MAX_BYTES {
-                return Err(format!(
-                    "That backup is too large ({} MB). The limit is {} MB.",
-                    bytes.len() / (1024 * 1024),
-                    backup::BACKUP_MAX_BYTES / (1024 * 1024)
+                return Err(i18n::trf(
+                    "backup.that_backup_is_too_large_size_mb_the_limit_is_limit_mb",
+                    &[
+                        ("size", (bytes.len() / (1024 * 1024)).to_string()),
+                        ("limit", (backup::BACKUP_MAX_BYTES / (1024 * 1024)).to_string()),
+                    ],
                 ));
             }
             file_bytes = Some(bytes.to_vec());
         }
     }
     let Some(bytes) = file_bytes else {
-        return Err("Choose an OpenBerry backup JSON file to upload.".to_string());
+        return Err(i18n::tr("backup.choose_an_openberry_backup_json_file_to_upload"));
     };
     if bytes.is_empty() {
-        return Err("Choose an OpenBerry backup JSON file to upload.".to_string());
+        return Err(i18n::tr("backup.choose_an_openberry_backup_json_file_to_upload"));
     }
     let text = String::from_utf8(bytes)
-        .map_err(|_| "That backup file must be UTF-8 JSON.".to_string())?;
+        .map_err(|_| i18n::tr("backup.that_backup_file_must_be_utf_8_json"))?;
     let snapshot: BackupSnapshot = serde_json::from_str(&text)
-        .map_err(|_| "That file is not a valid OpenBerry backup.".to_string())?;
+        .map_err(|_| i18n::tr("backup.that_file_is_not_a_valid_openberry_backup"))?;
     backup::validate_snapshot(&snapshot)?;
     Ok(snapshot)
 }
@@ -115,6 +116,7 @@ async fn render_review(
         selected.as_ref().map(|child| child.id),
         offset,
         now,
+        user.is_metric(),
     );
     let selected_view = selected
         .as_ref()
@@ -122,9 +124,9 @@ async fn render_review(
     let preview_children = backup::preview_children(snapshot);
     let event_count: usize = preview_children.iter().map(|child| child.event_count).sum();
     let units_label = if snapshot.family.units == "metric" {
-        "Metric (kg, cm, ml, °C)".to_string()
+        i18n::tr("backup.metric_kg_cm_ml_c")
     } else {
-        "Imperial (lb, in, fl oz, °F)".to_string()
+        i18n::tr("backup.imperial_lb_in_fl_oz_f")
     };
     let review = BackupReviewView {
         token: token.to_string(),
@@ -135,10 +137,10 @@ async fn render_review(
         children: preview_children,
         current_children: children_raw.len(),
         error: error.to_string(),
-        ttl_note: BACKUP_PREVIEW_TTL_NOTE.to_string(),
+        ttl_note: i18n::tr("backup.preview_ttl_note"),
     };
     let ctx = context! {
-        title => "Restore backup",
+        title => "backup.restore_backup",
         active_nav => "settings",
         user => Serde(user),
         children => Serde(views),
@@ -189,7 +191,7 @@ async fn preview_backup_inner(
     response.map_err(|err| match err {
         AppError::Internal(detail) => detail,
         AppError::BadRequest(message) | AppError::Forbidden(message) => message,
-        AppError::NotFound => "Backup preview not found.".to_string(),
+        AppError::NotFound => i18n::tr("backup.backup_preview_not_found"),
     })
 }
 
@@ -219,7 +221,7 @@ pub(super) async fn restore_backup(
                 &state,
                 &user,
                 &headers,
-                "That backup preview expired. Upload the backup file again.",
+                &i18n::tr("backup.that_backup_preview_expired_upload_the_backup_file_again"),
                 "",
                 StatusCode::BAD_REQUEST,
             )
@@ -237,7 +239,7 @@ pub(super) async fn restore_backup(
                 &state,
                 &user,
                 &headers,
-                "That backup preview is no longer valid. Upload the backup file again.",
+                &i18n::tr("backup.that_backup_preview_is_no_longer_valid_upload_the_backup_file_again"),
                 "",
                 StatusCode::BAD_REQUEST,
             )
@@ -255,7 +257,7 @@ pub(super) async fn restore_backup(
             &headers,
             &token,
             &snapshot,
-            "Tick the box to confirm that restore will replace your current data.",
+            &i18n::tr("backup.tick_the_box_to_confirm_that_restore_will_replace_your_current_data"),
         )
         .await;
     }
@@ -269,7 +271,7 @@ pub(super) async fn restore_backup(
                 &headers,
                 &token,
                 &snapshot,
-                "Your password is incorrect. Nothing was changed.",
+                &i18n::tr("backup.your_password_is_incorrect_nothing_was_changed"),
             )
             .await
         }
@@ -280,7 +282,7 @@ pub(super) async fn restore_backup(
                 &headers,
                 &token,
                 &snapshot,
-                "Could not check your password. Nothing was changed.",
+                &i18n::tr("backup.could_not_check_your_password_nothing_was_changed"),
             )
             .await
         }
@@ -294,10 +296,20 @@ pub(super) async fn restore_backup(
                 crate::storage::delete_photo_file(&name);
             }
             let _ = backup::delete_preview(&conn, &token).await;
-            let notice = format!(
-                "Backup restored: {children} {} and {events} {}.",
-                if children == 1 { "child" } else { "children" },
-                if events == 1 { "log entry" } else { "log entries" }
+            let notice = i18n::trf(
+                "backup.backup_restored_children_children_label_and_events_events_label",
+                &[
+                    ("children", children.to_string()),
+                    (
+                        "children_label",
+                        i18n::trn("backup.child", children as i64),
+                    ),
+                    ("events", events.to_string()),
+                    (
+                        "events_label",
+                        i18n::trn("backup.log_entry", events as i64),
+                    ),
+                ],
             );
             match render_settings_page(&state, &user, &headers, "", &notice, StatusCode::OK).await {
                 Ok(mut response) => {
@@ -308,7 +320,7 @@ pub(super) async fn restore_backup(
             }
         }
         Err(message) => {
-            let error = format!("Restore failed: {message}. Nothing was changed.");
+            let error = i18n::trf("backup.restore_failed_message_nothing_was_changed", &[("message", message)]);
             rerender_review(&state, &user, &headers, &token, &snapshot, &error).await
         }
     }

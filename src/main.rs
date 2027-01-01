@@ -1,9 +1,11 @@
 mod auth;
 mod backup;
+mod backup_schedule;
 mod db;
 mod dev;
 mod domain;
 mod growth_percentiles;
+mod i18n;
 mod importer;
 mod jobs;
 mod mcp;
@@ -12,6 +14,7 @@ mod passkeys;
 mod push;
 mod reminders;
 mod storage;
+mod version;
 mod web;
 
 use std::error::Error;
@@ -52,6 +55,7 @@ fn bind_addr() -> String {
 }
 
 async fn run() -> Result<(), Box<dyn Error>> {
+    i18n::init_from_env().map_err(std::io::Error::other)?;
     let db = db::Db::connect_from_env().await.map_err(|err| {
         format!("{err}. Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.")
     })?;
@@ -63,6 +67,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let state = web::AppState::new(db).map_err(std::io::Error::other)?;
     jobs::spawn_worker(state.db.clone());
+    backup_schedule::spawn_worker(state.db.clone());
     if let Some(push_config) = state.push.clone() {
         push::spawn_worker(state.db.clone(), push_config);
         reminders::spawn_worker(state.db.clone());

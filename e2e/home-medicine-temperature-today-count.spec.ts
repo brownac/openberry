@@ -51,7 +51,7 @@ test('home medicine and temperature tiles show today counts', async ({ page }) =
   await expect(tempTile).toContainText('1 reading today');
 
   // Second reading should bump the count.
-  const now2 = new Date(Date.now() - 30 * 1000);
+  const now2 = new Date(Date.now() - 2 * 60 * 1000);
   const local2 = `${now2.getFullYear()}-${pad(now2.getMonth() + 1)}-${pad(now2.getDate())}T${pad(now2.getHours())}:${pad(now2.getMinutes())}`;
   const tempRes = await page.request.post('/events', {
     form: { kind: 'temperature', at: local2, temperature: '99.1', note: '' },
@@ -60,6 +60,7 @@ test('home medicine and temperature tiles show today counts', async ({ page }) =
 
   await page.goto('/app');
   // The most recent reading is still 98.6 (logged just now); the older API log bumps the count.
+  // Use a timestamp two minutes back so it never ties with the dialog's minute-truncated time.
   await expect(page.locator('button.tile-temperature')).toContainText('98.6');
   await expect(page.locator('button.tile-temperature')).toContainText('2 readings today');
 });

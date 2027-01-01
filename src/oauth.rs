@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::auth::{self, CurrentUser};
+use crate::i18n;
 use crate::db::Db;
 use crate::web::helpers::secured;
 use crate::web::AppState;
@@ -930,9 +931,14 @@ fn consent_page(
     };
     let write_disabled = if user.can_write() { "" } else { " disabled" };
     let role_hint = if user.can_write() {
-        ""
+        String::new()
     } else {
-        "<p class=\"field-hint\">View-only caregivers can only grant read access.</p>"
+        format!(
+            "<p class=\"field-hint\">{}</p>",
+            html_escape(&i18n::tr(
+                "oauth.view_only_caregivers_can_only_grant_read_access",
+            ))
+        )
     };
     let hidden = |name: &str, value: &str| {
         format!(
@@ -940,28 +946,49 @@ fn consent_page(
             html_escape(value)
         )
     };
+    let client_name = html_escape(&request.client.name);
+    let title = i18n::trf("oauth.connect_name", &[("name", client_name.clone())]);
+    let heading = i18n::trf(
+        "oauth.connect_name_to_openberry",
+        &[("name", client_name.clone())],
+    );
+    let intro = i18n::trf(
+        "oauth.name_is_asking_for_access_to_your_openberry_account_email_family_family_c1892e",
+        &[
+            ("name", client_name),
+            ("email", html_escape(&user.email)),
+            ("family", html_escape(&user.family_name)),
+        ],
+    );
+    let access_note = i18n::tr(
+        "oauth.access_lasts_about_a_year_of_activity_and_can_be_revoked_any_time_in_777f65",
+    );
+    let allow = i18n::tr("oauth.allow");
+    let deny = i18n::tr("oauth.deny");
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>Connect {name} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
+         <title>{title} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
          <body class=\"auth-body\"><main class=\"auth-shell\">\
          <section class=\"auth-card card\">\
-         <h1>Connect {name} to OpenBerry?</h1>\
-         <p>{name} is asking for access to your OpenBerry account (<strong>{email}</strong>, family <strong>{family}</strong>) as an AI assistant via MCP.</p>\
+         <h1>{heading}</h1>\
+         <p>{intro}</p>\
          <form method=\"post\" action=\"/oauth/authorize\" class=\"auth-form\">\
          {h_client}{h_redirect}{h_state}{h_challenge}{h_method}{h_resource}\
          <label class=\"tracking-option\"><input type=\"checkbox\" name=\"scope\" value=\"read\"{read_checked}> \
-         <span class=\"tracking-option-copy\"><strong>Read</strong><small>Children, logs (sleep, feeds, diapers and more), reports, insights and timers.</small></span></label>\
+         <span class=\"tracking-option-copy\"><strong>{read_label}</strong><small>{read_desc}</small></span></label>\
          <label class=\"tracking-option\"><input type=\"checkbox\" name=\"scope\" value=\"write\"{write_checked}{write_disabled}> \
-         <span class=\"tracking-option-copy\"><strong>Write</strong><small>Create and delete logs, run timers, and change family settings.</small></span></label>\
+         <span class=\"tracking-option-copy\"><strong>{write_label}</strong><small>{write_desc}</small></span></label>\
          {role_hint}\
-         <p class=\"field-hint\">Access lasts about a year of activity and can be revoked any time in Settings → Connected AI apps. The AI client receives your baby-tracking data in its responses.</p>\
-         <button type=\"submit\" name=\"decision\" value=\"allow\" class=\"btn btn-primary btn-block\">Allow</button>\
-         <button type=\"submit\" name=\"decision\" value=\"deny\" class=\"btn btn-ghost btn-block\">Deny</button>\
+         <p class=\"field-hint\">{access_note}</p>\
+         <button type=\"submit\" name=\"decision\" value=\"allow\" class=\"btn btn-primary btn-block\">{allow}</button>\
+         <button type=\"submit\" name=\"decision\" value=\"deny\" class=\"btn btn-ghost btn-block\">{deny}</button>\
          </form></section></main></body></html>",
-        name = html_escape(&request.client.name),
-        email = html_escape(&user.email),
-        family = html_escape(&user.family_name),
+        lang = html_escape(&i18n::locale()),
+        dir = i18n::text_direction(),
+        title = title,
+        heading = heading,
+        intro = intro,
         h_client = hidden("client_id", &request.client.client_id),
         h_redirect = hidden("redirect_uri", &request.redirect_uri),
         h_state = hidden("state", &request.state),
@@ -969,9 +996,20 @@ fn consent_page(
         h_method = hidden("code_challenge_method", "S256"),
         h_resource = hidden("resource", &request.resource),
         read_checked = read_checked,
+        read_label = html_escape(&i18n::tr("settings.scope_read")),
+        read_desc = html_escape(&i18n::tr(
+            "oauth.children_logs_sleep_feeds_diapers_and_more_reports_insights_and_timers",
+        )),
         write_checked = write_checked,
         write_disabled = write_disabled,
+        write_label = html_escape(&i18n::tr("settings.scope_write")),
+        write_desc = html_escape(&i18n::tr(
+            "oauth.create_and_delete_logs_run_timers_and_change_family_settings",
+        )),
         role_hint = role_hint,
+        access_note = html_escape(&access_note),
+        allow = html_escape(&allow),
+        deny = html_escape(&deny),
     )
 }
 
@@ -1680,6 +1718,7 @@ mod tests {
                 invite_code: "ABCD-EFGH".to_string(),
                 units: "metric".to_string(),
                 tracked_kinds: Vec::new(),
+                day_start_hour: 0,
                 initial: "A".to_string(),
             },
             grant_id: 3,

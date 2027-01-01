@@ -1,4 +1,5 @@
 import { showToast } from "./ui";
+import { t } from "./i18n";
 import {
   extractErrorMessage,
   pad,
@@ -162,11 +163,11 @@ const syncSleepTile = (container: HTMLElement, childId: string): void => {
   setVisible(active, true);
   setVisible(timer, true);
   if (startedLabel) {
-    let startedText = "Started " + formatClockTime(state.startedAt);
-    if (state.startedByName) startedText += " · by " + state.startedByName;
+    let startedText = t("timers.started_time", { time: formatClockTime(state.startedAt) });
+    if (state.startedByName) startedText += t("timers.by_name", { name: state.startedByName });
     startedLabel.textContent = startedText;
   }
-  if (actionLabel) actionLabel.textContent = state.endedAt ? "Save sleep" : "Wake up";
+  if (actionLabel) actionLabel.textContent = state.endedAt ? t("common.save_sleep") : t("common.wake_up");
   const endMs = state.endedAt || Date.now();
   if (timer) timer.textContent = clockString((Math.max(0, endMs - state.startedAt)) / 1000);
 }
@@ -188,16 +189,22 @@ const updateNursingTexts = (container: HTMLElement, state: NursingState): void =
       button.disabled = !!state.endedAt;
     }
     if (hint) {
-      if (state.endedAt) hint.textContent = "Session ended";
-      else if (state.activeSide === side) hint.textContent = "Tap to pause";
-      else if (state.activeSide === other) hint.textContent = "Switch to " + side;
-      else hint.textContent = "Resume " + side;
+      if (state.endedAt) hint.textContent = t("timers.session_ended");
+      else if (state.activeSide === side) hint.textContent = t("common.tap_to_pause");
+      else if (state.activeSide === other)
+        hint.textContent = t("timers.switch_to_side", {
+          side: t(side === "left" ? "timers.side_left" : "timers.side_right"),
+        });
+      else
+        hint.textContent = t("timers.resume_side", {
+          side: t(side === "left" ? "timers.side_left" : "timers.side_right"),
+        });
     }
   });
   const summary = container.querySelector("[data-nursing-summary]");
   if (summary) {
-    let nursingStartedText = "Started " + formatClockTime(state.startedAt);
-    if (state.startedByName) nursingStartedText += " · by " + state.startedByName;
+    let nursingStartedText = t("timers.started_time", { time: formatClockTime(state.startedAt) });
+    if (state.startedByName) nursingStartedText += t("timers.by_name", { name: state.startedByName });
     summary.textContent = nursingStartedText;
   }
 }
@@ -456,9 +463,9 @@ const runTimerAction = (
     .catch((error: any) => {
       if (error && error.timerMessage) showToast(error.timerMessage);
       else if (navigator.onLine === false) {
-        showToast("You're offline. Timer changes need a connection, so nothing was changed.");
+        showToast(t("timers.you_re_offline_timer_changes_need_a_connection_so_nothing_was_changed"));
       } else {
-        showToast("Could not sync the timer. Check your connection and try again.");
+        showToast(t("timers.could_not_sync_the_timer_check_your_connection_and_try_again"));
       }
       pollTimerState(true);
     })
@@ -503,7 +510,7 @@ const submitSleepLegacy = (childId: string): void => {
     if (nowMs - state.startedAt < 1000) {
       saveSleep(childId, null);
       syncHomeTimers();
-      showToast("That was a double-tap, so the sleep was not saved.");
+      showToast(t("timers.that_was_a_double_tap_so_the_sleep_was_not_saved"));
       return;
     }
     state.endedAt = nowMs;
@@ -523,7 +530,7 @@ const submitSleepLegacy = (childId: string): void => {
     })
     .catch((error: any) => {
       if (error && error.timerMessage) showToast(error.timerMessage);
-      else showToast("Could not save the sleep. Check your connection and try again.");
+      else showToast(t("timers.could_not_save_the_sleep_check_your_connection_and_try_again"));
     })
     .then(() => {
       committingSleep[childId] = false;
@@ -600,7 +607,7 @@ const submitNursingLegacy = (childId: string): void => {
         })
         .catch(() => {});
     }
-    showToast("That nursing session was empty, so it was not saved.");
+    showToast(t("timers.that_nursing_session_was_empty_so_it_was_not_saved"));
     return;
   }
   const finalState = state;
@@ -632,7 +639,7 @@ const submitNursingLegacy = (childId: string): void => {
     })
     .catch((error: any) => {
       if (error && error.timerMessage) showToast(error.timerMessage);
-      else showToast("Could not save nursing. Check your connection and try again.");
+      else showToast(t("timers.could_not_save_nursing_check_your_connection_and_try_again"));
     })
     .then(() => {
       committingNursing[childId] = false;
@@ -650,7 +657,7 @@ const discardNursing = (childId: string): void => {
   }
   saveNursing(childId, null);
   syncHomeTimers();
-  showToast("Nursing discarded.");
+  showToast(t("timers.nursing_discarded"));
   if (state.legacy) {
     postTimerForm("/nursing/discard", {})
       .then((response) => {
@@ -708,7 +715,7 @@ document.addEventListener("submit", (event) => {
   }
   if (form.hasAttribute("data-nursing-discard-form")) {
     event.preventDefault();
-    if (window.confirm("Discard this nursing session?")) discardNursing(childId);
+    if (window.confirm(t("timers.discard_this_nursing_session"))) discardNursing(childId);
   }
 });
 

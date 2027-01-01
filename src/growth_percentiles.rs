@@ -12,9 +12,8 @@
 /// Number of monthly reference points (ages 0 through 24 months).
 pub const REFERENCE_MONTHS: usize = 25;
 
-/// WHO source note shown with percentile charts.
-pub const SOURCE_NOTE: &str =
-    "WHO Child Growth Standards (0-24 months), via CDC percentile tables. Informational only, not medical advice.";
+/// Message key for the WHO source note shown with percentile charts.
+pub const SOURCE_NOTE_KEY: &str = "growth.source_note";
 
 #[derive(Clone, Debug)]
 pub struct PercentileTable {

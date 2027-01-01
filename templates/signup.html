@@ -11,27 +11,27 @@
     <span>OpenBerry</span>
   </a>
   <section class="auth-card card">
-    <h1>Create your account</h1>
-    <p class="auth-sub">This creates your family account. You'll add your child next.</p>
+    <h1>{{ t("auth.create_your_account") }}</h1>
+    <p class="auth-sub">{{ t("auth.this_creates_your_family_account_you_ll_add_your_child_next") }}</p>
     {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/signup" class="auth-form">
-      <label>Your name
-        <input type="text" name="name" value="{{ name }}" required maxlength="60" autocomplete="name" placeholder="e.g. Maya" autofocus>
+      <label>{{ t("common.your_name") }}
+        <input type="text" name="name" value="{{ name }}" required maxlength="60" autocomplete="name" placeholder="{{ t("auth.e_g_maya") }}" autofocus>
       </label>
-      <label>Email
+      <label>{{ t("auth.email") }}
         <input type="email" name="email" value="{{ email }}" required autocomplete="email">
       </label>
-      <label>Password
-        <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters">
+      <label>{{ t("common.password") }}
+        <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="{{ t("common.at_least_8_characters") }}">
       </label>
-      <label>Caregiver invite code <small>(optional)</small>
-        <input type="text" name="invite_code" value="{{ invite_code }}" maxlength="12" autocomplete="off" placeholder="ABCD-EFGH">
+      <label>{{ t("common.caregiver_invite_code") }} <small>({{ t("common.optional_2") }})</small>
+        <input type="text" name="invite_code" value="{{ invite_code }}" maxlength="12" autocomplete="off" placeholder="{{ t('settings.invite_code_format') }}">
       </label>
-      <p class="field-hint">Have a code from your family? Enter it to share their children and logs. Leave it blank to start a new family.</p>
-      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      <p class="field-hint">{{ t("auth.have_a_code_from_your_family_enter_it_to_share_their_children_and_logs_ec7e57") }}</p>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("auth.create_account") }}</button>
     </form>
-    <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+    <p class="auth-switch">{{ t("auth.already_have_an_account") }} <a href="/login">{{ t("auth.sign_in") }}</a></p>
   </section>
-  <p class="fine auth-fine">Independent clone built with Rust, htmx and Turso.</p>
+  <p class="fine auth-fine">{{ t("auth.independent_clone_built_with_rust_htmx_and_turso") }}</p>
 </main>
 {% endblock %}

@@ -9,12 +9,14 @@ use super::error::render;
 use super::helpers::{is_htmx, set_header};
 use super::AppState;
 use crate::dev;
+use crate::i18n;
+use crate::version::VERSION;
 
 pub(super) async fn offline_page(State(state): State<AppState>) -> Response {
     match render(
         &state,
         "offline.html",
-        context! { title => "You are offline" },
+        context! { title => "common.you_are_offline" },
     ) {
         Ok(html) => Html(html).into_response(),
         Err(err) => err.into_response(),
@@ -33,7 +35,7 @@ pub(super) async fn health(State(state): State<AppState>) -> Response {
     };
     let body = serde_json::json!({
         "status": if db_ok { "ok" } else { "error" },
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": VERSION,
         "db": if db_ok { "ok" } else { "error" },
     })
     .to_string();
@@ -96,6 +98,77 @@ fn icon_body(state: &AppState, relative: &str, embedded: &'static [u8]) -> Optio
     }
 }
 
+fn manifest_text_key(text: &str) -> Option<&'static str> {
+    match text {
+        "OpenBerry - Baby Tracker" => Some("manifest.name"),
+        "OpenBerry" => Some("manifest.short_name"),
+        "Track sleep, feeds, diapers, growth and milestones, and share the log with other caregivers." => {
+            Some("manifest.description")
+        }
+        "Log sleep" => Some("manifest.shortcut_sleep_name"),
+        "Log a past sleep" => Some("manifest.shortcut_sleep_description"),
+        "Log bottle" => Some("manifest.shortcut_bottle_name"),
+        "Log a bottle feed" => Some("manifest.shortcut_bottle_description"),
+        "Log diaper" => Some("manifest.shortcut_diaper_name"),
+        "Log a diaper change" => Some("manifest.shortcut_diaper_description"),
+        "Sleep" => Some("tracker.sleep"),
+        "Bottle" => Some("tracker.bottle"),
+        "Diaper" => Some("tracker.diaper"),
+        _ => None,
+    }
+}
+
+fn localized_manifest(raw: &str) -> Vec<u8> {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return raw.as_bytes().to_vec();
+    };
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("lang".to_string(), serde_json::json!(i18n::locale()));
+        obj.insert(
+            "dir".to_string(),
+            serde_json::json!(i18n::text_direction()),
+        );
+        for key in ["name", "description"] {
+            if let Some(text) = obj.get(key).and_then(|v| v.as_str()) {
+                if let Some(message_key) = manifest_text_key(text) {
+                    let translated = i18n::tr(message_key);
+                    obj.insert(key.to_string(), serde_json::json!(translated));
+                }
+            }
+        }
+        if let Some(shortcuts) = obj.get_mut("shortcuts").and_then(|v| v.as_array_mut()) {
+            for shortcut in shortcuts {
+                if let Some(item) = shortcut.as_object_mut() {
+                    for key in ["name", "short_name", "description"] {
+                        if let Some(text) = item.get(key).and_then(|v| v.as_str()) {
+                            if let Some(message_key) = manifest_text_key(text) {
+                                let translated = i18n::tr(message_key);
+                                item.insert(key.to_string(), serde_json::json!(translated));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    serde_json::to_vec(&value).unwrap_or_else(|_| raw.as_bytes().to_vec())
+}
+
+fn localized_service_worker(body: Vec<u8>) -> Vec<u8> {
+    let Ok(text) = String::from_utf8(body) else {
+        return Vec::new();
+    };
+    let fallback = format!(
+        "<!doctype html><title>{}</title><h1>{}</h1><p>{}</p>",
+        i18n::tr("common.offline"),
+        i18n::tr("common.you_are_offline"),
+        i18n::tr("common.reconnect_and_try_again")
+    );
+    let js_fallback = serde_json::to_string(&fallback).unwrap_or_default();
+    let old = "\"<!doctype html><title>Offline</title><h1>You are offline</h1><p>Reconnect and try again.</p>\"";
+    text.replace(old, &js_fallback).into_bytes()
+}
+
 pub(super) async fn manifest_asset(State(state): State<AppState>) -> Response {
     let Some(body) = asset_body(
         &state,
@@ -104,6 +177,7 @@ pub(super) async fn manifest_asset(State(state): State<AppState>) -> Response {
     ) else {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
     };
+    let body = localized_manifest(&String::from_utf8_lossy(&body));
     (
         [
             (header::CONTENT_TYPE, "application/manifest+json; charset=utf-8"),
@@ -117,6 +191,10 @@ pub(super) async fn manifest_asset(State(state): State<AppState>) -> Response {
 pub(super) async fn service_worker(State(state): State<AppState>) -> Response {
     let Some(body) = asset_body(&state, "sw.js", include_str!("../../static/sw.js")) else {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
+    };
+    let body = match localized_service_worker(body) {
+        bytes if bytes.is_empty() => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+        bytes => bytes,
     };
     let mut response = (
         [
@@ -151,6 +229,10 @@ pub(super) async fn static_asset(State(state): State<AppState>, Path(file): Path
         "app.js" => (include_str!("../../static/app.js"), "text/javascript; charset=utf-8"),
         "htmx.min.js" => (
             include_str!("../../static/htmx.min.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "undo-delete.js" => (
+            include_str!("../../static/undo-delete.js"),
             "text/javascript; charset=utf-8",
         ),
         "icons.svg" => (include_str!("../../static/icons.svg"), "image/svg+xml"),
@@ -208,15 +290,15 @@ pub(super) async fn icon_asset(State(state): State<AppState>, Path(file): Path<S
 
 pub(super) async fn not_found(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if is_htmx(&headers) {
-        return (StatusCode::NOT_FOUND, "Not found").into_response();
+        return (StatusCode::NOT_FOUND, i18n::tr("common.not_found")).into_response();
     }
     match render(
         &state,
         "error.html",
         context! {
-            title => "Page not found",
+            title => "common.page_not_found",
             code => 404,
-            message => "That page does not exist.",
+            message => "common.that_page_does_not_exist",
         },
     ) {
         Ok(html) => (StatusCode::NOT_FOUND, Html(html)).into_response(),
@@ -251,7 +333,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "ok");
         assert_eq!(json["db"], "ok");
-        assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(json["version"], VERSION);
     }
 
     #[tokio::test]

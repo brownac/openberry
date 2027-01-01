@@ -1,0 +1,54 @@
+/* Print-friendly day report */
+@media print {
+  body {
+    background: var(--color-surface) !important;
+    color: var(--color-text-strong) !important;
+  }
+
+  .app-nav,
+  .side-nav,
+  .bottom-nav,
+  .topbar,
+  .mobile-brand,
+  .app-footer,
+  .skip-link,
+  .flash-stack,
+  .install-banner,
+  .page-actions,
+  .date-jump,
+  .date-nav-controls .icon-btn,
+  .date-nav > .text-link,
+  .log-search,
+  .log-actions,
+  .export-details,
+  .no-print,
+  .visit-controls,
+  dialog,
+  .htmx-indicator,
+  .toast {
+    display: none !important;
+  }
+
+  .app-main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  .card,
+  .summary-card,
+  .timeline-card,
+  .week-card,
+  .logs-card,
+  .tip-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .date-nav {
+    margin-bottom: var(--space-xs);
+  }
+
+  a[href]::after {
+    content: none !important;
+  }
+}

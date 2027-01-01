@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ locale }}" dir="{{ text_dir }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>{{ title }} · OpenBerry</title>
-    <meta name="description" content="Track sleep, feeds, diapers, growth and milestones, and share the log with other caregivers.">
+    <title>{{ t(title) }} · OpenBerry</title>
+    <meta name="description" content="{{ t("manifest.description") }}">
+    <meta name="robots" content="noindex, nofollow, noarchive">
     <meta name="theme-color" content="#241a38">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,6 +15,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/style.css">
+    <script>window.__OPENBERRY_I18N__ = {{ client_i18n_json|safe }};</script>
     <script>
       (function () {
         try {
@@ -48,10 +50,11 @@
     </script>
   </head>
   <body class="{% block body_class %}{% endblock %}">
-    <div id="offline-banner" class="offline-banner" hidden>You are offline. New logs are saved on this device and sync when you reconnect.</div>
+    <div id="offline-banner" class="offline-banner" hidden>{{ t("common.you_are_offline_new_logs_are_saved_on_this_device_and_sync_when_you_3377ed") }}</div>
     {% block body %}{% endblock %}
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="/static/htmx.min.js" defer></script>
     <script src="/static/app.js" defer></script>
+    <script src="/static/undo-delete.js" defer></script>
   </body>
 </html>

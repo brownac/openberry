@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { pushState } from "./state";
 
 // ------------------------------------------------------- Settings tabs
@@ -97,7 +98,7 @@ export const markSettingsClean = (): void => {
   if (button) {
     button.hidden = true;
     button.disabled = false;
-    button.textContent = "Save changes";
+    button.textContent = t("common.save_changes");
   }
 }
 
@@ -110,7 +111,7 @@ const markSettingsDirty = (target: EventTarget | null): void => {
   if (button) {
     button.hidden = false;
     button.disabled = false;
-    button.textContent = "Save changes";
+    button.textContent = t("common.save_changes");
   }
 }
 
@@ -146,7 +147,7 @@ document.addEventListener("change", (event) => {
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
       input.value = "";
-      window.alert("Choose a JPEG, PNG or WebP image.");
+      window.alert(t("settings.choose_a_jpeg_png_or_webp_image"));
       return;
     }
     const reader = new FileReader();
@@ -171,13 +172,13 @@ document.addEventListener("change", (event) => {
       };
       image.onerror = () => {
         input.value = "";
-        window.alert("That image could not be read. Choose another photo.");
+        window.alert(t("settings.that_image_could_not_be_read_choose_another_photo"));
       };
       image.src = String(reader.result || "");
     };
     reader.onerror = () => {
       input.value = "";
-      window.alert("That image could not be read. Choose another photo.");
+      window.alert(t("settings.that_image_could_not_be_read_choose_another_photo"));
     };
     reader.readAsDataURL(file);
     return;

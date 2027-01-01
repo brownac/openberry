@@ -25,6 +25,7 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
+use crate::i18n;
 use crate::auth;
 use crate::db::Db;
 use crate::dev;
@@ -43,14 +44,15 @@ use events::{create_event, delete_event, edit_event_page, serve_attachment_photo
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
-use insights::insights_page;
+use insights::{export_insights_summary_txt, insights_page};
 use reports::{
-    export_csv, export_json, export_summary_txt, reports_export_page, reports_page, reports_visit_page,
+    export_csv, export_json, export_summary_txt, export_visit_csv, export_visit_json,
+    export_visit_summary_txt, reports_export_page, reports_page, reports_visit_page,
 };
 use settings::{
     change_password, delete_account, delete_child, join_family, remove_member, settings_page,
-    update_child, update_family_name, update_member_role, update_tracking, update_units,
-    update_user_name,
+    update_child, update_day_start_hour, update_family_name, update_member_role, update_tracking,
+    update_units, update_user_name,
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
@@ -76,6 +78,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: Db) -> Result<Self, String> {
+        crate::i18n::init_from_env()?;
         let secure_cookies = std::env::var("COOKIE_SECURE")
             .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes"))
             .unwrap_or(false);
@@ -103,6 +106,7 @@ pub fn router(state: AppState) -> Router {
         .route("/children/{id}/delete", post(delete_child))
         .route("/settings/family", post(update_family_name))
         .route("/settings/units", post(update_units))
+        .route("/settings/day-start", post(update_day_start_hour))
         .route("/settings/tracking", post(update_tracking))
         .route("/settings/caregivers/{id}/role", post(update_member_role))
         .route("/settings/caregivers/{id}/remove", post(remove_member))
@@ -145,11 +149,15 @@ pub fn router(state: AppState) -> Router {
         .route("/reports", get(reports_page))
         .route("/reports/export", get(reports_export_page))
         .route("/reports/visit", get(reports_visit_page))
+        .route("/reports/visit/summary.txt", get(export_visit_summary_txt))
+        .route("/reports/visit/export.csv", get(export_visit_csv))
+        .route("/reports/visit/export.json", get(export_visit_json))
         .route("/reports/summary.txt", get(export_summary_txt))
         .route("/export.csv", get(export_csv))
         .route("/export.json", get(export_json))
         .route("/backup.json", get(export_backup))
         .route("/insights", get(insights_page))
+        .route("/insights/summary.txt", get(export_insights_summary_txt))
         .route("/attachments/{id}/photo", get(serve_attachment_photo))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
@@ -203,11 +211,21 @@ pub fn router(state: AppState) -> Router {
         .route("/mcp", post(mcp::handle_mcp).get(mcp::method_not_allowed).delete(mcp::method_not_allowed).layer(DefaultBodyLimit::max(1024 * 1024)))
         .merge(protected)
         .fallback(not_found)
+        .layer(middleware::from_fn(noindex_headers))
         .layer(TraceLayer::new_for_http());
     if state.dev_reload {
         router = router.route("/__dev/version", get(dev_version));
     }
     router.with_state(state)
+}
+
+async fn noindex_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        axum::http::header::HeaderName::from_static("x-robots-tag"),
+        axum::http::HeaderValue::from_static("noindex, nofollow, noarchive"),
+    );
+    response
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +240,7 @@ async fn require_owner(
     if user.is_owner() {
         next.run(request).await
     } else {
-        AppError::Forbidden("Only a family owner can change this.".to_string()).into_response()
+        AppError::Forbidden(i18n::tr("common.only_a_family_owner_can_change_this")).into_response()
     }
 }
 
@@ -234,7 +252,7 @@ async fn require_write(
     if user.can_write() {
         next.run(request).await
     } else {
-        AppError::Forbidden("View-only caregivers cannot make changes.".to_string())
+        AppError::Forbidden(i18n::tr("common.view_only_caregivers_cannot_make_changes"))
             .into_response()
     }
 }

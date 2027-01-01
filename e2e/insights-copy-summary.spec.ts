@@ -17,7 +17,9 @@ test('insights page shows copyable weekly summary', async ({ page }) => {
 
   await page.goto('/insights');
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy summary' })).toBeVisible();
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export/);
+  await expect(page.getByRole('button', { name: 'Share insights summary' })).toBeVisible();
 
   const summary = page.locator('#insights-summary-text');
   await expect(summary).toContainText('Berry — Last 7 days');

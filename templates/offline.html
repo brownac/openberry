@@ -7,13 +7,13 @@
   <div class="offline-art" aria-hidden="true">
     <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
   </div>
-  <span class="eyebrow">No connection</span>
-  <h1>You're offline</h1>
-  <p class="page-sub">New logs created from an open page are saved on this device and sync when you reconnect. Reopen the app after you are back online.</p>
+  <span class="eyebrow">{{ t("offline.no_connection") }}</span>
+  <h1>{{ t("offline.you_re_offline") }}</h1>
+  <p class="page-sub">{{ t("offline.new_logs_created_from_an_open_page_are_saved_on_this_device_and_sync_2b6dd2") }}</p>
   <div class="offline-actions">
-    <button type="button" class="btn btn-primary btn-large" onclick="location.reload()">Try again</button>
-    <a class="btn btn-secondary btn-large" href="/app">Open the app</a>
+    <button type="button" class="btn btn-primary btn-large" onclick="location.reload()">{{ t("offline.try_again") }}</button>
+    <a class="btn btn-secondary btn-large" href="/app">{{ t("offline.open_the_app") }}</a>
   </div>
-  <a href="/" class="text-link">Go to the home page</a>
+  <a href="/" class="text-link">{{ t("offline.go_to_the_home_page") }}</a>
 </main>
 {% endblock %}

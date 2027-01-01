@@ -1,0 +1,4210 @@
+# OpenBerry translation catalog.
+# Message IDs are stable keys. English text is stored in msgstr.
+# To translate, copy this file to <locale>.po and translate every msgstr value.
+msgid ""
+msgstr ""
+"Project-Id-Version: OpenBerry\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "app.main_navigation"
+msgstr "Main navigation"
+
+msgid "app.open_settings"
+msgstr "Open settings"
+
+msgid "app.openberry_home"
+msgstr "OpenBerry home"
+
+msgid "app.switch"
+msgstr "Switch"
+
+msgid "app.switch_child"
+msgstr "Switch child"
+
+msgid "auth.a_family_needs_at_least_one_caregiver"
+msgstr "A family needs at least one caregiver."
+
+msgid "auth.a_family_needs_at_least_one_owner_make_another_caregiver_an_owner_first"
+msgstr "A family needs at least one owner. Make another caregiver an owner first."
+
+msgid "auth.abcd_efgh"
+msgstr "ABCD-EFGH"
+
+msgid "auth.already_have_an_account"
+msgstr "Already have an account?"
+
+msgid "auth.an_account_with_that_email_already_exists"
+msgstr "An account with that email already exists."
+
+msgid "auth.choose_a_new_password_that_is_different_from_the_current_one"
+msgstr "Choose a new password that is different from the current one."
+
+msgid "auth.choose_a_valid_day_start_time"
+msgstr "Choose a valid day start time."
+
+msgid "auth.choose_a_valid_role"
+msgstr "Choose a valid role."
+
+msgid "auth.choose_a_valid_unit_system"
+msgstr "Choose a valid unit system."
+
+msgid "auth.could_not_create_a_family_try_again"
+msgstr "Could not create a family. Try again."
+
+msgid "auth.could_not_create_the_account_try_again"
+msgstr "Could not create the account. Try again."
+
+msgid "auth.could_not_load_the_new_account"
+msgstr "Could not load the new account."
+
+msgid "auth.could_not_sign_you_in_try_again"
+msgstr "Could not sign you in. Try again."
+
+msgid "auth.create_account"
+msgstr "Create account"
+
+msgid "auth.create_an_account"
+msgstr "Create an account"
+
+msgid "auth.create_your_account"
+msgstr "Create your account"
+
+msgid "auth.current_password_is_incorrect"
+msgstr "Current password is incorrect."
+
+msgid "auth.e_g_maya"
+msgstr "e.g. Maya"
+
+msgid "auth.email"
+msgstr "Email"
+
+msgid "auth.email_or_password_is_incorrect"
+msgstr "Email or password is incorrect."
+
+msgid "auth.enter_a_valid_email_address"
+msgstr "Enter a valid email address."
+
+msgid "auth.enter_a_valid_invite_code_like_abcd_efgh"
+msgstr "Enter a valid invite code, like ABCD-EFGH."
+
+msgid "auth.enter_your_current_password"
+msgstr "Enter your current password."
+
+msgid "auth.enter_your_name"
+msgstr "Enter your name."
+
+msgid "auth.enter_your_password_to_delete_your_account"
+msgstr "Enter your password to delete your account."
+
+msgid "auth.family_name_must_be_1_60_characters"
+msgstr "Family name must be 1-60 characters."
+
+msgid "auth.have_a_code_from_your_family_enter_it_to_share_their_children_and_logs_ec7e57"
+msgstr "Have a code from your family? Enter it to share their children and logs. Leave it blank to start a new family."
+
+msgid "auth.independent_clone_built_with_rust_htmx_and_turso"
+msgstr "Independent clone built with Rust, htmx and Turso."
+
+msgid "auth.name_must_be_60_characters_or_fewer"
+msgstr "Name must be 60 characters or fewer."
+
+msgid "auth.name_s_family"
+msgstr "{name}'s family"
+
+msgid "auth.new_to_openberry"
+msgstr "New to OpenBerry?"
+
+msgid "auth.only_a_family_owner_can_change_roles"
+msgstr "Only a family owner can change roles."
+
+msgid "auth.only_a_family_owner_can_remove_caregivers"
+msgstr "Only a family owner can remove caregivers."
+
+msgid "auth.password_is_incorrect"
+msgstr "Password is incorrect."
+
+msgid "auth.password_must_be_128_characters_or_fewer"
+msgstr "Password must be 128 characters or fewer."
+
+msgid "auth.password_must_be_at_least_8_characters"
+msgstr "Password must be at least 8 characters."
+
+msgid "auth.sign_in"
+msgstr "Sign in"
+
+msgid "auth.sign_in_with_a_passkey"
+msgstr "Sign in with a passkey"
+
+msgid "auth.that_caregiver_was_not_found_in_this_family"
+msgstr "That caregiver was not found in this family."
+
+msgid "auth.that_invite_code_was_not_found"
+msgstr "That invite code was not found."
+
+msgid "auth.this_creates_your_family_account_you_ll_add_your_child_next"
+msgstr "This creates your family account. You'll add your child next."
+
+msgid "auth.use_delete_account_to_remove_your_own_account"
+msgstr "Use Delete account to remove your own account."
+
+msgid "auth.you_are_already_in_that_family"
+msgstr "You are already in that family."
+
+msgid "auth.you_are_the_last_owner_of_this_family_make_another_caregiver_an_owner_62d36f"
+msgstr "You are the last owner of this family. Make another caregiver an owner before joining another family."
+
+msgid "auth.you_are_the_only_caregiver_in_this_family_delete_your_account_if_you_400a68"
+msgstr "You are the only caregiver in this family. Delete your account if you want to leave this family instead of joining another one."
+
+msgid "backup.a_child_in_the_backup_has_an_invalid_name"
+msgstr "A child in the backup has an invalid name."
+
+msgid "backup.backup_preview_not_found"
+msgstr "Backup preview not found."
+
+msgid "backup.backup_restored_children_children_label_and_events_events_label"
+msgstr "Backup restored: {children} {children_label} and {events} {events_label}."
+
+msgid "backup.backup_summary"
+msgstr "Backup summary"
+
+msgid "backup.born_date"
+msgstr "Born {date}"
+
+msgid "backup.cancel"
+msgstr "Cancel"
+
+msgid "backup.child"
+msgid_plural "backup.child_plural"
+msgstr[0] "child"
+msgstr[1] "children"
+
+msgid "backup.child_has_an_invalid_birth_date_in_the_backup"
+msgstr "{child} has an invalid birth date in the backup."
+
+msgid "backup.child_has_an_invalid_feeding_goal_in_the_backup"
+msgstr "{child} has an invalid feeding goal in the backup."
+
+msgid "backup.child_has_an_invalid_photo_in_the_backup"
+msgstr "{child} has an invalid photo in the backup."
+
+msgid "backup.child_has_an_invalid_sex_in_the_backup"
+msgstr "{child} has an invalid sex in the backup."
+
+msgid "backup.child_has_an_invalid_sleep_goal_in_the_backup"
+msgstr "{child} has an invalid sleep goal in the backup."
+
+msgid "backup.choose_an_openberry_backup_json_file_to_upload"
+msgstr "Choose an OpenBerry backup JSON file to upload."
+
+msgid "backup.confirm_restore"
+msgstr "Confirm restore"
+
+msgid "backup.could_not_check_your_password_nothing_was_changed"
+msgstr "Could not check your password. Nothing was changed."
+
+msgid "backup.could_not_read_the_uploaded_file_try_choosing_the_backup_again"
+msgstr "Could not read the uploaded file. Try choosing the backup again."
+
+msgid "backup.count_child"
+msgid_plural "backup.count_child_plural"
+msgstr[0] "{count} child"
+msgstr[1] "{count} children"
+
+msgid "backup.count_log_entry"
+msgid_plural "backup.count_log_entry_plural"
+msgstr[0] "{count} log entry"
+msgstr[1] "{count} log entries"
+
+msgid "backup.current_children"
+msgstr "Current children"
+
+msgid "backup.family_name_units_and_tracked_activities_are_restored_too_caregiver_17b85d"
+msgstr "Family name, units and tracked activities are restored too. Caregiver accounts, sessions, push devices, AI connections and invite codes are not changed."
+
+msgid "backup.from_the_backup"
+msgstr "from the backup"
+
+msgid "backup.i_understand_this_replaces_all_children_logs_and_family_settings"
+msgstr "I understand this replaces all children, logs and family settings."
+
+msgid "backup.imperial_lb_in_fl_oz_f"
+msgstr "Imperial (lb, in, fl oz, °F)"
+
+msgid "backup.log_entries"
+msgstr "Log entries"
+
+msgid "backup.log_entry"
+msgid_plural "backup.log_entry_plural"
+msgstr[0] "log entry"
+msgstr[1] "log entries"
+
+msgid "backup.metric_kg_cm_ml_c"
+msgstr "Metric (kg, cm, ml, °C)"
+
+msgid "backup.replace_with_this_backup"
+msgstr "Replace with this backup"
+
+msgid "backup.replaces_current_data"
+msgstr "Replaces current data"
+
+msgid "backup.restore_backup"
+msgstr "Restore backup"
+
+msgid "backup.restore_failed_message_nothing_was_changed"
+msgstr "Restore failed: {message}. Nothing was changed."
+
+msgid "backup.restoring_replaces_all_children_log_entries_and_family_settings_in_e91f28"
+msgstr "Restoring replaces all children, log entries and family settings in this family. This cannot be undone unless you have another backup."
+
+msgid "backup.review_this_backup"
+msgstr "Review this backup"
+
+msgid "backup.that_backup_file_must_be_utf_8_json"
+msgstr "That backup file must be UTF-8 JSON."
+
+msgid "backup.that_backup_has_too_many_children_to_restore_in_one_go"
+msgstr "That backup has too many children to restore in one go."
+
+msgid "backup.that_backup_has_too_many_log_entries_to_restore"
+msgstr "That backup has too many log entries to restore."
+
+msgid "backup.that_backup_is_too_large_size_mb_the_limit_is_limit_mb"
+msgstr "That backup is too large ({size} MB). The limit is {limit} MB."
+
+msgid "backup.that_backup_preview_expired_upload_the_backup_file_again"
+msgstr "That backup preview expired. Upload the backup file again."
+
+msgid "backup.that_backup_preview_is_no_longer_valid_upload_the_backup_file_again"
+msgstr "That backup preview is no longer valid. Upload the backup file again."
+
+msgid "backup.that_file_is_not_a_valid_openberry_backup"
+msgstr "That file is not a valid OpenBerry backup."
+
+msgid "backup.that_file_is_not_an_openberry_backup"
+msgstr "That file is not an OpenBerry backup."
+
+msgid "backup.the_backup_contains_a_log_that_ends_before_it_starts"
+msgstr "The backup contains a log that ends before it starts."
+
+msgid "backup.the_backup_contains_a_log_with_an_invalid_time"
+msgstr "The backup contains a log with an invalid time."
+
+msgid "backup.the_backup_contains_an_unknown_log_type_kind"
+msgstr "The backup contains an unknown log type: {kind}."
+
+msgid "backup.the_backup_has_an_invalid_family_name"
+msgstr "The backup has an invalid family name."
+
+msgid "backup.the_backup_has_an_invalid_tracked_kinds_setting"
+msgstr "The backup has an invalid tracked-kinds setting."
+
+msgid "backup.the_backup_has_an_invalid_unit_setting"
+msgstr "The backup has an invalid unit setting."
+
+msgid "backup.this_backup_has_no_children_restoring_it_will_remove_all_children_and_b4407f"
+msgstr "This backup has no children. Restoring it will remove all children and logs from this family."
+
+msgid "backup.this_backup_uses_version_version_but_this_app_can_restore_version_6d353e"
+msgstr "This backup uses version {version}, but this app can restore version {supported}."
+
+msgid "backup.tick_the_box_to_confirm_that_restore_will_replace_your_current_data"
+msgstr "Tick the box to confirm that restore will replace your current data."
+
+msgid "backup.what_is_in_the_backup"
+msgstr "What is in the backup"
+
+msgid "backup.will_be_replaced"
+msgstr "will be replaced"
+
+msgid "backup.your_current_password"
+msgstr "Your current password"
+
+msgid "backup.your_password_is_incorrect_nothing_was_changed"
+msgstr "Your password is incorrect. Nothing was changed."
+
+msgid "common.a_sleep_longer_than_24_hours_looks_wrong_check_the_times"
+msgstr "A sleep longer than 24 hours looks wrong. Check the times."
+
+msgid "common.account_not_found"
+msgstr "Account not found."
+
+msgid "common.add_a_child"
+msgstr "Add a child"
+
+msgid "common.add_an_amount_a_duration_or_both"
+msgstr "Add an amount, a duration, or both."
+
+msgid "common.add_at_least_one_measurement_leave_the_others_blank"
+msgstr "Add at least one measurement. Leave the others blank."
+
+msgid "common.add_child"
+msgstr "Add child"
+
+msgid "common.add_minutes_for_at_least_one_side"
+msgstr "Add minutes for at least one side."
+
+msgid "common.age_old"
+msgstr "{age} old"
+
+msgid "common.all_trackers_are_turned_off"
+msgstr "All trackers are turned off."
+
+msgid "common.all_trackers_are_turned_off_choose_what_you_want_to_log_in"
+msgstr "All trackers are turned off. Choose what you want to log in"
+
+msgid "common.amount"
+msgstr "Amount"
+
+msgid "common.at_least_8_characters"
+msgstr "At least 8 characters"
+
+msgid "common.back_to_day"
+msgstr "Back to day"
+
+msgid "common.back_to_the_app"
+msgstr "Back to the app"
+
+msgid "common.birth_date"
+msgstr "Birth date"
+
+msgid "common.bottle_goal_goal"
+msgstr "🍼 Bottle goal: {goal}"
+
+msgid "common.breast_milk"
+msgstr "Breast milk"
+
+msgid "common.caregiver_invite_code"
+msgstr "Caregiver invite code"
+
+msgid "common.children"
+msgstr "Children"
+
+msgid "common.close"
+msgstr "Close"
+
+msgid "common.copy_link"
+msgstr "Copy link"
+
+msgid "common.count_bottle"
+msgid_plural "common.count_bottle_plural"
+msgstr[0] "{count} bottle"
+msgstr[1] "{count} bottles"
+
+msgid "common.count_nursing"
+msgid_plural "common.count_nursing_plural"
+msgstr[0] "{count} nursing"
+msgstr[1] "{count} nursings"
+
+msgid "common.day_window_window"
+msgstr "Day window {window}"
+
+msgid "common.delete_title_log"
+msgstr "Delete {title} log"
+
+msgid "common.diapers"
+msgstr "Diapers"
+
+msgid "common.diapers_value_hint"
+msgstr "🧷 Diapers: {value} ({hint})"
+
+msgid "common.dirty"
+msgstr "Dirty"
+
+msgid "common.discard"
+msgstr "Discard"
+
+msgid "common.dose"
+msgstr "Dose"
+
+msgid "common.duration_min"
+msgstr "Duration (min)"
+
+msgid "common.e_g_1_drop_or_2_5_ml"
+msgstr "e.g. 1 drop or 2.5 ml"
+
+msgid "common.e_g_berry"
+msgstr "e.g. Berry"
+
+msgid "common.edit_title_log"
+msgstr "Edit {title} log"
+
+msgid "common.error_code"
+msgstr "Error {code}"
+
+msgid "common.export_and_share"
+msgstr "Export & share"
+
+msgid "common.feeds"
+msgstr "Feeds"
+
+msgid "common.feeds_value_hint"
+msgstr "🍼 Feeds: {value} ({hint})"
+
+msgid "common.fell_asleep"
+msgstr "Fell asleep"
+
+msgid "common.first_smile"
+msgstr "First smile"
+
+msgid "common.foods"
+msgstr "Foods"
+
+msgid "common.formula"
+msgstr "Formula"
+
+msgid "common.go_back_to_the_app_and_try_again"
+msgstr "Go back to the app and try again."
+
+msgid "common.goal_goal"
+msgstr "🌙 Goal: {goal}"
+
+msgid "common.hours_h"
+msgstr "{hours}h"
+
+msgid "common.hours_h_minutes_m"
+msgstr "{hours}h {minutes}m"
+
+msgid "common.insights"
+msgstr "Insights"
+
+msgid "common.invalid_name"
+msgstr "Invalid {name}."
+
+msgid "common.jump_to_today"
+msgstr "Jump to today"
+
+msgid "common.just_now"
+msgstr "just now"
+
+msgid "common.last_7_days"
+msgstr "Last 7 days"
+
+msgid "common.left_min"
+msgstr "Left (min)"
+
+msgid "common.log"
+msgstr "Log"
+
+msgid "common.log_title_again"
+msgstr "Log {title} again"
+
+msgid "common.medicine_value_hint"
+msgstr "💊 Medicine: {value} ({hint})"
+
+msgid "common.milk"
+msgstr "Milk"
+
+msgid "common.minutes_m"
+msgstr "{minutes}m"
+
+msgid "common.mixed"
+msgstr "Mixed"
+
+msgid "common.no_child_profile_yet"
+msgstr "No child profile yet"
+
+msgid "common.no_trackers_enabled"
+msgstr "No trackers enabled."
+
+msgid "common.not_found"
+msgstr "Not found"
+
+msgid "common.note"
+msgstr "Note"
+
+msgid "common.notifications"
+msgstr "Notifications"
+
+msgid "common.notifications_are_not_enabled_on_this_device_yet"
+msgstr "Notifications are not enabled on this device yet."
+
+msgid "common.nursing_time_must_be_600_minutes_or_less_per_side"
+msgstr "Nursing time must be 600 minutes or less per side."
+
+msgid "common.off"
+msgstr "Off"
+
+msgid "common.offline"
+msgstr "Offline"
+
+msgid "common.only_a_family_owner_can_change_this"
+msgstr "Only a family owner can change this."
+
+msgid "common.only_owners_and_editors_can_change_reminders"
+msgstr "Only owners and editors can change reminders."
+
+msgid "common.optional"
+msgstr "Optional"
+
+msgid "common.zero"
+msgstr "0"
+
+msgid "common.optional_2"
+msgstr "optional"
+
+msgid "common.or"
+msgstr "or"
+
+msgid "common.other"
+msgstr "Other"
+
+msgid "common.page_not_found"
+msgstr "Page not found"
+
+msgid "common.password"
+msgstr "Password"
+
+msgid "common.pediatrician_visit_summary"
+msgstr "Pediatrician visit summary"
+
+msgid "common.photo_attachment"
+msgstr "Photo attachment"
+
+msgid "common.photo_optional"
+msgstr "Photo (optional)"
+
+msgid "common.pumping_value_hint"
+msgstr "🥛 Pumping: {value} ({hint})"
+
+msgid "common.reconnect_and_try_again"
+msgstr "Reconnect and try again."
+
+msgid "common.remove"
+msgstr "Remove"
+
+msgid "common.remove_photo"
+msgstr "Remove photo"
+
+msgid "common.reports"
+msgstr "Reports"
+
+msgid "common.right_min"
+msgstr "Right (min)"
+
+msgid "common.save_changes"
+msgstr "Save changes"
+
+msgid "common.save_milestone"
+msgstr "Save milestone"
+
+msgid "common.save_sleep"
+msgstr "Save sleep"
+
+msgid "common.settings"
+msgstr "Settings"
+
+msgid "common.sign_out"
+msgstr "Sign out"
+
+msgid "common.sleep_start_time_cannot_be_in_the_future"
+msgstr "Sleep start time cannot be in the future."
+
+msgid "common.sleep_value_hint"
+msgstr "😴 Sleep: {value} ({hint})"
+
+msgid "common.solids_value_hint"
+msgstr "🥣 Solids: {value} ({hint})"
+
+msgid "common.something_went_wrong_try_again"
+msgstr "Something went wrong. Try again."
+
+msgid "common.subtype"
+msgstr "Subtype"
+
+msgid "common.summary_copied"
+msgstr "Summary copied."
+
+msgid "common.tap_to_log"
+msgstr "Tap to log"
+
+msgid "common.tap_to_pause"
+msgstr "Tap to pause"
+
+msgid "common.temp"
+msgstr "Temp"
+
+msgid "common.temperature_value_hint"
+msgstr "🌡️ Temperature: {value} ({hint})"
+
+msgid "common.that_page_does_not_exist"
+msgstr "That page does not exist."
+
+msgid "common.time"
+msgstr "Time"
+
+msgid "common.today"
+msgstr "Today"
+
+msgid "common.tracker_tracking_is_turned_off_turn_it_on_in_settings_to_log_one"
+msgstr "{tracker} tracking is turned off. Turn it on in Settings to log one."
+
+msgid "common.try_refreshing_the_page"
+msgstr "Try refreshing the page."
+
+msgid "common.tummy_time"
+msgstr "Tummy time"
+
+msgid "common.type"
+msgstr "Type"
+
+msgid "common.unknown_tracker_kind"
+msgstr "Unknown tracker: {kind}."
+
+msgid "common.view_only_caregivers_cannot_make_changes"
+msgstr "View-only caregivers cannot make changes."
+
+msgid "common.wake_up"
+msgstr "Wake up"
+
+msgid "common.wake_up_time_cannot_be_in_the_future"
+msgstr "Wake-up time cannot be in the future."
+
+msgid "common.wake_up_time_must_be_after_the_sleep_start_time"
+msgstr "Wake-up time must be after the sleep start time."
+
+msgid "common.wet"
+msgstr "Wet"
+
+msgid "common.wet_dirty"
+msgstr "Wet + dirty"
+
+msgid "common.what_happened"
+msgstr "What happened?"
+
+msgid "common.what_was_in_it"
+msgstr "What was in it?"
+
+msgid "common.when"
+msgstr "When"
+
+msgid "common.woke_up"
+msgstr "Woke up"
+
+msgid "common.you_are_offline"
+msgstr "You are offline"
+
+msgid "common.you_are_offline_new_logs_are_saved_on_this_device_and_sync_when_you_3377ed"
+msgstr "You are offline. New logs are saved on this device and sync when you reconnect."
+
+msgid "common.your_name"
+msgstr "Your name"
+
+msgid "domain.0m"
+msgstr "0m"
+
+msgid "domain.1m"
+msgstr "<1m"
+
+msgid "domain.24_mo"
+msgstr "24 mo"
+
+msgid "domain.a_new_milestone"
+msgstr "A new milestone"
+
+msgid "domain.age_and_count_recent_wake_window"
+msgid_plural "domain.age_and_count_recent_wake_window_plural"
+msgstr[0] "age and {count} recent wake window"
+msgstr[1] "age and {count} recent wake windows"
+
+msgid "domain.age_only"
+msgstr "age only"
+
+msgid "domain.all_entries_last_7_days"
+msgstr "All entries, last 7 days"
+
+msgid "domain.amount_goal_today"
+msgstr "{amount} / {goal} today"
+
+msgid "domain.asleep_for_duration"
+msgstr "Asleep for {duration}"
+
+msgid "domain.asleep_started_time"
+msgstr "Asleep · started {time}"
+
+msgid "domain.avg_bottle"
+msgstr "Avg bottle"
+
+msgid "domain.bottle_volume_day"
+msgstr "Bottle volume / day"
+
+msgid "domain.avg_diaper_interval"
+msgstr "Avg diaper interval"
+
+msgid "domain.avg_feed_interval"
+msgstr "Avg feed interval"
+
+msgid "domain.avg_naps_day"
+msgstr "Avg naps / day"
+
+msgid "domain.avg_pumping"
+msgstr "Avg pumping"
+
+msgid "domain.avg_sleep_day"
+msgstr "Avg sleep / day"
+
+msgid "domain.avg_sleep_session"
+msgstr "Avg sleep session"
+
+msgid "domain.avg_wake_window"
+msgstr "Avg wake window"
+
+msgid "domain.longest_wake_window"
+msgstr "Longest wake window"
+
+msgid "domain.bedtime_near"
+msgstr "Bedtime near"
+
+msgid "domain.birth"
+msgstr "Birth"
+
+msgid "domain.born_today"
+msgstr "Born today"
+
+msgid "domain.change_since_when"
+msgstr "{change} since {when}"
+
+msgid "domain.child_today_so_far_date"
+msgstr "👶 {child} — Today so far ({date})"
+
+msgid "domain.choose_a_feed_reminder_interval_between_1_and_12_hours_or_leave_it_off"
+msgstr "Choose a feed reminder interval between 1 and 12 hours, or leave it off."
+
+msgid "domain.count_bottle_feed_total_total"
+msgid_plural "domain.count_bottle_feed_total_total_plural"
+msgstr[0] "{count} bottle feed · {total} total"
+msgstr[1] "{count} bottle feeds · {total} total"
+
+msgid "domain.count_change_wet_wet_dirty_dirty"
+msgid_plural "domain.count_change_wet_wet_dirty_dirty_plural"
+msgstr[0] "{count} change · {wet} wet · {dirty} dirty"
+msgstr[1] "{count} changes · {wet} wet · {dirty} dirty"
+
+msgid "domain.count_completed_sleep"
+msgid_plural "domain.count_completed_sleep_plural"
+msgstr[0] "{count} completed sleep"
+msgstr[1] "{count} completed sleeps"
+
+msgid "domain.count_d_ago"
+msgid_plural "domain.count_d_ago_plural"
+msgstr[0] "{count}d ago"
+msgstr[1] "{count}d ago"
+
+msgid "domain.count_day_old"
+msgid_plural "domain.count_day_old_plural"
+msgstr[0] "{count} day old"
+msgstr[1] "{count} days old"
+
+msgid "domain.count_dose"
+msgid_plural "domain.count_dose_plural"
+msgstr[0] "{count} dose"
+msgstr[1] "{count} doses"
+
+msgid "domain.count_h_ago"
+msgid_plural "domain.count_h_ago_plural"
+msgstr[0] "{count}h ago"
+msgstr[1] "{count}h ago"
+
+msgid "domain.count_interval_across_diaper_changes_changes"
+msgid_plural "domain.count_interval_across_diaper_changes_changes_plural"
+msgstr[0] "{count} interval across {changes} diaper changes"
+msgstr[1] "{count} intervals across {changes} diaper changes"
+
+msgid "domain.count_interval_across_feeds_feeds"
+msgid_plural "domain.count_interval_across_feeds_feeds_plural"
+msgstr[0] "{count} interval across {feeds} feeds"
+msgstr[1] "{count} intervals across {feeds} feeds"
+
+msgid "domain.count_m_ago"
+msgid_plural "domain.count_m_ago_plural"
+msgstr[0] "{count}m ago"
+msgstr[1] "{count}m ago"
+
+msgid "domain.count_meal"
+msgid_plural "domain.count_meal_plural"
+msgstr[0] "{count} meal"
+msgstr[1] "{count} meals"
+
+msgid "domain.count_pumping_session_total_total"
+msgid_plural "domain.count_pumping_session_total_total_plural"
+msgstr[0] "{count} pumping session · {total} total"
+msgstr[1] "{count} pumping sessions · {total} total"
+
+msgid "domain.count_reading"
+msgid_plural "domain.count_reading_plural"
+msgstr[0] "{count} reading"
+msgstr[1] "{count} readings"
+
+msgid "domain.count_session"
+msgid_plural "domain.count_session_plural"
+msgstr[0] "{count} session"
+msgstr[1] "{count} sessions"
+
+msgid "domain.count_sleep"
+msgid_plural "domain.count_sleep_plural"
+msgstr[0] "{count} sleep"
+msgstr[1] "{count} sleeps"
+
+msgid "domain.count_w_ago"
+msgid_plural "domain.count_w_ago_plural"
+msgstr[0] "{count}w ago"
+msgstr[1] "{count}w ago"
+
+msgid "domain.custom_parts"
+msgstr "Custom: {parts}."
+
+msgid "domain.custom_sleep_plan"
+msgstr "Custom sleep plan"
+
+msgid "domain.custom_wake_window"
+msgstr "Custom wake window"
+
+msgid "domain.custom_wake_window_2"
+msgstr "custom wake window"
+
+msgid "domain.daily_bottle_goal_goal"
+msgstr "Daily bottle goal: {goal}"
+
+msgid "domain.daily_bottle_goal_is_out_of_range"
+msgstr "Daily bottle goal is out of range."
+
+msgid "domain.daily_bottle_goal_must_be_a_number"
+msgstr "Daily bottle goal must be a number."
+
+msgid "domain.daily_bottle_goal_must_be_greater_than_zero"
+msgstr "Daily bottle goal must be greater than zero."
+
+msgid "domain.date_time"
+msgstr "{date}, {time}"
+
+msgid "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_duration_age_csv_header"
+msgstr "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
+
+msgid "domain.date_value"
+msgstr "{date} · {value}"
+
+msgid "domain.day_goal_value"
+msgstr "day goal {value}"
+
+msgid "domain.day_sleep_actual_of_goal_goal"
+msgstr "Day sleep {actual} of {goal} goal"
+
+msgid "domain.day_sleep_goal"
+msgstr "Day sleep goal"
+
+msgid "domain.day_value"
+msgstr "day {value}"
+
+msgid "domain.daytime_naps_only"
+msgstr "Daytime naps only"
+
+msgid "domain.diapers_day"
+msgstr "Diapers / day"
+
+msgid "domain.doses_last_ago"
+msgstr "{doses} · last {ago}"
+
+msgid "domain.doses_logged_last_7_days"
+msgstr "Doses logged, last 7 days"
+
+msgid "domain.feed_reminder_interval_must_be_a_number_of_hours_for_example_2_5"
+msgstr "Feed reminder interval must be a number of hours (for example 2.5)."
+
+msgid "domain.feeds_day"
+msgstr "Feeds / day"
+
+msgid "domain.fell_asleep_at_time_source"
+msgstr "Fell asleep at {time} · {source}."
+
+msgid "domain.first_measurement"
+msgstr "First measurement"
+
+msgid "domain.from_logged_sleeps"
+msgstr "From logged sleeps"
+
+msgid "domain.growth_check"
+msgstr "Growth check"
+
+msgid "domain.head_value"
+msgstr "Head {value}"
+
+msgid "domain.height_value"
+msgstr "Height {value}"
+
+msgid "domain.hour_minute_ampm"
+msgstr "{hour}:{minute} {ampm}"
+
+msgid "domain.hours_h_minutes_m_ago"
+msgstr "{hours}h {minutes}m ago"
+
+msgid "domain.in_duration"
+msgstr "In {duration}"
+
+msgid "domain.in_minutes_min"
+msgstr "In {minutes} min"
+
+msgid "domain.l_left_m"
+msgstr "L {left}m"
+
+msgid "domain.l_left_m_r_right_m"
+msgstr "L {left}m · R {right}m"
+
+msgid "domain.label_at_this_age_window"
+msgstr "{label} at this age: {window}."
+
+msgid "domain.label_label"
+msgstr "{label} – {label}"
+
+msgid "domain.label_minutes_min"
+msgstr "{label} ({minutes} min)"
+
+msgid "domain.label_must_be_a_number_of_hours"
+msgstr "{label} must be a number of hours."
+
+msgid "domain.label_must_be_more_than_0_and_at_most_24_hours"
+msgstr "{label} must be more than 0 and at most 24 hours."
+
+msgid "domain.label_subtype"
+msgstr "{label} · {subtype}"
+
+msgid "domain.label_time"
+msgstr "{label} {time}"
+
+msgid "domain.last_ago"
+msgstr "last {ago}"
+
+msgid "domain.last_sleep_last_last_wake_at_wake_source"
+msgstr "Last sleep: {last} · Last wake at {wake} · {source}."
+
+msgid "domain.log_a_sleep_and_sweetspot_will_estimate_the_next_nap_from_it"
+msgstr "Log a sleep and SweetSpot will estimate the next nap from it."
+
+msgid "domain.logs_this_week"
+msgstr "Logs this week"
+
+msgid "domain.longest_duration"
+msgstr "longest {duration}"
+
+msgid "domain.longest_sleep"
+msgstr "Longest sleep"
+
+msgid "domain.longest_stretch_in_last_7_days"
+msgstr "Longest stretch in last 7 days"
+
+msgid "domain.longest_gap_between_logged_sleeps"
+msgstr "Longest gap between logged sleeps"
+
+msgid "domain.meal"
+msgstr "Meal"
+
+msgid "domain.meals_last_ago"
+msgstr "{meals} · last {ago}"
+
+msgid "domain.medicine_day"
+msgstr "Medicine / day"
+
+msgid "domain.minutes_min"
+msgstr "{minutes} min"
+
+msgid "domain.month_day"
+msgstr "{month} {day}"
+
+msgid "domain.month_day_year"
+msgstr "{month} {day}, {year}"
+
+msgid "domain.months_mo_old"
+msgstr "{months} mo old"
+
+msgid "domain.months_mo_weeks_wk_old"
+msgstr "{months} mo {weeks} wk old"
+
+msgid "domain.nap_time_near"
+msgstr "Nap time near"
+
+msgid "domain.need_2_diaper_changes_to_measure"
+msgstr "Need 2+ diaper changes to measure"
+
+msgid "domain.need_2_feeds_to_measure"
+msgstr "Need 2+ feeds to measure"
+
+msgid "domain.next_feed_reminder_every_every"
+msgstr "Next-feed reminder every {every}"
+
+msgid "domain.next_feed_reminder_off"
+msgstr "Next-feed reminder off"
+
+msgid "domain.night_goal_value"
+msgstr "night goal {value}"
+
+msgid "domain.night_sleep_actual_of_goal_goal"
+msgstr "Night sleep {actual} of {goal} goal"
+
+msgid "domain.night_sleep_goal"
+msgstr "Night sleep goal"
+
+msgid "domain.night_value"
+msgstr "night {value}"
+
+msgid "domain.no_bottle_feeds"
+msgstr "No bottle feeds"
+
+msgid "domain.no_change_since_when"
+msgstr "No change since {when}"
+
+msgid "domain.no_changes_yet"
+msgstr "no changes yet"
+
+msgid "domain.no_completed_sleeps"
+msgstr "No completed sleeps"
+
+msgid "domain.no_daily_bottle_goal_set"
+msgstr "No daily bottle goal set"
+
+msgid "domain.no_diaper_changes"
+msgstr "No diaper changes"
+
+msgid "domain.no_doses_yet"
+msgstr "no doses yet"
+
+msgid "domain.no_feeds_yet"
+msgstr "no feeds yet"
+
+msgid "domain.no_meals_yet"
+msgstr "no meals yet"
+
+msgid "domain.no_prediction_yet"
+msgstr "No prediction yet"
+
+msgid "domain.no_pumping_sessions"
+msgstr "No pumping sessions"
+
+msgid "domain.no_readings_yet"
+msgstr "no readings yet"
+
+msgid "domain.no_sessions_yet"
+msgstr "no sessions yet"
+
+msgid "domain.no_sleeps_yet"
+msgstr "no sleeps yet"
+
+msgid "domain.now"
+msgstr "now"
+
+msgid "domain.nursing_bottles_last_7_days"
+msgstr "Nursing + bottles, last 7 days"
+
+msgid "domain.opened_when_watch_for_tired_signs"
+msgstr "Opened {when}. Watch for tired signs."
+
+msgid "domain.parts_minutes_min_total"
+msgstr "{parts} · {minutes} min total"
+
+msgid "domain.photo_data_is_not_valid_image_data"
+msgstr "Photo data is not valid image data."
+
+msgid "domain.photo_is_too_large_choose_an_image_under_200_kb"
+msgstr "Photo is too large. Choose an image under 200 KB."
+
+msgid "domain.photo_must_be_a_jpeg_png_or_webp_image"
+msgstr "Photo must be a JPEG, PNG or WebP image."
+
+msgid "domain.r_right_m"
+msgstr "R {right}m"
+
+msgid "domain.readings_last_ago"
+msgstr "{readings} · last {ago}"
+
+msgid "domain.sessions_last_ago"
+msgstr "{sessions} · last {ago}"
+
+msgid "domain.set_the_child_s_sex_in_settings_to_show_who_percentile_curves_birth_to_c1016d"
+msgstr "Set the child's sex in Settings to show WHO percentile curves (birth to 24 months)."
+
+msgid "domain.sex_must_be_female_male_or_left_blank"
+msgstr "Sex must be female, male, or left blank."
+
+msgid "domain.sleep_window_is_open"
+msgstr "Sleep window is open"
+
+msgid "domain.solid_meals_last_7_days"
+msgstr "Solid meals, last 7 days"
+
+msgid "domain.solids_day"
+msgstr "Solids / day"
+
+msgid "domain.start_end_duration"
+msgstr "{start} – {end} · {duration}"
+
+msgid "domain.text"
+msgstr " · "
+
+msgid "domain.text_2"
+msgstr ", "
+
+msgid "domain.text_3"
+msgstr "--"
+
+msgid "domain.text_4"
+msgstr "—"
+
+msgid "domain.time_ago"
+msgstr "{time} · {ago}"
+
+msgid "domain.title_summary_ago"
+msgstr "{title} · {summary} · {ago}"
+
+msgid "domain.typical_wake_window"
+msgstr "Typical wake window"
+
+msgid "domain.using_age_based_default"
+msgstr "Using age-based default"
+
+msgid "domain.using_the_age_based_default_wake_window_window"
+msgstr "Using the age-based default wake window ({window})."
+
+msgid "domain.usually_wakes_around_time"
+msgstr "Usually wakes around {time}"
+
+msgid "domain.value_ago"
+msgstr "{value} · {ago}"
+
+msgid "domain.wake"
+msgstr "wake"
+
+msgid "domain.wake_window_must_be_a_whole_number_of_minutes"
+msgstr "Wake window must be a whole number of minutes."
+
+msgid "domain.wake_window_must_be_between_15_and_720_minutes"
+msgstr "Wake window must be between 15 and 720 minutes."
+
+msgid "domain.wake_window_value"
+msgstr "wake window {value}"
+
+msgid "domain.was_expected_to_wake_at_time"
+msgstr "Was expected to wake at {time}"
+
+msgid "domain.weekday_month_day"
+msgstr "{weekday}, {month} {day}"
+
+msgid "domain.weeks_wk_days_d_old"
+msgstr "{weeks} wk {days} d old"
+
+msgid "domain.weeks_wk_old"
+msgstr "{weeks} wk old"
+
+msgid "domain.weight_value"
+msgstr "Weight {value}"
+
+msgid "domain.wet_wet_dirty_dirty_last_ago"
+msgstr "{wet} wet · {dirty} dirty · last {ago}"
+
+msgid "domain.who_percentile_curves_cover_birth_to_24_months_these_measurements_fall_722ed8"
+msgstr "WHO percentile curves cover birth to 24 months; these measurements fall outside that range."
+
+msgid "domain.years_yr_months_mo_old"
+msgstr "{years} yr {months} mo old"
+
+msgid "domain.years_yr_old"
+msgstr "{years} yr old"
+
+msgid "domain.yesterday_time"
+msgstr "Yesterday {time}"
+
+msgid "events.add_an_amount_or_a_duration"
+msgstr "Add an amount or a duration."
+
+msgid "events.add_at_least_one_measurement"
+msgstr "Add at least one measurement."
+
+msgid "events.add_left_or_right_minutes"
+msgstr "Add left or right minutes."
+
+msgid "events.add_or_replace_photo"
+msgstr "Add or replace photo"
+
+msgid "events.an_open_sleep_can_t_be_logged_again_until_it_s_finished"
+msgstr "An open sleep can't be logged again until it's finished."
+
+msgid "events.attached_photo"
+msgstr "Attached photo"
+
+msgid "events.child_birth_date_is_invalid"
+msgstr "Child birth date is invalid."
+
+msgid "events.choose_a_valid_bottle_type"
+msgstr "Choose a valid bottle type."
+
+msgid "events.choose_wet_dirty_or_both"
+msgstr "Choose wet, dirty, or both."
+
+msgid "events.could_not_read_the_form"
+msgstr "Could not read the form."
+
+msgid "events.could_not_read_the_form_upload"
+msgstr "Could not read the form upload."
+
+msgid "events.could_not_read_the_uploaded_photo"
+msgstr "Could not read the uploaded photo."
+
+msgid "events.e_g_tummy_time_bathtime"
+msgstr "e.g. tummy_time, bathtime"
+
+msgid "events.edit_title"
+msgstr "Edit {title}"
+
+msgid "events.enter_a_head_measurement_greater_than_zero"
+msgstr "Enter a head measurement greater than zero."
+
+msgid "events.enter_a_height_greater_than_zero"
+msgstr "Enter a height greater than zero."
+
+msgid "events.enter_a_milestone_title"
+msgstr "Enter a milestone title."
+
+msgid "events.enter_a_valid_name"
+msgstr "Enter a valid {name}."
+
+msgid "events.enter_a_valid_sleep_start_time"
+msgstr "Enter a valid sleep start time."
+
+msgid "events.enter_a_valid_start_time"
+msgstr "Enter a valid start time."
+
+msgid "events.enter_a_valid_time"
+msgstr "Enter a valid time."
+
+msgid "events.enter_a_valid_wake_up_time"
+msgstr "Enter a valid wake-up time."
+
+msgid "events.enter_a_weight_greater_than_zero"
+msgstr "Enter a weight greater than zero."
+
+msgid "events.enter_an_amount_greater_than_zero"
+msgstr "Enter an amount greater than zero."
+
+msgid "events.enter_the_bottle_amount"
+msgstr "Enter the bottle amount."
+
+msgid "events.enter_the_medicine_name"
+msgstr "Enter the medicine name."
+
+msgid "events.enter_the_temperature"
+msgstr "Enter the temperature."
+
+msgid "events.enter_what_your_child_ate"
+msgstr "Enter what your child ate."
+
+msgid "events.field_amount"
+msgstr "amount"
+
+msgid "events.field_duration"
+msgstr "duration"
+
+msgid "events.field_head_measurement"
+msgstr "head measurement"
+
+msgid "events.field_height"
+msgstr "height"
+
+msgid "events.field_left_minutes"
+msgstr "left minutes"
+
+msgid "events.field_right_minutes"
+msgstr "right minutes"
+
+msgid "events.field_weight"
+msgstr "weight"
+
+msgid "events.head_measurement_must_be_between_8_and_28_inches_20_70_cm"
+msgstr "Head measurement must be between 8 and 28 inches (20–70 cm)."
+
+msgid "events.height_must_be_between_8_and_59_inches_20_150_cm"
+msgstr "Height must be between 8 and 59 inches (20–150 cm)."
+
+msgid "events.jpeg_png_or_webp_max_10_mb_one_photo_per_log"
+msgstr "JPEG, PNG, or WebP. Max 10 MB. One photo per log."
+
+msgid "events.leave_woke_up_blank_to_keep_this_sleep_timer_running"
+msgstr "Leave woke up blank to keep this sleep timer running."
+
+msgid "events.log_deleted"
+msgstr "Log deleted."
+
+msgid "events.logged_again"
+msgstr "Logged again."
+
+msgid "events.logged_activity"
+msgstr "Activity logged."
+
+msgid "events.logged_bottle"
+msgstr "Bottle logged."
+
+msgid "events.logged_default"
+msgstr "Saved."
+
+msgid "events.logged_diaper"
+msgstr "Diaper logged."
+
+msgid "events.logged_growth"
+msgstr "Growth logged."
+
+msgid "events.logged_medicine"
+msgstr "Medicine logged."
+
+msgid "events.logged_milestone"
+msgstr "Milestone saved."
+
+msgid "events.logged_nursing"
+msgstr "Nursing logged."
+
+msgid "events.logged_pumping"
+msgstr "Pumping logged."
+
+msgid "events.logged_sleep"
+msgstr "Sleep logged."
+
+msgid "events.logged_solids"
+msgstr "Meal logged."
+
+msgid "events.logged_temperature"
+msgstr "Temperature logged."
+
+msgid "events.medicine_name"
+msgstr "Medicine name"
+
+msgid "events.missing_name"
+msgstr "Missing {name}."
+
+msgid "events.name_must_be_a_whole_number"
+msgstr "{name} must be a whole number."
+
+msgid "events.name_must_be_max_characters_or_fewer"
+msgstr "{name} must be {max} characters or fewer."
+
+msgid "events.note_must_be_500_characters_or_fewer"
+msgstr "Note must be 500 characters or fewer."
+
+msgid "events.nursing_end_time_cannot_be_in_the_future"
+msgstr "Nursing end time cannot be in the future."
+
+msgid "events.photo_is_too_large_max_limit_mb"
+msgstr "Photo is too large (max {limit} MB)."
+
+msgid "events.photo_must_be_a_jpeg_png_or_webp_image"
+msgstr "Photo must be a JPEG, PNG, or WebP image."
+
+msgid "events.photos_are_only_supported_for_milestone_growth_and_solids_logs"
+msgstr "Photos are only supported for milestone, growth, and solids logs."
+
+msgid "events.pumping_duration_must_be_between_1_and_240_minutes"
+msgstr "Pumping duration must be between 1 and 240 minutes."
+
+msgid "events.start_time_cannot_be_in_the_future"
+msgstr "Start time cannot be in the future."
+
+msgid "events.temperature_must_be_between_30_c_and_45_c_86_113_f"
+msgstr "Temperature must be between 30°C and 45°C (86–113°F)."
+
+msgid "events.that_bottle_amount_looks_too_large_check_the_amount"
+msgstr "That bottle amount looks too large. Check the amount."
+
+msgid "events.that_log_can_t_be_duplicated_before_the_birth_date"
+msgstr "That log can't be duplicated before the birth date."
+
+msgid "events.that_log_can_t_be_duplicated_in_the_future"
+msgstr "That log can't be duplicated in the future."
+
+msgid "events.that_log_can_t_be_duplicated_with_an_invalid_time_range"
+msgstr "That log can't be duplicated with an invalid time range."
+
+msgid "events.that_pumping_amount_looks_too_large_check_the_amount"
+msgstr "That pumping amount looks too large. Check the amount."
+
+msgid "events.this_log_can_t_be_duplicated"
+msgstr "This log can't be duplicated."
+
+msgid "events.time_cannot_be_before_the_birth_date"
+msgstr "Time cannot be before the birth date."
+
+msgid "events.time_cannot_be_in_the_future"
+msgstr "Time cannot be in the future."
+
+msgid "events.unknown_log_type"
+msgstr "Unknown log type."
+
+msgid "events.weight_must_be_between_1_1_lb_and_132_lb_0_5_60_kg"
+msgstr "Weight must be between 1.1 lb and 132 lb (0.5–60 kg)."
+
+msgid "growth.head"
+msgstr "Head"
+
+msgid "growth.height"
+msgstr "Height"
+
+msgid "growth.source_note"
+msgstr "WHO Child Growth Standards (0-24 months), via CDC percentile tables. Informational only, not medical advice."
+
+msgid "growth.weight"
+msgstr "Weight"
+
+msgid "guidance.age_12_18"
+msgstr "12–18 months"
+
+msgid "guidance.age_18_36"
+msgstr "18–36 months"
+
+msgid "guidance.age_3_6"
+msgstr "3–6 months"
+
+msgid "guidance.age_3_plus"
+msgstr "3+ years"
+
+msgid "guidance.age_6_9"
+msgstr "6–9 months"
+
+msgid "guidance.age_9_12"
+msgstr "9–12 months"
+
+msgid "guidance.age_newborn"
+msgstr "Newborn · 0–3 months"
+
+msgid "guidance.feeding_12_18"
+msgstr "Serve 3 meals and 2 snacks. Offer milk in an open cup and keep juice to a minimum."
+
+msgid "guidance.feeding_18_36"
+msgstr "Offer regular meals and snacks. Serve the food and let your child decide how much to eat."
+
+msgid "guidance.feeding_3_6"
+msgstr "Milk is still the main food. Around 6 months, ask your pediatrician when to start solids — especially iron-rich foods — and about allergens."
+
+msgid "guidance.feeding_3_plus"
+msgstr "Keep regular meals and snacks, with water as the usual drink. Let your child help choose foods and do simple jobs."
+
+msgid "guidance.feeding_6_9"
+msgstr "Offer iron-rich foods with breast milk or formula. Introduce new textures gradually and stay nearby during meals."
+
+msgid "guidance.feeding_9_12"
+msgstr "Offer 3 meals and snacks, with a variety of textures. Let your baby pick up soft finger foods and feed themselves."
+
+msgid "guidance.feeding_newborn"
+msgstr "Expect roughly 8–12 feeds a day. Feed when your baby seems hungry: rooting, sucking on hands, turning toward touch."
+
+msgid "guidance.nap_1"
+msgstr "1 nap a day"
+
+msgid "guidance.naps_2"
+msgstr "2 naps a day"
+
+msgid "guidance.naps_2_3"
+msgstr "2–3 naps a day"
+
+msgid "guidance.naps_3_4"
+msgstr "3–4 naps a day"
+
+msgid "guidance.naps_4_5"
+msgstr "4–5 naps a day"
+
+msgid "guidance.play_12_18"
+msgstr "Walking, pointing, and first words develop quickly. Offer simple choices — \"this one or that one?\" — and put feelings into words."
+
+msgid "guidance.play_18_36"
+msgstr "Expect lots of movement, pretend play, and big feelings. Calm, consistent responses help."
+
+msgid "guidance.play_3_6"
+msgstr "Babies practise reaching, batting, and rolling now. Read aloud and talk through what you're doing during the day."
+
+msgid "guidance.play_3_plus"
+msgstr "Aim for active play every day. Try turn-taking games and read together."
+
+msgid "guidance.play_6_9"
+msgstr "Practise sitting and reaching, and play peekaboo. Keep the floor clear for rolling, scooting, and early crawling."
+
+msgid "guidance.play_9_12"
+msgstr "Pulling up, cruising, and babbling are common now. Name what you see and answer your baby's sounds."
+
+msgid "guidance.play_newborn"
+msgstr "Keep awake time short and calm. Talk and sing, do skin-to-skin, and give short periods of supervised tummy time."
+
+msgid "guidance.quiet_time_1"
+msgstr "1 quiet time a day"
+
+msgid "guidance.sleep_12_18"
+msgstr "Toddlers need 11–14 hours a day. Many drop from 2 naps to 1 somewhere in this range."
+
+msgid "guidance.sleep_18_36"
+msgstr "Toddlers sleep 11–14 hours a day. Many still nap once; quiet time works if a nap is dropped."
+
+msgid "guidance.sleep_3_6"
+msgstr "Most babies sleep 12–16 hours a day, with 3–4 naps. Wake windows are often 1.5–2.5 hours."
+
+msgid "guidance.sleep_3_plus"
+msgstr "Preschoolers need 10–13 hours a day. Most no longer nap, but an hour of quiet time can help."
+
+msgid "guidance.sleep_6_9"
+msgstr "Aim for 12–15 hours a day. Most babies have 2–3 naps and start sleeping longer stretches at night."
+
+msgid "guidance.sleep_9_12"
+msgstr "Many babies sleep 12–15 hours a day with 2 naps. A regular bedtime routine tends to help."
+
+msgid "guidance.sleep_newborn"
+msgstr "Newborns sleep 14–17 hours a day, in short stretches. Wake windows are usually 45–90 minutes at first. Watch for tired signs like yawning or staring."
+
+msgid "guidance.sleep_range_10_13"
+msgstr "10–13 hours a day"
+
+msgid "guidance.sleep_range_11_14"
+msgstr "11–14 hours a day"
+
+msgid "guidance.sleep_range_12_16"
+msgstr "12–16 hours a day"
+
+msgid "guidance.sleep_range_14_17"
+msgstr "14–17 hours a day"
+
+msgid "home.1_activity_today"
+msgid_plural "home.1_activity_today_plural"
+msgstr[0] "1 activity today"
+msgstr[1] "{count} activities today"
+
+msgid "home.1_dose_today"
+msgid_plural "home.1_dose_today_plural"
+msgstr[0] "1 dose today"
+msgstr[1] "{count} doses today"
+
+msgid "home.1_meal_today"
+msgid_plural "home.1_meal_today_plural"
+msgstr[0] "1 meal today"
+msgstr[1] "{count} meals today"
+
+msgid "home.1_reading_today"
+msgid_plural "home.1_reading_today_plural"
+msgstr[0] "1 reading today"
+msgstr[1] "{count} readings today"
+
+msgid "home.add_your_child"
+msgstr "Add your child"
+
+msgid "home.ask_a_family_owner_to_add_a_child_profile"
+msgstr "Ask a family owner to add a child profile."
+
+msgid "home.asleep"
+msgstr "asleep"
+
+msgid "home.asleep_now"
+msgstr "Asleep now"
+
+msgid "home.awake_for_awake_last_sleep_sleep"
+msgstr "Awake for {awake} · last sleep {sleep}"
+
+msgid "home.birth_date_cannot_be_in_the_future"
+msgstr "Birth date cannot be in the future."
+
+msgid "home.child_s_name"
+msgstr "Child's name"
+
+msgid "home.common_temperatures"
+msgstr "Common temperatures"
+
+msgid "home.count_dirty"
+msgstr "{count} dirty"
+
+msgid "home.count_recent"
+msgid_plural "home.count_recent_plural"
+msgstr[0] "{count} recent"
+msgstr[1] "{count} recent"
+
+msgid "home.count_wet"
+msgstr "{count} wet"
+
+msgid "home.enter_a_valid_birth_date"
+msgstr "Enter a valid birth date."
+
+msgid "home.enter_your_child_s_name"
+msgstr "Enter your child's name."
+
+msgid "home.feed_due_now"
+msgstr "Feed due now"
+
+msgid "home.feed_due_overdue"
+msgstr "Feed due {overdue}"
+
+msgid "home.feeding_now_next_due_when_after_this_feed"
+msgstr "Feeding now · next due {when} after this feed"
+
+msgid "home.for_a_live_timer"
+msgstr "for a live timer."
+
+msgid "home.jpeg_png_or_webp_max_10_mb"
+msgstr "JPEG, PNG, or WebP. Max 10 MB."
+
+msgid "home.jpeg_png_or_webp_max_10_mb_handy_for_doctor_visit_printouts"
+msgstr "JPEG, PNG, or WebP. Max 10 MB. Handy for doctor-visit printouts."
+
+msgid "home.left"
+msgstr "Left"
+
+msgid "home.liked_it_any_reaction"
+msgstr "Liked it? Any reaction?"
+
+msgid "home.log_a_bottle"
+msgstr "Log a bottle"
+
+msgid "home.log_a_diaper"
+msgstr "Log a diaper"
+
+msgid "home.log_a_meal"
+msgstr "Log a meal"
+
+msgid "home.log_a_past_nursing"
+msgstr "Log a past nursing"
+
+msgid "home.log_a_pumping_session"
+msgstr "Log a pumping session"
+
+msgid "home.log_a_temperature"
+msgstr "Log a temperature"
+
+msgid "home.log_an_activity"
+msgstr "Log an activity"
+
+msgid "home.log_measurements"
+msgstr "Log measurements"
+
+msgid "home.log_medicine"
+msgstr "Log medicine"
+
+msgid "home.name_must_be_40_characters_or_fewer"
+msgstr "Name must be 40 characters or fewer."
+
+msgid "home.next_feed_around_when"
+msgstr "Next feed around {when}"
+
+msgid "home.next_feed_reminder_on_log_a_feed_to_start"
+msgstr "Next feed reminder on · log a feed to start"
+
+msgid "home.no_child_yet"
+msgstr "No child yet"
+
+msgid "home.no_sleep_logged_yet"
+msgstr "No sleep logged yet"
+
+msgid "home.nothing_logged_yet"
+msgstr "Nothing logged yet."
+
+msgid "home.nothing_logged_yet_tap_a_tile_to_start"
+msgstr "Nothing logged yet. Tap a tile to start."
+
+msgid "home.nursing_note"
+msgstr "Nursing note"
+
+msgid "home.nursing_right_now_close_this_and_tap"
+msgstr "Nursing right now? Close this and tap"
+
+msgid "home.nursing_timer"
+msgstr "Nursing timer"
+
+msgid "home.oatmeal_banana"
+msgstr "Oatmeal, banana"
+
+msgid "home.open"
+msgstr "open"
+
+msgid "home.optional_note"
+msgstr "Optional note"
+
+msgid "home.quick_amounts"
+msgstr "Quick amounts"
+
+msgid "home.recent_logs"
+msgstr "Recent logs"
+
+msgid "home.reports"
+msgstr "Reports →"
+
+msgid "home.right"
+msgstr "Right"
+
+msgid "home.save_a_milestone"
+msgstr "Save a milestone"
+
+msgid "home.save_activity"
+msgstr "Save activity"
+
+msgid "home.save_bottle"
+msgstr "Save bottle"
+
+msgid "home.save_diaper"
+msgstr "Save diaper"
+
+msgid "home.save_growth"
+msgstr "Save growth"
+
+msgid "home.save_meal"
+msgstr "Save meal"
+
+msgid "home.save_medicine"
+msgstr "Save medicine"
+
+msgid "home.save_nursing"
+msgstr "Save nursing"
+
+msgid "home.save_pumping"
+msgstr "Save pumping"
+
+msgid "home.save_temperature"
+msgstr "Save temperature"
+
+msgid "home.start_left"
+msgstr "Start left"
+
+msgid "home.start_right"
+msgstr "Start right"
+
+msgid "home.start_sleep"
+msgstr "Start sleep"
+
+msgid "home.summary_detail"
+msgstr "{summary} · {detail}"
+
+msgid "home.summary_detail_today"
+msgstr "{summary} · {detail} today"
+
+msgid "home.sweetspot_is_an_estimate_from_past_logs_not_a_rule_if_your_child_looks_7ea95b"
+msgstr "SweetSpot is an estimate from past logs, not a rule. If your child looks tired, put them down even if the estimate says to wait."
+
+msgid "home.sweetspot_prediction"
+msgstr "SweetSpot prediction"
+
+msgid "home.timer_running"
+msgstr "Timer running"
+
+msgid "home.to_go"
+msgstr "to go"
+
+msgid "home.today_so_far"
+msgstr "Today so far"
+
+msgid "home.tracking_a_nap_right_now_close_this_and_tap"
+msgstr "Tracking a nap right now? Close this and tap"
+
+msgid "home.vitamin_d"
+msgstr "Vitamin D"
+
+msgid "home.we_need_a_name_and_a_birth_date_once_you_ve_logged_a_few_sleeps_8a06a9"
+msgstr "We need a name and a birth date. Once you've logged a few sleeps, SweetSpot estimates nap times from them."
+
+msgid "home.where_was_it_taken_any_symptoms"
+msgstr "Where was it taken? Any symptoms?"
+
+msgid "home.window"
+msgstr "window"
+
+msgid "home.you_can_add_more_children_and_invite_caregivers_later_in"
+msgstr "You can add more children and invite caregivers later in"
+
+msgid "import.1_duplicate_already_present_and_skipped"
+msgstr " 1 duplicate already present and skipped."
+
+msgid "import.add_a_child_first_huckleberry_csv_files_do_not_say_which_child_they_192568"
+msgstr "Add a child first: Huckleberry CSV files do not say which child they belong to."
+
+msgid "import.already_here"
+msgstr "Already here"
+
+msgid "import.and_count_more_entry_in_between"
+msgid_plural "import.and_count_more_entry_in_between_plural"
+msgstr[0] "…and {count} more entry in between…"
+msgstr[1] "…and {count} more entries in between…"
+
+msgid "import.cancel_import"
+msgstr "Cancel import"
+
+msgid "import.child"
+msgstr "Child"
+
+msgid "import.choose_a_csv_file_to_upload"
+msgstr "Choose a CSV file to upload."
+
+msgid "import.choose_one_of_your_children_for_this_csv"
+msgstr "Choose one of your children for this CSV."
+
+msgid "import.choose_which_child_this_csv_belongs_to"
+msgstr "Choose which child this CSV belongs to."
+
+msgid "import.could_not_read_the_import_form"
+msgstr "Could not read the import form."
+
+msgid "import.could_not_read_the_uploaded_file_try_choosing_the_csv_again"
+msgstr "Could not read the uploaded file. Try choosing the CSV again."
+
+msgid "import.could_not_recognize_this_csv_format_supported_formats_huckleberry_type_ac4cc8"
+msgstr "Could not recognize this CSV format. Supported formats: Huckleberry (Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes) and Baby Tracker/Nara CSV (Type/Activity, Start Time or Date+Time, optional End Time, Duration, Amount, Unit, Side, Notes). Select a format or export a supported CSV."
+
+msgid "import.count_duplicates_already_present_and_skipped"
+msgstr " {count} duplicates already present and skipped."
+
+msgid "import.count_label"
+msgstr "{count} {label}"
+
+msgid "import.count_row_skipped_reasons"
+msgstr " {count} row skipped ({reasons})."
+
+msgid "import.count_rows_skipped_reasons"
+msgstr " {count} rows skipped ({reasons})."
+
+msgid "import.date_range"
+msgstr " Date: {range}."
+
+msgid "import.dates_range"
+msgstr " Dates: {range}."
+
+msgid "import.done"
+msgstr "Done"
+
+msgid "import.duplicates_skipped"
+msgstr "duplicates skipped"
+
+msgid "import.earliest_and_newest"
+msgstr "earliest & newest"
+
+msgid "import.entry"
+msgid_plural "import.entry_plural"
+msgstr[0] "entry"
+msgstr[1] "entries"
+
+msgid "import.failed"
+msgstr "Failed"
+
+msgid "import.first_last"
+msgstr "{first} – {last}"
+
+msgid "import.format_auto"
+msgstr "Auto-detect"
+
+msgid "import.format_baby_tracker"
+msgstr "Baby Tracker (Nara CSV)"
+
+msgid "import.format_huckleberry"
+msgstr "Huckleberry"
+
+msgid "import.import_cancelled_nothing_was_saved"
+msgstr "Import cancelled. Nothing was saved."
+
+msgid "import.import_count_entry_for_name"
+msgid_plural "import.import_count_entry_for_name_plural"
+msgstr[0] "Import {count} entry for {name}"
+msgstr[1] "Import {count} entries for {name}"
+
+msgid "import.import_finished"
+msgstr "Import finished."
+
+msgid "import.import_queued_it_runs_in_the_background_its_status_is_shown_below"
+msgstr "Import queued. It runs in the background; its status is shown below."
+
+msgid "import.import_review"
+msgstr "Import review"
+
+msgid "import.import_review_not_found"
+msgstr "Import review not found."
+
+msgid "import.import_stopped_after_inserted_of_total_entries_because_of_a_database_93e28c"
+msgstr "Import stopped after {inserted} of {total} entries because of a database error. Uploading the same file again is safe: entries already imported are skipped."
+
+msgid "import.import_stopped_after_inserted_of_total_entries_because_the_child_fec5a5"
+msgstr "Import stopped after {inserted} of {total} entries because the child profile no longer exists."
+
+msgid "import.import_summary"
+msgstr "Import summary"
+
+msgid "import.imported_count_unit_for_child_details"
+msgstr "Imported {count} {unit} for {child}: {details}."
+
+msgid "import.importing_entries_now"
+msgstr "Importing entries now…"
+
+msgid "import.kinds"
+msgstr "Kinds"
+
+msgid "import.log_types"
+msgstr "log types"
+
+msgid "import.no_entries_would_be_added_from_this_file"
+msgstr "No entries would be added from this file."
+
+msgid "import.no_new_entries_were_imported_for_child"
+msgstr "No new entries were imported for {child}."
+
+msgid "import.nothing_has_been_saved_yet_check_the_counts_and_samples_below_then_ca9e7b"
+msgstr "Nothing has been saved yet. Check the counts and samples below, then confirm — or cancel and nothing changes. This review expires after 1 hour."
+
+msgid "import.nothing_new_to_import_every_row_in_this_file_is_already_in_name_s_log_63c5f4"
+msgstr "Nothing new to import — every row in this file is already in {name}'s log or was skipped."
+
+msgid "import.of_total_rows"
+msgstr "of {total} rows"
+
+msgid "import.queued"
+msgstr "Queued"
+
+msgid "import.reason_count"
+msgstr "{reason}: {count}"
+
+msgid "import.recent_imports"
+msgstr "Recent imports"
+
+msgid "import.review_this_import"
+msgstr "Review this import"
+
+msgid "import.rows_not_imported"
+msgstr "rows not imported"
+
+msgid "import.rows_that_will_be_skipped"
+msgstr "Rows that will be skipped"
+
+msgid "import.running"
+msgstr "Running"
+
+msgid "import.sample_entries"
+msgstr "Sample entries"
+
+msgid "import.skip_before_birth"
+msgstr "before birth date"
+
+msgid "import.skip_bottle_amount_range"
+msgstr "bottle amount out of range"
+
+msgid "import.skip_bottle_without_amount"
+msgstr "bottle without an amount"
+
+msgid "import.skip_end_not_after_start"
+msgstr "end not after start"
+
+msgid "import.skip_feed_without_details"
+msgstr "feed without breast or bottle details"
+
+msgid "import.skip_growth_without_measurement"
+msgstr "growth without a valid measurement"
+
+msgid "import.skip_in_future"
+msgstr "in the future"
+
+msgid "import.skip_invalid_start_time"
+msgstr "invalid start time"
+
+msgid "import.skip_medicine_without_name"
+msgstr "medicine without a name"
+
+msgid "import.skip_milestone_without_title"
+msgstr "milestone without a title"
+
+msgid "import.skip_missing_start_time"
+msgstr "missing start time"
+
+msgid "import.skip_missing_type"
+msgstr "missing type"
+
+msgid "import.skip_nursing_side_too_long"
+msgstr "nursing side over 600 minutes"
+
+msgid "import.skip_pump_amount_range"
+msgstr "pump amount out of range"
+
+msgid "import.skip_pump_without_amount"
+msgstr "pump without an amount or duration"
+
+msgid "import.skip_sleep_too_long"
+msgstr "sleep longer than 24 hours"
+
+msgid "import.skip_sleep_without_end"
+msgstr "sleep without an end time"
+
+msgid "import.skip_solids_without_food"
+msgstr "solids without a food"
+
+msgid "import.skip_temperature_range"
+msgstr "temperature out of range"
+
+msgid "import.skip_temperature_without_reading"
+msgstr "temperature without a reading"
+
+msgid "import.skip_tracker_off"
+msgstr "tracker turned off"
+
+msgid "import.skipped"
+msgstr "Skipped"
+
+msgid "import.that_child_profile_no_longer_exists_the_import_was_not_run"
+msgstr "That child profile no longer exists. The import was not run."
+
+msgid "import.that_child_profile_no_longer_exists_upload_the_csv_again"
+msgstr "That child profile no longer exists. Upload the CSV again."
+
+msgid "import.that_csv_is_too_large_size_mb_the_limit_is_limit_mb"
+msgstr "That CSV is too large ({size} MB). The limit is {limit} MB."
+
+msgid "import.that_file_is_empty_choose_a_csv_export_from_a_supported_tracker"
+msgstr "That file is empty. Choose a CSV export from a supported tracker."
+
+msgid "import.the_import_failed"
+msgstr "The import failed."
+
+msgid "import.the_import_job_could_not_be_queued_try_again"
+msgstr "The import job could not be queued. Try again."
+
+msgid "import.this_csv_has_a_header_but_no_entries_to_import"
+msgstr "This CSV has a header but no entries to import."
+
+msgid "import.this_does_not_look_like_a_huckleberry_csv_export_expected_columns_type_7f3cb5"
+msgstr "This does not look like a Huckleberry CSV export. Expected columns: Type, Start, End, Duration, Start Condition, Start Location, End Condition, Notes."
+
+msgid "import.this_does_not_look_like_a_supported_baby_tracker_csv_export_expected_ee4fab"
+msgstr "This does not look like a supported Baby Tracker CSV export. Expected columns include Type/Activity, a start time (Start Time/Start or Date + Time), and optionally End Time, Duration, Amount/Quantity, Unit, Side/Subtype, Notes."
+
+msgid "import.this_import_already_failed_upload_the_csv_again_to_retry"
+msgstr "This import already failed. Upload the CSV again to retry."
+
+msgid "import.this_import_is_already_finished"
+msgstr "This import is already finished."
+
+msgid "import.this_import_is_already_queued_its_status_is_shown_on_this_page"
+msgstr "This import is already queued. Its status is shown on this page."
+
+msgid "import.this_import_is_already_running_its_status_is_shown_on_this_page"
+msgstr "This import is already running. Its status is shown on this page."
+
+msgid "import.this_import_review_has_expired_or_was_already_used_upload_the_csv_817077"
+msgstr "This import review has expired or was already used. Upload the CSV again to review it."
+
+msgid "import.times_were_read_in_this_browser_s_time_zone_as_logged_in_the_source_f2d99b"
+msgstr "Times were read in this browser's time zone, as logged in the source app. After confirming, spot-check a day in Reports against the original app."
+
+msgid "import.to_import"
+msgstr "To import"
+
+msgid "import.unknown_import_format_format_supported_auto_huckleberry_baby_tracker"
+msgstr "Unknown import format '{format}'. Supported: auto, huckleberry, baby_tracker."
+
+msgid "import.waiting_to_start"
+msgstr "Waiting to start…"
+
+msgid "import.what_will_be_added"
+msgstr "What will be added"
+
+msgid "insights.add_a_child_to_see_insights"
+msgstr "Add a child to see insights"
+
+msgid "insights.child_last_7_days_age"
+msgstr "👶 {child} — Last 7 days ({age})"
+
+msgid "insights.couldn_t_load_insights"
+msgstr "Couldn't load insights"
+
+msgid "insights.count_measurement"
+msgid_plural "insights.count_measurement_plural"
+msgstr[0] "{count} measurement"
+msgstr[1] "{count} measurements"
+
+msgid "insights.delete_growth_entry"
+msgstr "Delete growth entry"
+
+msgid "insights.delete_milestone"
+msgstr "Delete milestone"
+
+msgid "insights.edit_growth_entry"
+msgstr "Edit growth entry"
+
+msgid "insights.edit_milestone"
+msgstr "Edit milestone"
+
+msgid "insights.feeding"
+msgstr "Feeding"
+
+msgid "insights.general_guidance_only_not_medical_advice_ask_your_pediatrician_about_639981"
+msgstr "General guidance only, not medical advice. Ask your pediatrician about your child's health and development."
+
+msgid "insights.growth_trend_charts"
+msgstr "Growth trend charts"
+
+msgid "insights.label_value_hint"
+msgstr "• {label}: {value} ({hint})"
+
+msgid "insights.label_with_who_percentile_curves"
+msgstr "{label} with WHO percentile curves"
+
+msgid "insights.last_7_days"
+msgstr "last 7 days"
+
+msgid "insights.latest_measurements"
+msgstr "Latest measurements"
+
+msgid "insights.log_growth_again"
+msgstr "Log growth again"
+
+msgid "insights.log_milestone_again"
+msgstr "Log milestone again"
+
+msgid "insights.milestones_you_ve_saved"
+msgstr "Milestones you've saved"
+
+msgid "insights.no_growth_measurements_yet_log_weight_height_or_head_circumference_44ae1a"
+msgstr "No growth measurements yet. Log weight, height or head circumference from"
+
+msgid "insights.no_milestones_saved_yet"
+msgstr "No milestones saved yet."
+
+msgid "insights.no_tracked_insights_yet"
+msgstr "No tracked insights yet."
+
+msgid "insights.percentile_curves"
+msgstr "Percentile curves"
+
+msgid "insights.play_and_development"
+msgstr "Play & development"
+
+msgid "insights.sleep_goal_7_day_avg_goal"
+msgstr "🌙 Sleep goal (7-day avg): {goal}"
+
+msgid "insights.sleep_rhythm"
+msgstr "Sleep rhythm"
+
+msgid "insights.sleep_week_total_total_avg_avg_day"
+msgstr "😴 Sleep week: {total} total · {avg} avg/day"
+
+msgid "insights.taller_bars_mean_more_logged_sleep_a_few_missing_logs_can_make_a_day_bbd058"
+msgstr "Taller bars mean more logged sleep. A few missing logs can make a day look short."
+
+msgid "insights.total_total_avg_avg_day"
+msgstr "{total} total · {avg} avg/day"
+
+msgid "insights.weekly_averages"
+msgstr "Weekly averages"
+
+msgid "insights.weekly_averages_guidance_for_your_child_s_age_and_milestones_appear_878280"
+msgstr "Weekly averages, guidance for your child's age, and milestones appear here once you add a child."
+
+msgid "insights.what_to_expect_at_age"
+msgstr "What to expect at {age}"
+
+msgid "insights.who_percentile"
+msgstr "WHO percentile"
+
+msgid "manifest.description"
+msgstr "Track sleep, feeds, diapers, growth and milestones, and share the log with other caregivers."
+
+msgid "manifest.name"
+msgstr "OpenBerry - Baby Tracker"
+
+msgid "manifest.short_name"
+msgstr "OpenBerry"
+
+msgid "manifest.shortcut_bottle_description"
+msgstr "Log a bottle feed"
+
+msgid "manifest.shortcut_bottle_name"
+msgstr "Log bottle"
+
+msgid "manifest.shortcut_diaper_description"
+msgstr "Log a diaper change"
+
+msgid "manifest.shortcut_diaper_name"
+msgstr "Log diaper"
+
+msgid "manifest.shortcut_sleep_description"
+msgstr "Log a past sleep"
+
+msgid "manifest.shortcut_sleep_name"
+msgstr "Log sleep"
+
+msgid "nav.couldn_t_load_that_page_check_your_connection_and_try_again"
+msgstr "Couldn't load that page. Check your connection and try again."
+
+msgid "notifications.activities_and_delays"
+msgstr "Activities and delays"
+
+msgid "notifications.ai_api_actions_taken_as_me"
+msgstr "AI/API actions taken as me"
+
+msgid "notifications.all_children"
+msgstr "All children"
+
+msgid "notifications.applies_to_this_device"
+msgstr "Applies to this device"
+
+msgid "notifications.clear_notifications"
+msgstr "Clear notifications"
+
+msgid "notifications.clear_notifications_closes_shown_notifications_on_this_device_f51e4c"
+msgstr "Clear notifications closes shown notifications on this device, clears the recent list below, and resets the app icon badge."
+
+msgid "notifications.clock_time"
+msgstr "Clock time"
+
+msgid "notifications.copy_to_my_other_devices"
+msgstr "Copy to my other devices"
+
+msgid "notifications.custom"
+msgstr "Custom"
+
+msgid "notifications.defer"
+msgstr "Defer"
+
+msgid "notifications.delay"
+msgstr "Delay"
+
+msgid "notifications.delay_is_in_minutes_from_the_moment_the_entry_is_saved_0_means_bf5891"
+msgstr "Delay is in minutes, from the moment the entry is saved. `0` means send as soon as due. Delays on a serverless host are delivered when OpenBerry next wakes."
+
+msgid "notifications.detailed"
+msgstr "Detailed"
+
+msgid "notifications.drop"
+msgstr "Drop"
+
+msgid "notifications.elapsed"
+msgstr "Elapsed"
+
+msgid "notifications.enable_notifications"
+msgstr "Enable notifications"
+
+msgid "notifications.enabled_on_this_device"
+msgstr "Enabled on this device"
+
+msgid "notifications.everything_including_me"
+msgstr "Everything, including me"
+
+msgid "notifications.family_wide"
+msgstr "Family-wide"
+
+msgid "notifications.feeding_and_sleep_reminders"
+msgstr "Feeding and sleep reminders"
+
+msgid "notifications.feeding_reminder"
+msgstr "Feeding reminder"
+
+msgid "notifications.feeding_reminder_2"
+msgstr "Feeding reminder:"
+
+msgid "notifications.icon_badge"
+msgstr "Icon badge"
+
+msgid "notifications.in_quiet_hours"
+msgstr "In quiet hours"
+
+msgid "notifications.last_seen_when"
+msgstr "Last seen {when}"
+
+msgid "notifications.message_detail"
+msgstr "Message detail"
+
+msgid "notifications.min"
+msgstr "min"
+
+msgid "notifications.minimal"
+msgstr "Minimal"
+
+msgid "notifications.my_activity_on_other_devices"
+msgstr "My activity on other devices"
+
+msgid "notifications.my_activity_on_this_device"
+msgstr "My activity on this device"
+
+msgid "notifications.my_notification_devices"
+msgstr "My notification devices"
+
+msgid "notifications.no_devices_yet_enable_notifications_on_a_device_to_see_it_here"
+msgstr "No devices yet. Enable notifications on a device to see it here."
+
+msgid "notifications.no_notifications_sent_yet"
+msgstr "No notifications sent yet."
+
+msgid "notifications.not_configured"
+msgstr "Not configured"
+
+msgid "notifications.notification_settings"
+msgstr "Notification settings"
+
+msgid "notifications.notifications_are_set_up_on_this_device"
+msgstr "Notifications are set up on this device."
+
+msgid "notifications.notify_me_about"
+msgstr "Notify me about"
+
+msgid "notifications.off"
+msgstr "off"
+
+msgid "notifications.on"
+msgstr "on"
+
+msgid "notifications.on_every_minutes_minutes"
+msgstr "on, every {minutes} minutes"
+
+msgid "notifications.on_iphone_ipad_notifications_require_add_to_home_screen_first_50aa88"
+msgstr "On iPhone/iPad, notifications require “Add to Home Screen” first, then reopen OpenBerry from that icon."
+
+msgid "notifications.only_me"
+msgstr "Only me"
+
+msgid "notifications.other_caregivers"
+msgstr "Other caregivers"
+
+msgid "notifications.partner_alerts"
+msgstr "Partner alerts"
+
+msgid "notifications.paused"
+msgstr "paused"
+
+msgid "notifications.preset"
+msgstr "Preset"
+
+msgid "notifications.quiet_from"
+msgstr "Quiet from"
+
+msgid "notifications.quiet_nothing"
+msgstr "Quiet — nothing"
+
+msgid "notifications.quiet_until"
+msgstr "Quiet until"
+
+msgid "notifications.recent_alerts_this_device_and_what_you_get_notified_about"
+msgstr "Recent alerts, this device, and what you get notified about."
+
+msgid "notifications.recent_notifications"
+msgstr "Recent notifications"
+
+msgid "notifications.remind_after_a_missed_feed"
+msgstr "Remind after a missed feed"
+
+msgid "notifications.reminders_go_to_devices_that_have_notifications_enabled_device_8961b5"
+msgstr "Reminders go to devices that have notifications enabled. Device quiet hours still apply. A reminder is sent once per missed feeding gap or open wake window."
+
+msgid "notifications.save_notification_settings"
+msgstr "Save notification settings"
+
+msgid "notifications.save_reminders"
+msgstr "Save reminders"
+
+msgid "notifications.send_test"
+msgstr "Send test"
+
+msgid "notifications.sends_one_nudge_when_the_sweetspot_wake_window_opens_uses_your_2870f7"
+msgstr "Sends one nudge when the SweetSpot wake window opens. Uses your sleep logs and wake-window override."
+
+msgid "notifications.sent_to_your_devices"
+msgstr "Sent to your devices"
+
+msgid "notifications.show_1"
+msgstr "Show 1"
+
+msgid "notifications.show_amounts_durations_and_measurements"
+msgstr "Show amounts, durations and measurements"
+
+msgid "notifications.show_child_name"
+msgstr "Show child name"
+
+msgid "notifications.show_food_medicine_milestone_text_never_notes"
+msgstr "Show food/medicine/milestone text (never notes)"
+
+msgid "notifications.show_who_logged_it"
+msgstr "Show who logged it"
+
+msgid "notifications.sleep_reminder"
+msgstr "Sleep reminder"
+
+msgid "notifications.sleep_reminder_2"
+msgstr "Sleep reminder:"
+
+msgid "notifications.standard"
+msgstr "Standard"
+
+msgid "notifications.this_device"
+msgstr "this device"
+
+msgid "notifications.time_display"
+msgstr "Time display"
+
+msgid "notifications.timing_badge_and_message"
+msgstr "Timing, badge and message"
+
+msgid "notifications.turn_off_this_device"
+msgstr "Turn off this device"
+
+msgid "notifications.unread_count"
+msgstr "Unread count"
+
+msgid "notifications.uses_logged_bottles_and_nursing_sessions_paused_while_a_nursing_cf264b"
+msgstr "Uses logged bottles and nursing sessions. Paused while a nursing timer runs."
+
+msgid "notifications.web_push"
+msgstr "Web Push"
+
+msgid "notifications.web_push_is_not_configured_on_this_server_set_vapid_public_key_f0e1a1"
+msgstr "Web Push is not configured on this server. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`, then restart OpenBerry. See the README’s “Web Push notifications” section."
+
+msgid "notifications.when_a_huckleberry_import_finishes"
+msgstr "When a Huckleberry import finishes"
+
+msgid "oauth.access_lasts_about_a_year_of_activity_and_can_be_revoked_any_time_in_777f65"
+msgstr "Access lasts about a year of activity and can be revoked any time in Settings → Connected AI apps. The AI client receives your baby-tracking data in its responses."
+
+msgid "oauth.allow"
+msgstr "Allow"
+
+msgid "oauth.children_logs_sleep_feeds_diapers_and_more_reports_insights_and_timers"
+msgstr "Children, logs (sleep, feeds, diapers and more), reports, insights and timers."
+
+msgid "oauth.connect_name"
+msgstr "Connect {name}"
+
+msgid "oauth.connect_name_to_openberry"
+msgstr "Connect {name} to OpenBerry?"
+
+msgid "oauth.create_and_delete_logs_run_timers_and_change_family_settings"
+msgstr "Create and delete logs, run timers, and change family settings."
+
+msgid "oauth.deny"
+msgstr "Deny"
+
+msgid "oauth.name_is_asking_for_access_to_your_openberry_account_email_family_family_c1892e"
+msgstr "{name} is asking for access to your OpenBerry account ({email}, family {family}) as an AI assistant via MCP."
+
+msgid "oauth.view_only_caregivers_can_only_grant_read_access"
+msgstr "View-only caregivers can only grant read access."
+
+msgid "offline.1_change_waiting_to_sync"
+msgid_plural "offline.1_change_waiting_to_sync_plural"
+msgstr[0] "1 change waiting to sync"
+msgstr[1] "{count} changes waiting to sync"
+
+msgid "offline.connection_lost_delete_saved_offline_and_will_sync_later"
+msgstr "Connection lost. Delete saved offline and will sync later."
+
+msgid "offline.connection_lost_edit_saved_offline_and_will_sync_later"
+msgstr "Connection lost. Edit saved offline and will sync later."
+
+msgid "offline.connection_lost_saved_offline_and_will_sync_later"
+msgstr "Connection lost. Saved offline and will sync later."
+
+msgid "offline.delete"
+msgstr "Delete"
+
+msgid "offline.delete_failed"
+msgstr "Delete failed"
+
+msgid "offline.delete_saved_offline_it_will_sync_when_you_reconnect"
+msgstr "Delete saved offline. It will sync when you reconnect."
+
+msgid "offline.delete_waiting_to_sync"
+msgstr "Delete waiting to sync"
+
+msgid "offline.edit"
+msgstr "Edit"
+
+msgid "offline.edit_failed"
+msgstr "Edit failed"
+
+msgid "offline.edit_saved_offline_it_will_sync_when_you_reconnect"
+msgstr "Edit saved offline. It will sync when you reconnect."
+
+msgid "offline.edit_synced"
+msgstr "Edit synced"
+
+msgid "offline.edit_waiting_to_sync"
+msgstr "Edit waiting to sync"
+
+msgid "offline.failed_to_sync"
+msgstr "Failed to sync"
+
+msgid "offline.go_to_the_home_page"
+msgstr "Go to the home page"
+
+msgid "offline.log_entry"
+msgstr "Log entry"
+
+msgid "offline.new_logs_created_from_an_open_page_are_saved_on_this_device_and_sync_2b6dd2"
+msgstr "New logs created from an open page are saved on this device and sync when you reconnect. Reopen the app after you are back online."
+
+msgid "offline.no_connection"
+msgstr "No connection"
+
+msgid "offline.offline_change_synced"
+msgid_plural "offline.offline_change_synced_plural"
+msgstr[0] "Offline change synced."
+msgstr[1] "{count} offline changes synced."
+
+msgid "offline.offline_changes"
+msgstr "Offline changes"
+
+msgid "offline.offline_changes_pending"
+msgstr "Offline changes · {pending}"
+
+msgid "offline.open_the_app"
+msgstr "Open the app"
+
+msgid "offline.retry"
+msgstr "Retry"
+
+msgid "offline.saved_offline_it_will_sync_when_you_reconnect"
+msgstr "Saved offline. It will sync when you reconnect."
+
+msgid "offline.synced"
+msgstr "Synced"
+
+msgid "offline.the_server_rejected_this_change"
+msgstr "The server rejected this change."
+
+msgid "offline.this_log_no_longer_exists_discard_this_edit"
+msgstr "This log no longer exists. Discard this edit."
+
+msgid "offline.try_again"
+msgstr "Try again"
+
+msgid "offline.verb_label"
+msgstr "{verb} {label}"
+
+msgid "offline.waiting_to_sync"
+msgstr "Waiting to sync"
+
+msgid "offline.you_re_offline"
+msgstr "You're offline"
+
+msgid "passkeys.could_not_determine_this_app_s_host_name"
+msgstr "Could not determine this app's host name."
+
+msgid "passkeys.could_not_determine_this_app_s_web_address"
+msgstr "Could not determine this app's web address."
+
+msgid "passkeys.could_not_register_passkey"
+msgstr "Could not register passkey."
+
+msgid "passkeys.could_not_sign_in_with_passkey"
+msgstr "Could not sign in with passkey."
+
+msgid "passkeys.could_not_start_passkey_registration"
+msgstr "Could not start passkey registration."
+
+msgid "passkeys.could_not_start_passkey_sign_in"
+msgstr "Could not start passkey sign-in."
+
+msgid "passkeys.cross_origin_passkey_responses_are_not_allowed"
+msgstr "Cross-origin passkey responses are not allowed."
+
+msgid "passkeys.invalid_passkey_attestation_data"
+msgstr "Invalid passkey attestation data."
+
+msgid "passkeys.invalid_passkey_data"
+msgstr "Invalid passkey data."
+
+msgid "passkeys.invalid_passkey_registration_data"
+msgstr "Invalid passkey registration data."
+
+msgid "passkeys.invalid_passkey_response"
+msgstr "Invalid passkey response."
+
+msgid "passkeys.invalid_passkey_signature"
+msgstr "Invalid passkey signature."
+
+msgid "passkeys.just_now"
+msgstr "Just now"
+
+msgid "passkeys.never"
+msgstr "Never"
+
+msgid "passkeys.no_passkeys_are_registered_yet_sign_in_with_your_password"
+msgstr "No passkeys are registered yet. Sign in with your password."
+
+msgid "passkeys.passkey"
+msgstr "Passkey"
+
+msgid "passkeys.passkey_challenge_did_not_match"
+msgstr "Passkey challenge did not match."
+
+msgid "passkeys.passkey_credential_did_not_match"
+msgstr "Passkey credential did not match."
+
+msgid "passkeys.passkey_did_not_confirm_user_presence"
+msgstr "Passkey did not confirm user presence."
+
+msgid "passkeys.passkey_did_not_confirm_user_verification"
+msgstr "Passkey did not confirm user verification."
+
+msgid "passkeys.passkey_origin_did_not_match_this_app"
+msgstr "Passkey origin did not match this app."
+
+msgid "passkeys.passkey_registration_data_is_missing"
+msgstr "Passkey registration data is missing."
+
+msgid "passkeys.passkey_registration_was_cancelled"
+msgstr "Passkey registration was cancelled."
+
+msgid "passkeys.passkey_registration_was_cancelled_or_timed_out"
+msgstr "Passkey registration was cancelled or timed out."
+
+msgid "passkeys.passkey_saved"
+msgstr "Passkey saved."
+
+msgid "passkeys.passkey_saved_reloading"
+msgstr "Passkey saved. Reloading…"
+
+msgid "passkeys.passkey_sign_in_failed_try_again_or_use_your_password"
+msgstr "Passkey sign-in failed. Try again or use your password."
+
+msgid "passkeys.passkey_sign_in_was_cancelled"
+msgstr "Passkey sign-in was cancelled."
+
+msgid "passkeys.passkey_sign_in_was_cancelled_or_timed_out"
+msgstr "Passkey sign-in was cancelled or timed out."
+
+msgid "passkeys.passkey_signature_verification_failed"
+msgstr "Passkey signature verification failed."
+
+msgid "passkeys.passkey_was_not_created_for_this_app"
+msgstr "Passkey was not created for this app."
+
+msgid "passkeys.passkeys_are_not_supported_in_this_browser"
+msgstr "Passkeys are not supported in this browser."
+
+msgid "passkeys.signed_in_redirecting"
+msgstr "Signed in. Redirecting…"
+
+msgid "passkeys.stored_passkey_is_invalid"
+msgstr "Stored passkey is invalid."
+
+msgid "passkeys.that_passkey_is_already_registered"
+msgstr "That passkey is already registered."
+
+msgid "passkeys.that_passkey_is_not_recognized"
+msgstr "That passkey is not recognized."
+
+msgid "passkeys.that_passkey_request_does_not_match_your_account"
+msgstr "That passkey request does not match your account."
+
+msgid "passkeys.that_passkey_request_expired_try_again"
+msgstr "That passkey request expired. Try again."
+
+msgid "passkeys.this_passkey_may_have_been_cloned_sign_in_with_your_password_and_re_b63d21"
+msgstr "This passkey may have been cloned. Sign in with your password and re-register the passkey."
+
+msgid "passkeys.this_passkey_type_is_not_supported_please_use_an_es256_p_256_passkey"
+msgstr "This passkey type is not supported. Please use an ES256 (P-256) passkey."
+
+msgid "passkeys.unsupported_passkey_public_key"
+msgstr "Unsupported passkey public key."
+
+msgid "passkeys.waiting_for_your_device"
+msgstr "Waiting for your device…"
+
+msgid "passkeys.waiting_for_your_passkey"
+msgstr "Waiting for your passkey…"
+
+msgid "push.1_hour"
+msgid_plural "push.1_hour_plural"
+msgstr[0] "1 hour"
+msgstr[1] "{count} hours"
+
+msgid "push.action_deleted"
+msgstr "Deleted"
+
+msgid "push.action_edited"
+msgstr "Edited"
+
+msgid "push.action_finished"
+msgstr "Finished / woke"
+
+msgid "push.action_logged"
+msgstr "Logged"
+
+msgid "push.action_started"
+msgstr "Started"
+
+msgid "push.action_updated"
+msgstr "Updated"
+
+msgid "push.activity_logged"
+msgstr "activity logged"
+
+msgid "push.actor_text"
+msgstr "{actor} {text}"
+
+msgid "push.bottle_logged"
+msgstr "bottle logged"
+
+msgid "push.caregiver"
+msgstr "Caregiver"
+
+msgid "push.copied_to_count_other_device_s"
+msgstr "Copied to {count} other device(s)."
+
+msgid "push.could_not_check_notification_status_on_this_device"
+msgstr "Could not check notification status on this device."
+
+msgid "push.could_not_copy_notification_settings"
+msgstr "Could not copy notification settings."
+
+msgid "push.could_not_enable_notifications"
+msgstr "Could not enable notifications."
+
+msgid "push.could_not_load_notification_settings"
+msgstr "Could not load notification settings."
+
+msgid "push.could_not_register_this_device"
+msgstr "Could not register this device."
+
+msgid "push.could_not_save_notification_settings"
+msgstr "Could not save notification settings."
+
+msgid "push.could_not_send_test_notification"
+msgstr "Could not send test notification."
+
+msgid "push.deleted_text"
+msgstr "deleted: {text}"
+
+msgid "push.diaper_changed"
+msgstr "diaper changed"
+
+msgid "push.enable_notifications_on_this_device_first"
+msgstr "Enable notifications on this device first."
+
+msgid "push.entry_deleted"
+msgstr "entry deleted"
+
+msgid "push.entry_updated"
+msgstr "entry updated"
+
+msgid "push.growth_logged"
+msgstr "growth logged"
+
+msgid "push.imported_count_entry_from_huckleberry"
+msgid_plural "push.imported_count_entry_from_huckleberry_plural"
+msgstr[0] "imported {count} entry from Huckleberry"
+msgstr[1] "imported {count} entries from Huckleberry"
+
+msgid "push.invalid_auth_key"
+msgstr "Invalid auth key."
+
+msgid "push.invalid_notification_preference"
+msgstr "Invalid notification preference."
+
+msgid "push.invalid_p256dh_key"
+msgstr "Invalid p256dh key."
+
+msgid "push.invalid_push_endpoint"
+msgstr "Invalid push endpoint."
+
+msgid "push.invalid_quiet_hours_end"
+msgstr "Invalid quiet-hours end."
+
+msgid "push.invalid_quiet_hours_start"
+msgstr "Invalid quiet-hours start."
+
+msgid "push.log_updated"
+msgstr "log updated"
+
+msgid "push.meal_logged"
+msgstr "meal logged"
+
+msgid "push.medicine_logged"
+msgstr "medicine logged"
+
+msgid "push.missing_device_id"
+msgstr "Missing device ID."
+
+msgid "push.new_milestone"
+msgstr "new milestone"
+
+msgid "push.new_openberry_update"
+msgstr "New OpenBerry update"
+
+msgid "push.no_subscription_on_this_device"
+msgstr "No subscription on this device."
+
+msgid "push.notification_delay_must_be_0_10080_minutes"
+msgstr "Notification delay must be 0–10080 minutes."
+
+msgid "push.notification_permission_was_not_granted"
+msgstr "Notification permission was not granted."
+
+msgid "push.notification_settings_saved"
+msgstr "Notification settings saved."
+
+msgid "push.notifications_are_enabled_on_this_device"
+msgstr "Notifications are enabled on this device."
+
+msgid "push.notifications_cleared"
+msgstr "Notifications cleared."
+
+msgid "push.notifications_enabled"
+msgstr "Notifications enabled."
+
+msgid "push.nursing_logged"
+msgstr "nursing logged"
+
+msgid "push.nursing_started"
+msgstr "nursing started"
+
+msgid "push.on_iphone_ipad_use_share_add_to_home_screen_then_reopen_openberry_from_c13d18"
+msgstr "On iPhone/iPad: use Share → Add to Home Screen, then reopen OpenBerry from the Home Screen icon to enable notifications."
+
+msgid "push.pumping_logged"
+msgstr "pumping logged"
+
+msgid "push.push_notifications_are_not_configured_on_this_server"
+msgstr "Push notifications are not configured on this server."
+
+msgid "push.reminder_from_openberry"
+msgstr "Reminder from OpenBerry."
+
+msgid "push.saving"
+msgstr "Saving…"
+
+msgid "push.sleep_logged"
+msgstr "sleep logged"
+
+msgid "push.sleep_started"
+msgstr "sleep started"
+
+msgid "push.subscription_not_found"
+msgstr "Subscription not found."
+
+msgid "push.temperature_logged"
+msgstr "temperature logged"
+
+msgid "push.test_notification_from_openberry"
+msgstr "Test notification from OpenBerry."
+
+msgid "push.test_notification_sent"
+msgstr "Test notification sent."
+
+msgid "push.test_notification_was_not_sent_status_status"
+msgstr "Test notification was not sent (status: {status})."
+
+msgid "push.test_notification_was_queued_but_could_not_be_sent"
+msgstr "Test notification was queued but could not be sent."
+
+msgid "push.this_account_already_has_10_notification_devices"
+msgstr "This account already has 10 notification devices."
+
+msgid "push.this_device"
+msgstr "This device"
+
+msgid "push.time_for_a_feed"
+msgstr "Time for a feed."
+
+msgid "push.unknown_child_in_notification_scope"
+msgstr "Unknown child in notification scope."
+
+msgid "push.unknown_notification_rule"
+msgstr "Unknown notification rule."
+
+msgid "push.updated_text"
+msgstr "updated: {text}"
+
+msgid "push.wake_window_is_open"
+msgstr "Wake window is open."
+
+msgid "push.web_push_is_not_configured_on_this_server"
+msgstr "Web Push is not configured on this server."
+
+msgid "push.web_push_is_not_supported_in_this_browser"
+msgstr "Web Push is not supported in this browser."
+
+msgid "push.when"
+msgstr " · {when}"
+
+msgid "push.woke_up"
+msgstr "woke up"
+
+msgid "push.woke_up_slept_duration"
+msgstr "woke up · slept {duration}"
+
+msgid "push.you"
+msgstr "You"
+
+msgid "reminders.choose_a_feeding_reminder_interval_between_1_and_12_hours"
+msgstr "Choose a feeding reminder interval between 1 and 12 hours."
+
+msgid "reminders.it_s_been_elapsed_since_the_last_feed"
+msgstr "It's been {elapsed} since the last feed."
+
+msgid "reminders.wake_window_is_open_watch_for_tired_signs"
+msgstr "Wake window is open. Watch for tired signs."
+
+msgid "reports.0_day"
+msgstr "0/day"
+
+msgid "reports.24_hour_timeline"
+msgstr "24-hour timeline"
+
+msgid "reports.add_a_child_to_see_reports"
+msgstr "Add a child to see reports"
+
+msgid "reports.age"
+msgstr " ({age})"
+
+msgid "reports.age_age"
+msgstr "Age: {age}"
+
+msgid "reports.bottle_amount"
+msgstr " · Bottle {amount}"
+
+msgid "reports.child_date"
+msgstr "👶 {child} — {date}"
+
+msgid "reports.clear"
+msgstr "Clear"
+
+msgid "reports.couldn_t_load_this_day"
+msgstr "Couldn't load this day"
+
+msgid "reports.count_bottled"
+msgid_plural "reports.count_bottled_plural"
+msgstr[0] "{count} bottle"
+msgstr[1] "{count} bottles"
+
+msgid "reports.count_bottled_volume"
+msgid_plural "reports.count_bottled_volume_plural"
+msgstr[0] "{count} bottle ({volume})"
+msgstr[1] "{count} bottles ({volume})"
+
+msgid "reports.count_diaper_avg"
+msgid_plural "reports.count_diaper_avg_plural"
+msgstr[0] "{count} diaper ({avg})"
+msgstr[1] "{count} diapers ({avg})"
+
+msgid "reports.count_diaper_avg_wet_wet_dirty_dirty"
+msgid_plural "reports.count_diaper_avg_wet_wet_dirty_dirty_plural"
+msgstr[0] "{count} diaper ({avg} · {wet} wet · {dirty} dirty)"
+msgstr[1] "{count} diapers ({avg} · {wet} wet · {dirty} dirty)"
+
+msgid "reports.count_entry"
+msgid_plural "reports.count_entry_plural"
+msgstr[0] "{count} entry"
+msgstr[1] "{count} entries"
+
+msgid "reports.count_event"
+msgid_plural "reports.count_event_plural"
+msgstr[0] "{count} event"
+msgstr[1] "{count} events"
+
+msgid "reports.count_feed_avg"
+msgid_plural "reports.count_feed_avg_plural"
+msgstr[0] "{count} feed ({avg})"
+msgstr[1] "{count} feeds ({avg})"
+
+msgid "reports.count_medicine_dose"
+msgid_plural "reports.count_medicine_dose_plural"
+msgstr[0] "{count} medicine dose"
+msgstr[1] "{count} medicine doses"
+
+msgid "reports.count_nursed"
+msgstr "{count} nursed"
+
+msgid "reports.count_pumping_session"
+msgid_plural "reports.count_pumping_session_plural"
+msgstr[0] "{count} pumping session"
+msgstr[1] "{count} pumping sessions"
+
+msgid "reports.count_pumping_session_volume"
+msgid_plural "reports.count_pumping_session_volume_plural"
+msgstr[0] "{count} pumping session ({volume})"
+msgstr[1] "{count} pumping sessions ({volume})"
+
+msgid "reports.count_solid"
+msgid_plural "reports.count_solid_plural"
+msgstr[0] "{count} solid"
+msgstr[1] "{count} solids"
+
+msgid "reports.day_timeline"
+msgstr "Day timeline"
+
+msgid "reports.day_totals"
+msgstr "Day totals"
+
+msgid "reports.diapers_count_total_avg"
+msgstr "Diapers: {count} total ({avg})"
+
+msgid "reports.feeds_count_total_avg"
+msgstr "Feeds: {count} total ({avg})"
+
+msgid "reports.go"
+msgstr "Go"
+
+msgid "reports.growth_measurements_count"
+msgstr "Growth measurements: {count}"
+
+msgid "reports.jump_to_date"
+msgstr "Jump to date"
+
+msgid "reports.last_last_range_min_max_count_readings"
+msgstr "last {last} · range {min}–{max} ({count} readings)"
+
+msgid "reports.log_something_from_today"
+msgstr "Log something from Today"
+
+msgid "reports.logs"
+msgstr "Logs"
+
+msgid "reports.logs_count"
+msgstr "📋 Logs ({count}):"
+
+msgid "reports.longest_stretch_duration"
+msgstr " · Longest stretch {duration}"
+
+msgid "reports.medicines_count_names"
+msgstr "Medicines: {count}{names}"
+
+msgid "reports.milestones_count"
+msgstr "Milestones: {count}"
+
+msgid "reports.names"
+msgstr " [{names}]"
+
+msgid "reports.next_day"
+msgstr "Next day"
+
+msgid "reports.no_logs_for_this_day"
+msgstr "No logs for this day."
+
+msgid "reports.no_logs_match_your_search_on_this_day"
+msgstr "No logs match your search on this day."
+
+msgid "reports.no_logs_on_this_day_yet_pick_another_day_or_add_a_log_from_today"
+msgstr "No logs on this day yet. Pick another day or add a log from Today."
+
+msgid "reports.no_tracked_data_in_this_range"
+msgstr "No tracked data in this range."
+
+msgid "reports.note_note"
+msgstr " — Note: {note}"
+
+msgid "reports.now"
+msgstr "Now"
+
+msgid "reports.nursing_duration"
+msgstr " · Nursing {duration}"
+
+msgid "reports.once_you_log_a_sleep_or_a_feed_the_day_timeline_and_weekly_sleep_6a732b"
+msgstr "Once you log a sleep or a feed, the day timeline and weekly sleep chart appear here."
+
+msgid "reports.pediatrician_visit_summary_child"
+msgstr "Pediatrician visit summary — {child}"
+
+msgid "reports.previous_day"
+msgstr "Previous day"
+
+msgid "reports.pumping_count_session_s_vol"
+msgstr "Pumping: {count} session(s){vol}"
+
+msgid "reports.range_total_total_avg_avg_day_session_avg_session"
+msgstr "{range} · {total} total · {avg} avg/day · {session} avg/session"
+
+msgid "reports.search"
+msgstr "Search"
+
+msgid "reports.search_logs"
+msgstr "Search logs"
+
+msgid "reports.search_notes_foods_medicine_caregiver"
+msgstr "Search notes, foods, medicine, caregiver..."
+
+msgid "reports.shown_of_total_entries"
+msgstr "{shown} of {total} entries"
+
+msgid "reports.sleep_goal_goal"
+msgstr "Sleep goal: {goal}"
+
+msgid "reports.sleep_this_week"
+msgstr "Sleep this week"
+
+msgid "reports.sleep_total_total_avg_avg_day_longest"
+msgstr "Sleep: {total} total ({avg} avg/day{longest})"
+
+msgid "reports.solids_count"
+msgstr "Solids: {count}"
+
+msgid "reports.start_end_1_day"
+msgstr "{start} – {end} (1 day)"
+
+msgid "reports.start_end_count_days"
+msgstr "{start} – {end} ({count} days)"
+
+msgid "reports.temperatures_none_recorded"
+msgstr "Temperatures: none recorded"
+
+msgid "reports.temperatures_summary"
+msgstr "Temperatures: {summary}"
+
+msgid "reports.this_week"
+msgstr "This week"
+
+msgid "reports.this_week_2"
+msgstr "This week:"
+
+msgid "reports.today_date"
+msgstr "Today · {date}"
+
+msgid "reports.value_count_reading"
+msgstr "{value} ({count} reading)"
+
+msgid "reports.value_count_readings"
+msgstr "{value} ({count} readings)"
+
+msgid "reports.value_day"
+msgstr "{value}/day"
+
+msgid "reports.visit_summary_title"
+msgstr "Pediatrician summary"
+
+msgid "reports.volume"
+msgstr " ({volume})"
+
+msgid "reports.weekday_date"
+msgstr "{weekday} · {date}"
+
+msgid "reports.when_title_summary"
+msgstr "- {when}  {title}  {summary}"
+
+msgid "reports.yesterday_date"
+msgstr "Yesterday · {date}"
+
+msgid "reports_export.a_print_friendly_summary_for_a_date_range_to_bring_to_a_98e6c0"
+msgstr "A print-friendly summary for a date range to bring to a pediatrician visit."
+
+msgid "reports_export.add_a_child_to_view_reports_and_exports"
+msgstr "Add a child to view reports and exports."
+
+msgid "reports_export.all_logs_csv"
+msgstr "All logs CSV"
+
+msgid "reports_export.all_logs_json"
+msgstr "All logs JSON"
+
+msgid "reports_export.copy_a_summary_or_link_to_share_with_a_partner_caregiver_or_72f904"
+msgstr "Copy a summary or link to share with a partner, caregiver, or pediatrician."
+
+msgid "reports_export.day_json"
+msgstr "Day JSON"
+
+msgid "reports_export.custom_date_range"
+msgstr "Custom date range"
+
+msgid "reports_export.custom_date_range_hint"
+msgstr "Choose a start and end date to export logs for that window."
+
+msgid "reports_export.day_summary_copied"
+msgstr "Day summary copied."
+
+msgid "reports_export.download"
+msgstr "Download"
+
+msgid "reports_export.download_summary_txt"
+msgstr "Download summary (.txt)"
+
+msgid "reports_export.end_date"
+msgstr "End date"
+
+msgid "reports_export.export_day_csv"
+msgstr "Export day CSV"
+
+msgid "reports_export.export_range_csv"
+msgstr "Export range CSV"
+
+msgid "reports_export.export_range_json"
+msgstr "Export range JSON"
+
+msgid "reports_export.go_to_today"
+msgstr "Go to Today"
+
+msgid "reports_export.insights_link_copied"
+msgstr "Insights link copied."
+
+msgid "reports_export.insights_summary_copied"
+msgstr "Insights summary copied."
+
+msgid "reports_export.last_14_days_csv"
+msgstr "Last 14 days CSV"
+
+msgid "reports_export.last_14_days_json"
+msgstr "Last 14 days JSON"
+
+msgid "reports_export.last_30_days_csv"
+msgstr "Last 30 days CSV"
+
+msgid "reports_export.last_30_days_json"
+msgstr "Last 30 days JSON"
+
+msgid "reports_export.last_90_days_csv"
+msgstr "Last 90 days CSV"
+
+msgid "reports_export.last_90_days_json"
+msgstr "Last 90 days JSON"
+
+msgid "reports_export.last_7_days_csv"
+msgstr "Last 7 days CSV"
+
+msgid "reports_export.last_7_days_json"
+msgstr "Last 7 days JSON"
+
+msgid "reports_export.no_child_selected"
+msgstr "No child selected"
+
+msgid "reports_export.open_visit_summary"
+msgstr "Open visit summary"
+
+msgid "reports_export.print_day"
+msgstr "Print day"
+
+msgid "reports_export.print_visit"
+msgstr "Print visit"
+
+msgid "reports_export.report_link_copied"
+msgstr "Report link copied."
+
+msgid "reports_export.save_this_day_or_all_logs_for_name_as_a_file"
+msgstr "Save this day, a recent range, a custom range, or all logs for {name} as a file."
+
+msgid "reports_export.share_a_short_summary_of_the_last_7_days"
+msgstr "Share a short summary of the last 7 days."
+
+msgid "reports_export.share_insights"
+msgstr "Share insights"
+
+msgid "reports_export.share_insights_summary"
+msgstr "Share insights summary"
+
+msgid "reports_export.share_summary"
+msgstr "Share summary"
+
+msgid "reports_export.share_this_day"
+msgstr "Share this day"
+
+msgid "reports_export.start_date"
+msgstr "Start date"
+
+msgid "reports_export.share_visit_summary"
+msgstr "Share visit summary"
+
+msgid "reports_export.visit_link_copied"
+msgstr "Visit link copied."
+
+msgid "reports_export.visit_summary"
+msgstr "Visit summary"
+
+msgid "reports_visit.add_a_child_to_see_a_visit_summary"
+msgstr "Add a child to see a visit summary"
+
+msgid "reports_visit.age_range_generated_generated"
+msgstr "{age} · {range} · Generated {generated}"
+
+msgid "reports_visit.apply"
+msgstr "Apply"
+
+msgid "reports_visit.avg_avg_day"
+msgstr "{avg} avg/day"
+
+msgid "reports_visit.avg_avg_day_longest_longest"
+msgstr "{avg} avg/day · longest {longest}"
+
+msgid "reports_visit.choose_a_period_to_summarize"
+msgstr "Choose a period to summarize"
+
+msgid "reports_visit.couldn_t_load_this_summary"
+msgstr "Couldn't load this summary"
+
+msgid "reports_visit.count_day"
+msgid_plural "reports_visit.count_day_plural"
+msgstr[0] "{count} day"
+msgstr[1] "{count} days"
+
+msgid "reports_visit.count_in_range"
+msgstr "{count} in range"
+
+msgid "reports_visit.daily_breakdown"
+msgstr "Daily breakdown"
+
+msgid "reports_visit.date_range"
+msgstr "Date range"
+
+msgid "reports_visit.day"
+msgstr "Day"
+
+msgid "reports_visit.doses_logged"
+msgstr "doses logged"
+
+msgid "reports_visit.end"
+msgstr "End"
+
+msgid "reports_visit.goal_goal"
+msgstr "Goal: {goal}"
+
+msgid "reports_visit.growth_measurements"
+msgstr "Growth measurements"
+
+msgid "reports_visit.last_14_days"
+msgstr "Last 14 days"
+
+msgid "reports_visit.last_30_days"
+msgstr "Last 30 days"
+
+msgid "reports_visit.last_3_days"
+msgstr "Last 3 days"
+
+msgid "reports_visit.logged_in_range"
+msgstr "logged in range"
+
+msgid "reports_visit.meals_logged"
+msgstr "meals logged"
+
+msgid "reports_visit.measurements_logged"
+msgstr "measurements logged"
+
+msgid "reports_visit.medicines"
+msgstr "Medicines"
+
+msgid "reports_visit.no_logs_in_this_date_range"
+msgstr "No logs in this date range."
+
+msgid "reports_visit.once_you_have_logs_you_can_generate_a_pediatrician_ready_623a51"
+msgstr "Once you have logs, you can generate a pediatrician-ready summary for a date range."
+
+msgid "reports_visit.range_totals"
+msgstr "Range totals"
+
+msgid "reports_visit.sessions"
+msgstr "sessions"
+
+msgid "reports_visit.start"
+msgstr "Start"
+
+msgid "reports_visit.today"
+msgstr "(today)"
+
+msgid "reports_visit.volume_total"
+msgstr "{volume} total"
+
+msgid "role.editor"
+msgstr "Editor"
+
+msgid "role.owner"
+msgstr "Owner"
+
+msgid "role.viewer"
+msgstr "View only"
+
+msgid "settings.a_day_runs_from_this_time_to_the_same_time_the_next_day_leave_at_bdb0f9"
+msgstr "A day runs from this time to the same time the next day. Leave at midnight for calendar days."
+
+msgid "settings.about"
+msgstr "About"
+
+msgid "settings.account"
+msgstr "Account"
+
+msgid "settings.add_a_child_first_to_export_logs"
+msgstr "Add a child first to export logs."
+
+msgid "settings.add_a_child_on_the_family_tab_first_csv_exports_don_t_say_which_a246ca"
+msgstr "Add a child on the Family tab first — CSV exports don't say which child they belong to, so the import needs to know."
+
+msgid "settings.add_a_passkey"
+msgstr "Add a passkey"
+
+msgid "settings.add_openberry_to_your_home_screen_timers_can_start_offline_and_new_161042"
+msgstr "Add OpenBerry to your home screen. Timers can start offline, and new logs are saved on this device then synced when you reconnect."
+
+msgid "settings.added_added_last_used_used"
+msgstr "Added {added} · Last used {used}"
+
+msgid "settings.age_born_date"
+msgstr "{age} · Born {date}"
+
+msgid "settings.and"
+msgstr "and"
+
+msgid "settings.applies_to_all_children"
+msgstr "Applies to all children"
+
+msgid "settings.apps"
+msgstr "Apps"
+
+msgid "settings.auto_detect_recommended"
+msgstr "Auto-detect (recommended)"
+
+msgid "settings.baby_tracker_nara_csv"
+msgstr "Baby Tracker / Nara CSV"
+
+msgid "settings.birth_date_cannot_be_after_existing_logs"
+msgstr "Birth date can't be after existing logs."
+
+msgid "settings.backup_file_json"
+msgstr "Backup file (JSON)"
+
+msgid "settings.bring_logs_over_from_another_tracker_upload_a_csv_export_and_you_ll_a38200"
+msgstr "Bring logs over from another tracker. Upload a CSV export and you'll see a preview first: counts by type, a few sample entries, duplicates, and rows that would be skipped. Nothing is saved until you confirm."
+
+msgid "settings.change_password"
+msgstr "Change password"
+
+msgid "settings.changing_your_password_signs_out_your_other_devices"
+msgstr "Changing your password signs out your other devices."
+
+msgid "settings.child_profile"
+msgstr "child profile →"
+
+msgid "settings.child_this_file_belongs_to"
+msgstr "Child this file belongs to"
+
+msgid "settings.choose_a_jpeg_png_or_webp_image"
+msgstr "Choose a JPEG, PNG or WebP image."
+
+msgid "settings.choose_what_your_family_logs_turning_something_off_hides_its_tile_66308c"
+msgstr "Choose what your family logs. Turning something off hides its tile, totals and charts for every caregiver — logs you already saved are kept and come back if you turn it on again. Turning off sleep or nursing also cancels a timer if one is running. Every tracker is optional: you can switch them all off."
+
+msgid "settings.columns"
+msgstr "columns"
+
+msgid "settings.confirm_new_password"
+msgstr "Confirm new password"
+
+msgid "settings.connected_ai_apps"
+msgstr "Connected AI apps"
+
+msgid "settings.copy_code"
+msgstr "Copy code"
+
+msgid "settings.copy_url"
+msgstr "Copy URL"
+
+msgid "settings.count_caregiver"
+msgid_plural "settings.count_caregiver_plural"
+msgstr[0] "{count} caregiver"
+msgstr[1] "{count} caregivers"
+
+msgid "settings.csv_export"
+msgstr "CSV export"
+
+msgid "settings.csv_file"
+msgstr "CSV file"
+
+msgid "settings.csv_or_json"
+msgstr "CSV or JSON"
+
+msgid "settings.csv_with_columns_like"
+msgstr "CSV with columns like"
+
+msgid "settings.current_password"
+msgstr "Current password"
+
+msgid "settings.daily_bottle_goal_unit_optional"
+msgstr "Daily bottle goal ({unit}, optional)"
+
+msgid "settings.day_sleep_goal_hours"
+msgstr "Day sleep goal (hours)"
+
+msgid "settings.default"
+msgstr "Default"
+
+msgid "settings.default_window"
+msgstr "Default ({window})"
+
+msgid "settings.delete_account"
+msgstr "Delete account"
+
+msgid "settings.delete_child"
+msgstr "Delete child"
+
+msgid "settings.delete_name_and_all_of_their_logs_this_cannot_be_undone"
+msgstr "Delete {name} and all of their logs? This cannot be undone."
+
+msgid "settings.download_every_child_log_entry_and_family_setting_in_one_portable_4b4949"
+msgstr "Download every child, log entry and family setting in one portable file for disaster recovery or moving to another instance."
+
+msgid "settings.download_full_backup"
+msgstr "Download full backup"
+
+msgid "settings.e_g_iphone"
+msgstr "e.g. iPhone"
+
+msgid "settings.edit_name"
+msgstr "Edit {name}"
+
+msgid "settings.every_2_hours"
+msgstr "Every 2 hours"
+
+msgid "settings.every_2_hours_2"
+msgstr "Every 2½ hours"
+
+msgid "settings.every_3_hours"
+msgstr "Every 3 hours"
+
+msgid "settings.every_3_hours_2"
+msgstr "Every 3½ hours"
+
+msgid "settings.every_4_hours"
+msgstr "Every 4 hours"
+
+msgid "settings.every_hours_hours_custom"
+msgstr "Every {hours} hours (custom)"
+
+msgid "settings.export_and_share_is_the_single_place_for_all_log_exports_summaries_9ad012"
+msgstr "Export & share is the single place for all log exports, summaries and share actions."
+
+msgid "settings.export_data"
+msgstr "Export data"
+
+msgid "settings.export_format"
+msgstr "Export format"
+
+msgid "settings.export_tracking_data_as_csv"
+msgstr "Export tracking data as CSV"
+
+msgid "settings.family"
+msgstr "Family"
+
+msgid "settings.family_name"
+msgstr "Family name"
+
+msgid "settings.family_name_2"
+msgstr "Family name:"
+
+msgid "settings.female"
+msgstr "Female"
+
+msgid "settings.full_family_backup"
+msgstr "Full-family backup"
+
+msgid "settings.huckleberry_csv"
+msgstr "Huckleberry CSV"
+
+msgid "settings.if_you_are_the_only_caregiver_deleting_your_account_also_deletes_b46331"
+msgstr "If you are the only caregiver, deleting your account also deletes your family, children and all logs. If another caregiver still uses this family, only your account is removed and their logs stay."
+
+msgid "settings.imperial_oz_lb_in_f"
+msgstr "Imperial (oz, lb, in, °F)"
+
+msgid "settings.import_logs"
+msgstr "Import logs"
+
+msgid "settings.install_openberry"
+msgstr "Install OpenBerry"
+
+msgid "settings.install_the_app"
+msgstr "Install the app"
+
+msgid "settings.invite_code"
+msgstr "Invite code"
+
+msgid "settings.invite_code_format"
+msgstr "ABCD-EFGH"
+
+msgid "settings.invite_code_copied"
+msgstr "Invite code copied."
+
+msgid "settings.invite_link_copied"
+msgstr "Invite link copied."
+
+msgid "settings.join_family"
+msgstr "Join family"
+
+msgid "settings.joining_moves_your_account_to_the_other_family_your_children_and_fde364"
+msgstr "Joining moves your account to the other family. Your children and logs stay with your current family."
+
+msgid "settings.jpeg_png_or_webp_your_browser_shrinks_the_photo_to_128_128_pixels_12d0af"
+msgstr "JPEG, PNG or WebP. Your browser shrinks the photo to 128 × 128 pixels; check the preview before saving."
+
+msgid "settings.json_snapshot"
+msgstr "JSON snapshot"
+
+msgid "settings.last_used_access_renews_silently_disconnects_in_days_d_if_unused"
+msgstr "{last_used} · access renews silently · disconnects in ~{days}d if unused"
+
+msgid "settings.last_used_when"
+msgstr "last used {when}"
+
+msgid "settings.leave_a_field_blank_to_use_the_age_based_default"
+msgstr "Leave a field blank to use the age-based default."
+
+msgid "settings.let_claude_chatgpt_or_another_ai_assistant_log_and_read_openberry_ab22b3"
+msgstr "Let Claude, ChatGPT or another AI assistant log and read OpenBerry entries. Add a custom MCP connector in the app with this server's URL:"
+
+msgid "settings.male"
+msgstr "Male"
+
+msgid "settings.mcp"
+msgstr "MCP"
+
+msgid "settings.mcp_server_url"
+msgstr "MCP server URL"
+
+msgid "settings.mcp_url_copied"
+msgstr "MCP URL copied."
+
+msgid "settings.metric_ml_kg_cm_c"
+msgstr "Metric (ml, kg, cm, °C)"
+
+msgid "settings.name"
+msgstr "Name"
+
+msgid "settings.name_photo"
+msgstr "{name} photo"
+
+msgid "settings.new_password"
+msgstr "New password"
+
+msgid "settings.new_passwords_do_not_match"
+msgstr "New passwords do not match."
+
+msgid "settings.next_feed_reminder"
+msgstr "Next feed reminder"
+
+msgid "settings.night_sleep_goal_hours"
+msgstr "Night sleep goal (hours)"
+
+msgid "settings.no_ai_apps_are_connected_yet"
+msgstr "No AI apps are connected yet."
+
+msgid "settings.no_passkeys_registered_yet"
+msgstr "No passkeys registered yet."
+
+msgid "settings.none"
+msgstr "None"
+
+msgid "settings.not_set"
+msgstr "Not set"
+
+msgid "settings.not_used_yet"
+msgstr "not used yet"
+
+msgid "settings.on_iphone_or_ipad_tap_share_then_add_to_home_screen_on_android_or_54d7af"
+msgstr "On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android or desktop Chrome: open the browser menu and choose “Install app”."
+
+msgid "settings.only_a_family_owner_can_change_what_is_tracked"
+msgstr "Only a family owner can change what is tracked."
+
+msgid "settings.only_a_family_owner_can_restore_a_backup"
+msgstr "Only a family owner can restore a backup."
+
+msgid "settings.open_export_and_share"
+msgstr "Open Export & share"
+
+msgid "settings.open_export_and_share_to_download_name_s_logs_share_a_summary_or_51db39"
+msgstr "Open Export & share to download {name}'s logs, share a summary, or open the pediatrician visit summary."
+
+msgid "settings.passkey_name"
+msgstr "Passkey name"
+
+msgid "settings.passkey_name_optional"
+msgstr "Passkey name (optional)"
+
+msgid "settings.passkeys"
+msgstr "Passkeys"
+
+msgid "settings.passkeys_let_you_sign_in_with_face_id_touch_id_windows_hello_or_a_d09cbd"
+msgstr "Passkeys let you sign in with Face ID, Touch ID, Windows Hello or a device PIN. Your password still works as a fallback."
+
+msgid "settings.permanent"
+msgstr "Permanent"
+
+msgid "settings.photo_preview_for_name"
+msgstr "Photo preview for {name}"
+
+msgid "settings.pwa"
+msgstr "PWA"
+
+msgid "settings.remove_name_and_all_of_their_logs_from_this_family_this_cannot_be_1410e0"
+msgstr "Remove {name} and all of their logs from this family. This cannot be undone."
+
+msgid "settings.remove_name_from_this_family_their_account_is_deleted_and_logs_stay"
+msgstr "Remove {name} from this family? Their account is deleted and logs stay."
+
+msgid "settings.remove_this_passkey_you_can_still_sign_in_with_your_password"
+msgstr "Remove this passkey? You can still sign in with your password."
+
+msgid "settings.rename"
+msgstr "Rename"
+
+msgid "settings.report_an_issue"
+msgstr "Report an issue"
+
+msgid "settings.report_day_starts_at"
+msgstr "Report day starts at"
+
+msgid "settings.restore_from_a_backup"
+msgstr "Restore from a backup"
+
+msgid "settings.restoring_replaces_every_child_log_entry_and_family_setting_in_this_007ef5"
+msgstr "Restoring replaces every child, log entry and family setting in this family with the backup. Caregiver accounts, devices and AI connections stay as they are. You will review the file before anything changes, and you must enter your password to confirm."
+
+msgid "settings.review_backup"
+msgstr "Review backup"
+
+msgid "settings.review_import"
+msgstr "Review import"
+
+msgid "settings.revoke"
+msgstr "Revoke"
+
+msgid "settings.role_for_name"
+msgstr "Role for {name}"
+
+msgid "settings.save"
+msgstr "Save"
+
+msgid "settings.save_day_start"
+msgstr "Save day start"
+
+msgid "settings.save_role"
+msgstr "Save role"
+
+msgid "settings.save_trackers"
+msgstr "Save trackers"
+
+msgid "settings.save_units"
+msgstr "Save units"
+
+msgid "settings.scope_read"
+msgstr "Read"
+
+msgid "settings.scope_read_write"
+msgstr "Read + write"
+
+msgid "settings.scope_write"
+msgstr "Write"
+
+msgid "settings.settings_sections"
+msgstr "Settings sections"
+
+msgid "settings.sex_optional_for_growth_percentiles"
+msgstr "Sex (optional, for growth percentiles)"
+
+msgid "settings.share_the_code_or_link_with_another_caregiver_new_caregivers_start_df886d"
+msgstr "Share the code or link with another caregiver. New caregivers start as editors; change their role below to let someone view logs only."
+
+msgid "settings.shows_bottle_progress_toward_this_daily_goal_on_today_and_in_the_day_0c2d4b"
+msgstr "Shows bottle progress toward this daily goal on Today and in the day summary. Leave blank for no goal."
+
+msgid "settings.shows_next_feed_around_on_home_and_sends_a_one_time_push_reminder_ae54ac"
+msgstr "Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device."
+
+msgid "settings.supported_formats"
+msgstr "Supported formats:"
+
+msgid "settings.that_image_could_not_be_read_choose_another_photo"
+msgstr "That image could not be read. Choose another photo."
+
+msgid "settings.this_backup_includes_children_logs_family_name_units_and_tracked_fc3e99"
+msgstr "This backup includes children, logs, family name, units and tracked activities. It does not include caregiver accounts, sessions, push devices, AI connections or shared invite codes."
+
+msgid "settings.times_in_the_file_have_no_time_zone_so_they_re_read_in_your_browser_8f8ffb"
+msgstr "Times in the file have no time zone, so they're read in your browser's time zone. Uploading the same file again skips entries that are already logged (safe to re-run)."
+
+msgid "settings.tracker_bottle_description"
+msgstr "Bottle feeds"
+
+msgid "settings.tracker_diaper_description"
+msgstr "Wet and dirty changes"
+
+msgid "settings.tracker_growth_description"
+msgstr "Weight, height and head measurements"
+
+msgid "settings.tracker_medicine_description"
+msgstr "Medicine doses"
+
+msgid "settings.tracker_milestone_description"
+msgstr "Milestones"
+
+msgid "settings.tracker_nursing_description"
+msgstr "Left/right nursing timer"
+
+msgid "settings.tracker_pumping_description"
+msgstr "Pumping sessions"
+
+msgid "settings.tracker_sleep_description"
+msgstr "Naps, nights and SweetSpot prediction"
+
+msgid "settings.tracker_solids_description"
+msgstr "Meals and foods"
+
+msgid "settings.tracker_temperature_description"
+msgstr "Temperature checks"
+
+msgid "settings.tracking"
+msgstr "Tracking"
+
+msgid "settings.units"
+msgstr "Units"
+
+msgid "settings.unknown_or_unsupported_rows_are_reported_in_the_preview_and_skipped_a9df15"
+msgstr "Unknown or unsupported rows are reported in the preview and skipped — they are never silently dropped."
+
+msgid "settings.use_an_invite_code_to_join_another_family"
+msgstr "Use an invite code to join another family"
+
+msgid "settings.used_for_all_logs"
+msgstr "Used for all logs"
+
+msgid "settings.used_for_daily_totals"
+msgstr "Used for daily totals"
+
+msgid "settings.version_version"
+msgstr "Version {version}"
+
+msgid "settings.view_only_caregivers_cannot_import_logs"
+msgstr "View-only caregivers cannot import logs."
+
+msgid "settings.wake_window_override_minutes"
+msgstr "Wake window override (minutes)"
+
+msgid "settings.what_to_track"
+msgstr "What to track"
+
+msgid "settings.you"
+msgstr "you"
+
+msgid "settings.you_ll_sign_in_here_once_to_approve_access_revoking_disconnects_the_25de7e"
+msgstr "You'll sign in here once to approve access. Revoking disconnects the app immediately."
+
+msgid "time.am"
+msgstr "AM"
+
+msgid "time.apr"
+msgstr "Apr"
+
+msgid "time.april"
+msgstr "April"
+
+msgid "time.aug"
+msgstr "Aug"
+
+msgid "time.august"
+msgstr "August"
+
+msgid "time.dec"
+msgstr "Dec"
+
+msgid "time.december"
+msgstr "December"
+
+msgid "time.feb"
+msgstr "Feb"
+
+msgid "time.february"
+msgstr "February"
+
+msgid "time.fri"
+msgstr "Fri"
+
+msgid "time.friday"
+msgstr "Friday"
+
+msgid "time.jan"
+msgstr "Jan"
+
+msgid "time.january"
+msgstr "January"
+
+msgid "time.jul"
+msgstr "Jul"
+
+msgid "time.july"
+msgstr "July"
+
+msgid "time.jun"
+msgstr "Jun"
+
+msgid "time.june"
+msgstr "June"
+
+msgid "time.mar"
+msgstr "Mar"
+
+msgid "time.march"
+msgstr "March"
+
+msgid "time.may"
+msgstr "May"
+
+msgid "time.mon"
+msgstr "Mon"
+
+msgid "time.monday"
+msgstr "Monday"
+
+msgid "time.nov"
+msgstr "Nov"
+
+msgid "time.november"
+msgstr "November"
+
+msgid "time.oct"
+msgstr "Oct"
+
+msgid "time.october"
+msgstr "October"
+
+msgid "time.pm"
+msgstr "PM"
+
+msgid "time.sat"
+msgstr "Sat"
+
+msgid "time.saturday"
+msgstr "Saturday"
+
+msgid "time.sep"
+msgstr "Sep"
+
+msgid "time.september"
+msgstr "September"
+
+msgid "time.sun"
+msgstr "Sun"
+
+msgid "time.sunday"
+msgstr "Sunday"
+
+msgid "time.thu"
+msgstr "Thu"
+
+msgid "time.thursday"
+msgstr "Thursday"
+
+msgid "time.tue"
+msgstr "Tue"
+
+msgid "time.tuesday"
+msgstr "Tuesday"
+
+msgid "time.wed"
+msgstr "Wed"
+
+msgid "time.wednesday"
+msgstr "Wednesday"
+
+msgid "timers.a_nursing_session_longer_than_24_hours_looks_wrong_check_the_times"
+msgstr "A nursing session longer than 24 hours looks wrong. Check the times."
+
+msgid "timers.by_name"
+msgstr " · by {name}"
+
+msgid "timers.choose_a_valid_side"
+msgstr "Choose a valid side."
+
+msgid "timers.could_not_save_nursing_check_your_connection_and_try_again"
+msgstr "Could not save nursing. Check your connection and try again."
+
+msgid "timers.could_not_save_the_sleep_check_your_connection_and_try_again"
+msgstr "Could not save the sleep. Check your connection and try again."
+
+msgid "timers.could_not_sync_the_timer_check_your_connection_and_try_again"
+msgstr "Could not sync the timer. Check your connection and try again."
+
+msgid "timers.discard_this_nursing_session"
+msgstr "Discard this nursing session?"
+
+msgid "timers.end_time_must_be_after_the_start_time"
+msgstr "End time must be after the start time."
+
+msgid "timers.error_nursing_before_birth"
+msgstr "Nursing time cannot be before the birth date."
+
+msgid "timers.error_nursing_future"
+msgstr "Nursing time cannot be in the future."
+
+msgid "timers.error_sleep_before_birth"
+msgstr "Sleep time cannot be before the birth date."
+
+msgid "timers.field_left_time"
+msgstr "left time"
+
+msgid "timers.field_nursing_end"
+msgstr "nursing end time"
+
+msgid "timers.field_nursing_side_time"
+msgstr "nursing side time"
+
+msgid "timers.field_nursing_start"
+msgstr "nursing start time"
+
+msgid "timers.field_right_time"
+msgstr "right time"
+
+msgid "timers.field_sleep_start"
+msgstr "sleep start time"
+
+msgid "timers.field_wake_up"
+msgstr "wake-up time"
+
+msgid "timers.no_child_is_selected"
+msgstr "No child is selected."
+
+msgid "timers.nursing_discarded"
+msgstr "Nursing discarded."
+
+msgid "timers.nursing_session_already_saved"
+msgstr "Nursing session already saved."
+
+msgid "timers.nursing_start_time_cannot_be_in_the_future"
+msgstr "Nursing start time cannot be in the future."
+
+msgid "timers.resume_side"
+msgstr "Resume {side}"
+
+msgid "timers.session_ended"
+msgstr "Session ended"
+
+msgid "timers.side_left"
+msgstr "left"
+
+msgid "timers.side_right"
+msgstr "right"
+
+msgid "timers.started_time"
+msgstr "Started {time}"
+
+msgid "timers.switch_to_side"
+msgstr "Switch to {side}"
+
+msgid "timers.that_nursing_session_ran_over_24_hours_and_was_discarded_log_it_e5b311"
+msgstr "That nursing session ran over 24 hours and was discarded. Log it manually with the right times."
+
+msgid "timers.that_nursing_session_was_empty_so_it_was_not_saved"
+msgstr "That nursing session was empty, so it was not saved."
+
+msgid "timers.that_nursing_session_was_too_long_per_side_and_was_discarded_log_it_d9bd91"
+msgstr "That nursing session was too long per side and was discarded. Log it manually with the right times."
+
+msgid "timers.that_nursing_timer_had_an_invalid_time_and_was_discarded_log_it_cda51b"
+msgstr "That nursing timer had an invalid time and was discarded. Log it manually with the right times."
+
+msgid "timers.that_sleep_timer_had_an_invalid_time_and_was_discarded_log_it_manually_64e07e"
+msgstr "That sleep timer had an invalid time and was discarded. Log it manually with the right times."
+
+msgid "timers.that_sleep_was_running_for_over_24_hours_so_it_was_discarded_log_it_fc9a75"
+msgstr "That sleep was running for over 24 hours, so it was discarded. Log it manually with the right times."
+
+msgid "timers.that_was_a_double_tap_so_the_sleep_was_not_saved"
+msgstr "That was a double-tap, so the sleep was not saved."
+
+msgid "timers.wake_up_already_logged"
+msgstr "Wake-up already logged."
+
+msgid "timers.wake_up_logged"
+msgstr "Wake-up logged."
+
+msgid "timers.you_re_offline_timer_changes_need_a_connection_so_nothing_was_changed"
+msgstr "You're offline. Timer changes need a connection, so nothing was changed."
+
+msgid "tracker.activity"
+msgstr "Activity"
+
+msgid "tracker.bottle"
+msgstr "Bottle"
+
+msgid "tracker.diaper"
+msgstr "Diaper"
+
+msgid "tracker.growth"
+msgstr "Growth"
+
+msgid "tracker.kind_activities"
+msgstr "activities"
+
+msgid "tracker.kind_bottles"
+msgstr "bottles"
+
+msgid "tracker.kind_diapers"
+msgstr "diapers"
+
+msgid "tracker.kind_growth"
+msgstr "growth"
+
+msgid "tracker.kind_medicine"
+msgstr "medicine"
+
+msgid "tracker.kind_milestones"
+msgstr "milestones"
+
+msgid "tracker.kind_nursing"
+msgstr "nursing"
+
+msgid "tracker.kind_pumping"
+msgstr "pumping"
+
+msgid "tracker.kind_sleep"
+msgstr "sleep"
+
+msgid "tracker.kind_solids"
+msgstr "solids"
+
+msgid "tracker.kind_temperature"
+msgstr "temperature"
+
+msgid "tracker.medicine"
+msgstr "Medicine"
+
+msgid "tracker.milestone"
+msgstr "Milestone"
+
+msgid "tracker.nursing"
+msgstr "Nursing"
+
+msgid "tracker.pumping"
+msgstr "Pumping"
+
+msgid "tracker.sleep"
+msgstr "Sleep"
+
+msgid "tracker.solids"
+msgstr "Solids"
+
+msgid "tracker.temperature"
+msgstr "Temperature"
+
+msgid "tracker.that"
+msgstr "That"
+
+msgid "ui.copied"
+msgstr "Copied."
+
+msgid "ui.couldn_t_copy_please_copy_manually"
+msgstr "Couldn't copy. Please copy manually."
+
+msgid "ui.couldn_t_refresh_check_your_connection_and_try_again"
+msgstr "Couldn't refresh. Check your connection and try again."
+
+msgid "ui.enter_a_number"
+msgstr "Enter a number."
+
+msgid "ui.enter_a_whole_number"
+msgstr "Enter a whole number."
+
+msgid "ui.openberry_installed"
+msgstr "OpenBerry installed."
+
+msgid "ui.openberry_summary"
+msgstr "OpenBerry summary"
+
+msgid "ui.pull_to_refresh"
+msgstr "Pull to refresh"
+
+msgid "ui.refreshing"
+msgstr "Refreshing…"
+
+msgid "ui.release_to_refresh"
+msgstr "Release to refresh"
+
+msgid "ui.you_re_offline_reconnect_and_try_again"
+msgstr "You're offline. Reconnect and try again."
+
+msgid "backup.preview_ttl_note"
+msgstr "Nothing has been saved yet. Review the file below, then confirm with your current password. This preview expires after 1 hour."
+
+msgid "reports_visit.count_bottle"
+msgstr "{count} bottle"
+
+msgid "reports_visit.count_nursing"
+msgstr "{count} nursing"

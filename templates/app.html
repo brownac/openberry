@@ -11,21 +11,21 @@
       </span>
       <span>OpenBerry</span>
     </a>
-    <nav class="side-links" aria-label="Main navigation">
+    <nav class="side-links" aria-label="{{ t("app.main_navigation") }}">
       <a href="/app" data-tab="home" class="side-link {% if active_nav == 'home' %}active{% endif %}">
-        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>Today</span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>{{ t("common.today") }}</span>
       </a>
       <a href="/reports" data-tab="reports" class="side-link {% if active_nav == 'reports' %}active{% endif %}">
-        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>Reports</span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>{{ t("common.reports") }}</span>
       </a>
       <a href="/insights" data-tab="insights" class="side-link {% if active_nav == 'insights' %}active{% endif %}">
-        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>Insights</span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>{{ t("common.insights") }}</span>
       </a>
       <a href="/notifications" data-tab="notifications" class="side-link {% if active_nav == 'notifications' %}active{% endif %}">
-        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-bell"></use></svg><span>Notifications</span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-bell"></use></svg><span>{{ t("common.notifications") }}</span>
       </a>
       <a href="/settings" data-tab="settings" class="side-link {% if active_nav == 'settings' %}active{% endif %}">
-        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>Settings</span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>{{ t("common.settings") }}</span>
       </a>
     </nav>
     <div class="side-foot">
@@ -34,7 +34,7 @@
         <div><strong>{{ user.name }}</strong><small>{{ user.family_name }}</small></div>
       </div>
       <form method="post" action="/logout">
-        <button type="submit" class="link-btn">Sign out</button>
+        <button type="submit" class="link-btn">{{ t("common.sign_out") }}</button>
       </form>
     </div>
   </aside>
@@ -42,7 +42,7 @@
   <div class="app-main">
     <div class="nav-progress" id="nav-progress" hidden aria-hidden="true"><span></span></div>
     <header class="topbar">
-      <a href="/app" class="mobile-brand" aria-label="OpenBerry home">
+      <a href="/app" class="mobile-brand" aria-label="{{ t("app.openberry_home") }}">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
         </span>
@@ -54,19 +54,19 @@
         <span class="child-avatar child-avatar-topbar" aria-hidden="true">{% if selected_child.avatar_url %}<img src="{{ selected_child.avatar_url }}" alt="">{% else %}{{ selected_child.initial }}{% endif %}</span>
         {% endif %}
         <form class="child-switch" action="/children/select" method="post" hx-post="/children/select" hx-trigger="change" hx-swap="none">
-          <label class="sr-only" for="child-select">Switch child</label>
-          <select id="child-select" name="child_id" aria-label="Switch child">
+          <label class="sr-only" for="child-select">{{ t("app.switch_child") }}</label>
+          <select id="child-select" name="child_id" aria-label="{{ t("app.switch_child") }}">
             {% for child in children %}
             <option value="{{ child.id }}" {% if child.selected %}selected{% endif %}>{{ child.name }} · {{ child.age_label }}</option>
             {% endfor %}
           </select>
-          <noscript><button type="submit" class="btn btn-small btn-secondary">Switch</button></noscript>
+          <noscript><button type="submit" class="btn btn-small btn-secondary">{{ t("app.switch") }}</button></noscript>
         </form>
       </div>
       {% endif %}
       <div class="topbar-right">
-        <span class="offline-pill" id="offline-pill" hidden>Offline</span>
-        <a href="/settings" class="avatar avatar-small avatar-link" aria-label="Open settings">{{ user.initial }}</a>
+        <span class="offline-pill" id="offline-pill" hidden>{{ t("common.offline") }}</span>
+        <a href="/settings" class="avatar avatar-small avatar-link" aria-label="{{ t("app.open_settings") }}">{{ user.initial }}</a>
       </div>
     </header>
     <section id="offline-queue" class="offline-queue" hidden aria-live="polite"></section>
@@ -78,21 +78,21 @@
     </main>
   </div>
 
-  <nav class="bottom-nav" aria-label="Main navigation">
+  <nav class="bottom-nav" aria-label="{{ t("app.main_navigation") }}">
     <a href="/app" data-tab="home" class="bottom-link {% if active_nav == 'home' %}active{% endif %}">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>Today</span>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-home"></use></svg><span>{{ t("common.today") }}</span>
     </a>
     <a href="/reports" data-tab="reports" class="bottom-link {% if active_nav == 'reports' %}active{% endif %}">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>Reports</span>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-reports"></use></svg><span>{{ t("common.reports") }}</span>
     </a>
     <a href="/insights" data-tab="insights" class="bottom-link {% if active_nav == 'insights' %}active{% endif %}">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>Insights</span>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-insights"></use></svg><span>{{ t("common.insights") }}</span>
     </a>
     <a href="/notifications" data-tab="notifications" class="bottom-link {% if active_nav == 'notifications' %}active{% endif %}">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-bell"></use></svg><span>Notifications</span>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-bell"></use></svg><span>{{ t("common.notifications") }}</span>
     </a>
     <a href="/settings" data-tab="settings" class="bottom-link {% if active_nav == 'settings' %}active{% endif %}">
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>Settings</span>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-settings"></use></svg><span>{{ t("common.settings") }}</span>
     </a>
   </nav>
 </div>

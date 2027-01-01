@@ -8,6 +8,7 @@ use std::time::Duration;
 use libsql::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n;
 use crate::auth;
 use crate::db::{self, Child, Db, Job};
 use crate::importer;
@@ -110,7 +111,7 @@ async fn run_import_job(conn: &Connection, job: &Job) -> Result<String, String> 
     let child = db::get_child(conn, job.family_id, job.child_id)
         .await
         .map_err(|err| format!("database: {err}"))?
-        .ok_or_else(|| "That child profile no longer exists. The import was not run.".to_string())?;
+        .ok_or_else(|| i18n::tr("import.that_child_profile_no_longer_exists_the_import_was_not_run"))?;
     let now = auth::now_ts();
     let prepared = prepare_import_for_child(
         conn,
@@ -192,15 +193,16 @@ pub async fn insert_prepared_import(
             .map_err(|err| format!("database: {err}"))?
             .is_none()
         {
-            return Err(format!(
-                "Import stopped after {inserted} of {total} entries because the child profile no longer exists."
+            return Err(i18n::trf(
+                "import.import_stopped_after_inserted_of_total_entries_because_the_child_fec5a5",
+                &[("inserted", inserted.to_string()), ("total", total.to_string())],
             ));
         }
         if let Err(err) = db::insert_event(conn, event).await {
             tracing::error!(error = %err, inserted, "huckleberry import stopped");
-            return Err(format!(
-                "Import stopped after {inserted} of {total} entries because of a database error. \
-                 Uploading the same file again is safe: entries already imported are skipped."
+            return Err(i18n::trf(
+                "import.import_stopped_after_inserted_of_total_entries_because_of_a_database_93e28c",
+                &[("inserted", inserted.to_string()), ("total", total.to_string())],
             ));
         }
         inserted += 1;

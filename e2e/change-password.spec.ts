@@ -23,7 +23,7 @@ test('caregiver changes password and other devices are signed out', async ({ pag
   await otherPage.goto('/login');
   await otherPage.getByLabel('Email').fill(email);
   await otherPage.getByLabel('Password', { exact: true }).fill(oldPassword);
-  await otherPage.getByRole('button', { name: 'Sign in' }).click();
+  await otherPage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(otherPage).toHaveURL(/\/app$/);
 
   await page.goto('/settings');
@@ -48,11 +48,11 @@ test('caregiver changes password and other devices are signed out', async ({ pag
   // The old password no longer works.
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(oldPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Email or password is incorrect.');
 
   // The new password works.
   await page.getByLabel('Password', { exact: true }).fill(newPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
 });

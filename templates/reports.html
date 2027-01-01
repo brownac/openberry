@@ -4,44 +4,39 @@
 {% if selected_child and reports %}
 <div class="page-head">
   <div>
-    <span class="eyebrow">Reports</span>
-    <h1>Day timeline</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}</p>
+    <span class="eyebrow">{{ t("common.reports") }}</span>
+    <h1>{{ t("reports.day_timeline") }}</h1>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %}</p>
   </div>
   <div class="page-actions">
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-summary-text" data-copy-message="Day summary copied.">Copy summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-share-summary="#report-summary-text" data-share-title="{{ selected_child.name }} · {{ reports.date_label }}" data-share-url-origin="/reports?date={{ reports.date_value }}">Share summary</button>
-    <button type="button" class="btn btn-secondary btn-small" data-copy="#report-link" data-copy-message="Report link copied.">Copy link</button>
-    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>Download summary</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit?range=7">Pediatrician summary</a>
-    <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">Export &amp; share</a>
+    <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">{{ t("common.export_and_share") }}</a>
   </div>
 </div>
 <div class="date-nav">
   <div class="date-nav-controls">
-    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="Previous day">‹</a>
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="{{ t("reports.previous_day") }}">‹</a>
     <span class="date-pill">{{ reports.date_label }}</span>
     {% if reports.next_disabled %}
     <span class="icon-btn is-disabled" aria-hidden="true">›</span>
     {% else %}
-    <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="Next day">›</a>
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="{{ t("reports.next_day") }}">›</a>
     {% endif %}
   </div>
-  <form class="date-jump" method="get" action="/reports" aria-label="Jump to date">
-    <label class="sr-only" for="reports-date">Jump to date</label>
+  <form class="date-jump" method="get" action="/reports" aria-label="{{ t("reports.jump_to_date") }}">
+    <label class="sr-only" for="reports-date">{{ t("reports.jump_to_date") }}</label>
     <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
-    <button type="submit" class="btn btn-secondary btn-small">Go</button>
+    <button type="submit" class="btn btn-secondary btn-small">{{ t("reports.go") }}</button>
   </form>
   {% if not reports.is_today %}
-  <a href="/reports" class="text-link">Jump to today</a>
+  <a href="/reports" class="text-link">{{ t("common.jump_to_today") }}</a>
   {% endif %}
 </div>
 
 {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature %}
-<section class="summary-grid" aria-label="Day totals">
+<section class="summary-grid" aria-label="{{ t("reports.day_totals") }}">
   {% if reports.tracking.sleep %}
   <div class="summary-card" id="sleep-summary">
-    <span class="today-label">Sleep</span>
+    <span class="today-label">{{ t("tracker.sleep") }}</span>
     <strong>{{ reports.summary.sleep }}</strong>
     <small>{{ reports.summary.sleep_hint }}</small>
     {% if reports.sleep_goal_line %}<small class="sleep-goal-line">{{ reports.sleep_goal_line }}</small>{% endif %}
@@ -49,42 +44,43 @@
   {% endif %}
   {% if reports.tracking.feeds %}
   <div class="summary-card">
-    <span class="today-label">Feeds</span>
+    <span class="today-label">{{ t("common.feeds") }}</span>
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
+    {% if reports.feed_goal_line %}<small class="feed-goal-line">{{ reports.feed_goal_line }}</small>{% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.diaper %}
   <div class="summary-card">
-    <span class="today-label">Diapers</span>
+    <span class="today-label">{{ t("common.diapers") }}</span>
     <strong>{{ reports.summary.diapers }}</strong>
     <small>{{ reports.summary.diapers_hint }}</small>
   </div>
   {% endif %}
   {% if reports.tracking.pumping %}
   <div class="summary-card">
-    <span class="today-label">Pumping</span>
+    <span class="today-label">{{ t("tracker.pumping") }}</span>
     <strong>{{ reports.summary.pumping }}</strong>
     <small>{{ reports.summary.pumping_hint }}</small>
   </div>
   {% endif %}
   {% if reports.tracking.solids %}
   <div class="summary-card">
-    <span class="today-label">Solids</span>
+    <span class="today-label">{{ t("tracker.solids") }}</span>
     <strong>{{ reports.summary.solids }}</strong>
     <small>{{ reports.summary.solids_hint }}</small>
   </div>
   {% endif %}
   {% if reports.tracking.medicine %}
   <div class="summary-card">
-    <span class="today-label">Medicine</span>
+    <span class="today-label">{{ t("tracker.medicine") }}</span>
     <strong>{{ reports.summary.medicines }}</strong>
     <small>{{ reports.summary.medicines_hint }}</small>
   </div>
   {% endif %}
   {% if reports.tracking.temperature %}
   <div class="summary-card">
-    <span class="today-label">Temp</span>
+    <span class="today-label">{{ t("common.temp") }}</span>
     <strong>{{ reports.summary.temperature }}</strong>
     <small>{{ reports.summary.temperature_hint }}</small>
   </div>
@@ -94,12 +90,14 @@
 
 <section class="card timeline-card">
   <div class="card-head">
-    <h2>24-hour timeline</h2>
+    <h2>{{ t("reports.24_hour_timeline") }}</h2>
     <span class="legend">
-      {% if reports.tracking.sleep %}<i class="dot dot-sleep"></i>Sleep {% endif %}
-      {% if reports.tracking.feeds or reports.tracking.solids %}<i class="dot dot-nursing"></i>Feeds {% endif %}
-      {% if reports.tracking.diaper %}<i class="dot dot-diaper"></i>Diapers {% endif %}
-      {% if reports.tracking.other %}<i class="dot dot-growth"></i>Other{% endif %}
+      <span class="timeline-event-count">{{ tn("reports.count_event", reports.total_logs) }}</span>
+      {% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.solids or reports.tracking.diaper or reports.tracking.other %}<span aria-hidden="true">·</span>{% endif %}
+      {% if reports.tracking.sleep %}<i class="dot dot-sleep"></i>{{ t("tracker.sleep") }} {% endif %}
+      {% if reports.tracking.feeds or reports.tracking.solids %}<i class="dot dot-nursing"></i>{{ t("common.feeds") }} {% endif %}
+      {% if reports.tracking.diaper %}<i class="dot dot-diaper"></i>{{ t("common.diapers") }} {% endif %}
+      {% if reports.tracking.other %}<i class="dot dot-growth"></i>{{ t("common.other") }}{% endif %}
     </span>
   </div>
   {% if reports.has_events and reports.lanes %}
@@ -117,7 +115,7 @@
             {% endif %}
           {% endfor %}
           {% if loop.first and reports.now_pct %}
-          <span class="tl-now" style="left: {{ reports.now_pct }}%" title="Now"></span>
+          <span class="tl-now" style="left: {{ reports.now_pct }}%" title="{{ t("reports.now") }}"></span>
           {% endif %}
         </div>
       </div>
@@ -128,9 +126,9 @@
     </div>
   </div>
   {% elif not reports.tracking.any %}
-  <p class="empty-note">{% if can_write %}All trackers are turned off. Choose what you want to log in <a href="/settings">Settings</a>.{% else %}All trackers are turned off.{% endif %}</p>
+  <p class="empty-note">{% if can_write %}{{ t("common.all_trackers_are_turned_off_choose_what_you_want_to_log_in") }} <a href="/settings">{{ t("common.settings") }}</a>.{% else %}{{ t("common.all_trackers_are_turned_off") }}{% endif %}</p>
   {% else %}
-  <p class="empty-note">No logs on this day yet. Pick another day or add a log from Today.</p>
+  <p class="empty-note">{{ t("reports.no_logs_on_this_day_yet_pick_another_day_or_add_a_log_from_today") }}</p>
   {% endif %}
 </section>
 
@@ -138,13 +136,13 @@
   {% if reports.tracking.sleep %}
   <section class="card week-card">
     <div class="card-head">
-      <h2>Sleep this week</h2>
-      <span>{{ reports.week_range }} · {{ reports.week_sleep_total }} total · {{ reports.week_sleep_avg }} avg/day</span>
+      <h2>{{ t("reports.sleep_this_week") }}</h2>
+      <span>{{ t("reports.range_total_total_avg_avg_day_session_avg_session", range=reports.week_range, total=reports.week_sleep_total, avg=reports.week_sleep_avg, session=reports.week_sleep_avg_session) }}</span>
     </div>
     <div class="bars">
       {% for bar in reports.week %}
       <div class="bar-col {% if bar.is_selected %}selected{% endif %}">
-        <span class="bar-hours">{{ bar.hours_label }}h</span>
+        <span class="bar-hours">{{ t("common.hours_h", hours=bar.hours_label) }}</span>
         <div class="bar-track">
           {% if bar.pct != 0 %}
           <div class="bar-fill {% if bar.is_today %}is-today{% endif %}" style="--bar-height: {{ bar.pct }}%"></div>
@@ -156,42 +154,42 @@
     </div>
     {% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
     <p class="week-totals">
-      This week:
-      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }} ({{ reports.week_feeds_avg }})</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
-      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }})</span>{% endif %}
-      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}{% if reports.week_pumping_volume %} ({{ reports.week_pumping_volume }}){% endif %}</span>{% endif %}
-      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
-      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
+      {{ t("reports.this_week_2") }}
+      {% if reports.tracking.feeds %}<span>{{ tn("reports.count_feed_avg", reports.week_feeds_total, avg=reports.week_feeds_avg) }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ t("reports.count_nursed", count=reports.week_nursing_total) }}</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span>{% if reports.week_bottle_volume %}<span>{{ tn("reports.count_bottled_volume", reports.week_bottle_count, volume=reports.week_bottle_volume) }}</span>{% else %}<span>{{ tn("reports.count_bottled", reports.week_bottle_count) }}</span>{% endif %}{% endif %}{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_diapers_total > 0 %}<span>{{ tn("reports.count_diaper_avg_wet_wet_dirty_dirty", reports.week_diapers_total, avg=reports.week_diapers_avg, wet=reports.week_diapers_wet, dirty=reports.week_diapers_dirty) }}</span>{% else %}<span>{{ tn("reports.count_diaper_avg", reports.week_diapers_total, avg=reports.week_diapers_avg) }}</span>{% endif %}{% endif %}
+      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_pumping_volume %}<span>{{ tn("reports.count_pumping_session_volume", reports.week_pumping_total, volume=reports.week_pumping_volume) }}</span>{% else %}<span>{{ tn("reports.count_pumping_session", reports.week_pumping_total) }}</span>{% endif %}{% endif %}
+      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_solid", reports.week_solids_total) }}</span>{% endif %}
+      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose", reports.week_medicines_total) }}</span>{% endif %}
     </p>
     {% endif %}
   </section>
   {% elif reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
   <section class="card week-card">
     <div class="card-head">
-      <h2>This week</h2>
+      <h2>{{ t("reports.this_week") }}</h2>
       <span>{{ reports.week_range }}</span>
     </div>
     <p class="week-totals week-totals-standalone">
-      {% if reports.tracking.feeds %}<span>{{ reports.week_feeds_total }} feed{{ "s" if reports.week_feeds_total != 1 else "" }} ({{ reports.week_feeds_avg }})</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ reports.week_nursing_total }} nursed</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span><span>{{ reports.week_bottle_total }} bottled</span>{% endif %}{% endif %}
-      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_diapers_total }} diaper{{ "s" if reports.week_diapers_total != 1 else "" }} ({{ reports.week_diapers_avg }})</span>{% endif %}
-      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_pumping_total }} pumping session{{ "s" if reports.week_pumping_total != 1 else "" }}{% if reports.week_pumping_volume %} ({{ reports.week_pumping_volume }}){% endif %}</span>{% endif %}
-      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_solids_total }} solid{{ "s" if reports.week_solids_total != 1 else "" }}</span>{% endif %}
-      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ reports.week_medicines_total }} medicine dose{{ "s" if reports.week_medicines_total != 1 else "" }}</span>{% endif %}
+      {% if reports.tracking.feeds %}<span>{{ tn("reports.count_feed_avg", reports.week_feeds_total, avg=reports.week_feeds_avg) }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ t("reports.count_nursed", count=reports.week_nursing_total) }}</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span>{% if reports.week_bottle_volume %}<span>{{ tn("reports.count_bottled_volume", reports.week_bottle_count, volume=reports.week_bottle_volume) }}</span>{% else %}<span>{{ tn("reports.count_bottled", reports.week_bottle_count) }}</span>{% endif %}{% endif %}{% endif %}
+      {% if reports.tracking.diaper %}{% if reports.tracking.feeds %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_diapers_total > 0 %}<span>{{ tn("reports.count_diaper_avg_wet_wet_dirty_dirty", reports.week_diapers_total, avg=reports.week_diapers_avg, wet=reports.week_diapers_wet, dirty=reports.week_diapers_dirty) }}</span>{% else %}<span>{{ tn("reports.count_diaper_avg", reports.week_diapers_total, avg=reports.week_diapers_avg) }}</span>{% endif %}{% endif %}
+      {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_pumping_volume %}<span>{{ tn("reports.count_pumping_session_volume", reports.week_pumping_total, volume=reports.week_pumping_volume) }}</span>{% else %}<span>{{ tn("reports.count_pumping_session", reports.week_pumping_total) }}</span>{% endif %}{% endif %}
+      {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_solid", reports.week_solids_total) }}</span>{% endif %}
+      {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose", reports.week_medicines_total) }}</span>{% endif %}
     </p>
   </section>
   {% endif %}
 
   <section class="card logs-card">
     <div class="card-head">
-      <h2>Logs</h2>
-      <span>{% if reports.query %}{{ reports.logs|length }} of {{ reports.total_logs }} entries{% else %}{{ reports.logs|length }} entries{% endif %}</span>
+      <h2>{{ t("reports.logs") }}</h2>
+      <span>{% if reports.query %}{{ t("reports.shown_of_total_entries", shown=reports.logs|length, total=reports.total_logs) }}{% else %}{{ tn("reports.count_entry", reports.logs|length) }}{% endif %}</span>
     </div>
     <form class="log-search" method="get" action="/reports">
       <input type="hidden" name="date" value="{{ reports.date_value }}">
-      <label class="sr-only" for="log-search">Search logs</label>
-      <input id="log-search" type="search" name="q" value="{{ reports.query }}" maxlength="100" placeholder="Search notes, foods, medicine, caregiver...">
-      <button type="submit" class="btn btn-small btn-secondary">Search</button>
-      {% if reports.query %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">Clear</a>{% endif %}
+      <label class="sr-only" for="log-search">{{ t("reports.search_logs") }}</label>
+      <input id="log-search" type="search" name="q" value="{{ reports.query }}" maxlength="100" placeholder="{{ t("reports.search_notes_foods_medicine_caregiver") }}">
+      <button type="submit" class="btn btn-small btn-secondary">{{ t("reports.search") }}</button>
+      {% if reports.query %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">{{ t("reports.clear") }}</a>{% endif %}
     </form>
     {% if reports.logs %}
     <ul class="log-list">
@@ -201,22 +199,22 @@
         <div class="log-copy">
           <strong>{{ event.title }}</strong>
           <span>{{ event.summary }}</span>
-          <small>{{ event.when_label }}{% if event.age_at and event.kind == 'milestone' %} · {{ event.age_at }} old{% endif %} · {{ event.caregiver }}</small>
+          <small>{{ event.when_label }}{% if event.age_at %} · {{ t("common.age_old", age=event.age_at) }}{% endif %} · {{ event.caregiver }}</small>
           {% if event.note %}<p>{{ event.note }}</p>{% endif %}
           {% if event.photo_id %}
           <a class="attachment-link" href="/attachments/{{ event.photo_id }}/photo" target="_blank" rel="noopener">
-            <img src="/attachments/{{ event.photo_id }}/photo" alt="Photo attachment" class="attachment-thumb" loading="lazy">
+            <img src="/attachments/{{ event.photo_id }}/photo" alt="{{ t("common.photo_attachment") }}" class="attachment-thumb" loading="lazy">
           </a>
           {% endif %}
         </div>
         {% if can_write %}
         <div class="log-actions">
           <form method="post" action="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}">
-            <button type="submit" class="icon-btn" aria-label="Log {{ event.title }} again"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
+            <button type="submit" class="icon-btn" aria-label="{{ t("common.log_title_again", title=event.title) }}"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
           </form>
-          <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next={{ reports.return_path_encoded }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="Edit {{ event.title }} log"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-          <form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-confirm="Delete this log?" hx-target="closest .log-row" hx-swap="outerHTML">
-            <button type="submit" class="icon-btn" aria-label="Delete {{ event.title }} log"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
+          <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next={{ reports.return_path_encoded }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="{{ t("common.edit_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
+          <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-target="closest .log-row" hx-swap="outerHTML">
+            <button type="submit" class="icon-btn" aria-label="{{ t("common.delete_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
           </form>
         </div>
         {% endif %}
@@ -224,25 +222,23 @@
       {% endfor %}
     </ul>
     {% elif reports.query %}
-    <p class="empty-note">No logs match your search on this day.</p>
+    <p class="empty-note">{{ t("reports.no_logs_match_your_search_on_this_day") }}</p>
     {% else %}
-    <p class="empty-note">No logs for this day.{% if can_write %} <a href="/app">Log something from Today</a>.{% endif %}</p>
+    <p class="empty-note">{{ t("reports.no_logs_for_this_day") }}{% if can_write %} <a href="/app">{{ t("reports.log_something_from_today") }}</a>.{% endif %}</p>
     {% endif %}
   </section>
 </div>
-<textarea id="report-summary-text" hidden readonly>{{ reports.summary_text }}</textarea>
-<span id="report-link" data-origin-path="/reports?date={{ reports.date_value }}" hidden></span>
 {% elif selected_child %}
 <div class="empty-card card">
-  <h2>Couldn't load this day</h2>
-  <p>Try refreshing the page.</p>
+  <h2>{{ t("reports.couldn_t_load_this_day") }}</h2>
+  <p>{{ t("common.try_refreshing_the_page") }}</p>
 </div>
 {% else %}
 <div class="empty-card card">
-  <span class="eyebrow">No child profile yet</span>
-  <h2>Add a child to see reports</h2>
-  <p>Once you log a sleep or a feed, the day timeline and weekly sleep chart appear here.</p>
-  {% if can_write %}<a class="btn btn-primary" href="/app">Add a child</a>{% endif %}
+  <span class="eyebrow">{{ t("common.no_child_profile_yet") }}</span>
+  <h2>{{ t("reports.add_a_child_to_see_reports") }}</h2>
+  <p>{{ t("reports.once_you_log_a_sleep_or_a_feed_the_day_timeline_and_weekly_sleep_6a732b") }}</p>
+  {% if can_write %}<a class="btn btn-primary" href="/app">{{ t("common.add_a_child") }}</a>{% endif %}
 </div>
 {% endif %}
 {% if print_requested %}
