@@ -527,6 +527,8 @@ pub struct ChildView {
     pub avatar_url: Option<String>,
     pub feed_interval_hours: String,
     pub feed_interval_label: String,
+    pub medicine_interval_hours: String,
+    pub medicine_interval_label: String,
     pub feed_goal_input: String,
     pub feed_goal_label: String,
 }
@@ -681,6 +683,12 @@ pub fn child_views(
                 .map(feed_interval_hours_input)
                 .unwrap_or_default(),
             feed_interval_label: feed_interval_label(child.feed_interval_minutes),
+            medicine_interval_hours: child
+                .medicine_interval_minutes
+                .filter(|m| *m > 0)
+                .map(medicine_interval_hours_input)
+                .unwrap_or_default(),
+            medicine_interval_label: medicine_interval_label(child.medicine_interval_minutes),
             feed_goal_input: feed_goal_input(child.feed_goal_ml, metric),
             feed_goal_label: feed_goal_label(child.feed_goal_ml, metric),
         })
@@ -722,6 +730,40 @@ pub fn feed_interval_label(minutes: Option<i64>) -> String {
             &[("every", format_minutes_short(m))],
         ),
         None => i18n::tr("domain.next_feed_reminder_off"),
+    }
+}
+
+pub fn parse_medicine_interval_hours(raw: &str) -> Result<Option<i64>, String> {
+    let value = raw.trim();
+    if value.is_empty() || value == "0" || value.eq_ignore_ascii_case("off") {
+        return Ok(None);
+    }
+    let hours: f64 = value.parse().map_err(|_| {
+        i18n::tr("domain.medicine_reminder_interval_must_be_a_number_of_hours_for_example_6")
+    })?;
+    if !hours.is_finite() || hours <= 0.0 {
+        return Ok(None);
+    }
+    let minutes = (hours * 60.0).round() as i64;
+    if !(60..=1440).contains(&minutes) {
+        return Err(i18n::tr(
+            "domain.choose_a_medicine_reminder_interval_between_1_and_24_hours_or_leave_it_off",
+        ));
+    }
+    Ok(Some(minutes))
+}
+
+pub fn medicine_interval_hours_input(minutes: i64) -> String {
+    trim_decimal(minutes as f64 / 60.0, 2)
+}
+
+pub fn medicine_interval_label(minutes: Option<i64>) -> String {
+    match minutes.filter(|m| *m > 0) {
+        Some(m) => i18n::trf(
+            "domain.next_medicine_reminder_every_every",
+            &[("every", format_minutes_short(m))],
+        ),
+        None => i18n::tr("domain.next_medicine_reminder_off"),
     }
 }
 
@@ -3546,6 +3588,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         let default = sleep_plan_form(&child, today);
         assert_eq!(default.status_label, "Using age-based default");
@@ -3594,6 +3637,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         assert_eq!(
             sleep_goal_line(&child, day, night).as_deref(),
@@ -3618,6 +3662,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         assert_eq!(
             sleep_goal_targets_line(&child).as_deref(),
@@ -3659,6 +3704,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: Some(591),
+            medicine_interval_minutes: None,
         };
         assert_eq!(
             feed_goal_line(&child, 118, false).as_deref(),
@@ -3666,6 +3712,7 @@ mod tests {
         );
         let no_goal = Child {
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
             ..child
         };
         assert_eq!(feed_goal_line(&no_goal, 118, false), None);
@@ -4633,6 +4680,29 @@ mod tests {
         assert_eq!(format_minutes_short(61), "1h 1m");
         assert_eq!(format_minutes_short(130), "2h 10m");
         assert_eq!(format_minutes_short(-5), "0m");
+    }
+
+    #[test]
+    fn medicine_interval_parse_label_and_schedule_math() {
+        assert_eq!(parse_medicine_interval_hours(""), Ok(None));
+        assert_eq!(parse_medicine_interval_hours("off"), Ok(None));
+        assert_eq!(parse_medicine_interval_hours("0"), Ok(None));
+        assert_eq!(parse_medicine_interval_hours("6"), Ok(Some(360)));
+        assert!(parse_medicine_interval_hours("0.5").is_err());
+        assert!(parse_medicine_interval_hours("25").is_err());
+        assert!(parse_medicine_interval_hours("abc").is_err());
+
+        assert_eq!(medicine_interval_hours_input(360), "6");
+        assert_eq!(medicine_interval_hours_input(90), "1.5");
+
+        // Scheduling math: due_at = last_dose_at + interval_minutes * 60.
+        let last_dose_at = 1_700_000_000i64;
+        let interval_minutes = parse_medicine_interval_hours("8").unwrap().unwrap();
+        let due_at = last_dose_at + interval_minutes * 60;
+        assert_eq!(due_at, last_dose_at + 8 * 3600);
+        assert!(due_at > last_dose_at);
+        assert_eq!(medicine_interval_label(Some(interval_minutes)), i18n::trf("domain.next_medicine_reminder_every_every", &[("every", format_minutes_short(interval_minutes))]));
+        assert_eq!(medicine_interval_label(None), i18n::tr("domain.next_medicine_reminder_off"));
     }
 
     #[test]

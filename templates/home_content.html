@@ -212,6 +212,7 @@
             <span class="today-label">{{ t("tracker.medicine") }}</span>
             <strong>{{ home.today.medicines }}</strong>
             <small>{{ home.today.medicines_hint }}</small>
+            {% if home.medicine_reminder_line %}<small class="feed-reminder{% if home.medicine_reminder_due %} is-due{% endif %}">{{ home.medicine_reminder_line }}</small>{% endif %}
           </div>
           {% endif %}
           {% if home.tracking.temperature %}
