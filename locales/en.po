@@ -744,6 +744,9 @@ msgstr "Avg naps / day"
 msgid "domain.avg_pumping"
 msgstr "Avg pumping"
 
+msgid "domain.pumping_volume_day"
+msgstr "Pumping volume / day"
+
 msgid "domain.avg_sleep_day"
 msgstr "Avg sleep / day"
 
