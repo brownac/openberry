@@ -892,6 +892,9 @@ pub(super) async fn edit_event_page(
         Ok(_) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Err(message) = ensure_kind_loggable(&user, &event.kind) {
+        return AppError::BadRequest(message).into_response();
+    }
     let offset = tz_offset(&headers);
     let next = return_path(query.next.as_deref(), &headers);
     let photo_id = db::get_event_photo(&conn, user.family_id, id)
@@ -941,6 +944,15 @@ pub(super) async fn update_event(
         Ok(_) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Err(message) = ensure_kind_loggable(&user, &existing.kind) {
+        if is_htmx(&headers) {
+            return match form_error_response(&state, "#edit-error", &message) {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+        return AppError::BadRequest(message).into_response();
+    }
     let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
