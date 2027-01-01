@@ -2970,6 +2970,15 @@ msgstr "Age: {age}"
 msgid "reports.bottle_amount"
 msgstr " · Bottle {amount}"
 
+msgid "reports.bottle_breakdown_item"
+msgstr "  - {label}: {count} ({volume})"
+
+msgid "reports.bottle_breakdown_item_no_volume"
+msgstr "  - {label}: {count}"
+
+msgid "reports.bottle_type_unspecified"
+msgstr "Unspecified"
+
 msgid "reports.child_date"
 msgstr "👶 {child} — {date}"
 
@@ -3330,6 +3339,12 @@ msgstr "Apply"
 
 msgid "reports_visit.avg_avg_day"
 msgstr "{avg} avg/day"
+
+msgid "reports_visit.bottle_breakdown_item"
+msgstr "{label}: {count} ({volume})"
+
+msgid "reports_visit.bottle_breakdown_item_no_volume"
+msgstr "{label}: {count}"
 
 msgid "reports_visit.avg_avg_day_longest_longest"
 msgstr "{avg} avg/day · longest {longest}"
