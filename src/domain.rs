@@ -1429,13 +1429,17 @@ pub fn event_duration_seconds(event: &Event) -> Option<i64> {
 
 /// Export a child's log history as CSV, oldest first, with local date/time
 /// and human-readable summaries alongside the UTC timestamps.
-pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
-    let mut out = i18n::tr(
-        "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5",
+pub fn events_csv(events: &[Event], offset: i32, metric: bool, birth_date: Option<&str>) -> String {
+    // Import/export format headers stay in English (not localized).
+    let mut out = String::from(
+        "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log",
     );
     out.push('\n');
     for event in events {
         let text = describe_event(event, metric, offset);
+        let age_at = birth_date
+            .map(|bd| age_at_label(bd, event.started_at, offset))
+            .unwrap_or_default();
         let fields = [
             local_date(event.started_at, offset)
                 .format("%Y-%m-%d")
@@ -1451,6 +1455,7 @@ pub fn events_csv(events: &[Event], offset: i32, metric: bool) -> String {
             event_duration_seconds(event)
                 .map(|secs| secs.to_string())
                 .unwrap_or_default(),
+            age_at,
         ];
         let line = fields
             .iter()
@@ -2929,6 +2934,39 @@ pub fn build_insight_cards(
         )
     };
 
+    let week_nursing: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "nursing"
+                && event.started_at >= week_start
+                && event.started_at < week_end
+        })
+        .collect();
+    let (avg_nursing_time_day, avg_nursing_time_day_hint, avg_nursing_session, avg_nursing_session_hint) =
+        if week_nursing.is_empty() {
+            (
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_nursing_sessions"),
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_nursing_sessions"),
+            )
+        } else {
+            let total_minutes: i64 = week_nursing
+                .iter()
+                .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+                .sum();
+            let per_day_secs = (total_minutes as f64 / days as f64 * 60.0).round() as i64;
+            let avg_session_secs = (total_minutes as f64 / week_nursing.len() as f64 * 60.0).round() as i64;
+            let session_hint = i18n::trn("domain.count_nursing_session_total_minutes", week_nursing.len() as i64)
+                .replace("{minutes}", &total_minutes.to_string());
+            (
+                format_duration_short(per_day_secs),
+                i18n::tr("common.last_7_days"),
+                format_duration_short(avg_session_secs),
+                session_hint,
+            )
+        };
+
     let week_bottles: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -2938,14 +2976,20 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let (avg_bottle, bottle_hint) = if week_bottles.is_empty() {
-        (i18n::tr("domain.text_4"), i18n::tr("domain.no_bottle_feeds"))
+    let (avg_bottle, bottle_hint, avg_bottle_volume_day, avg_bottle_volume_day_hint) = if week_bottles.is_empty() {
+        (
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.no_bottle_feeds"),
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.no_bottle_feeds"),
+        )
     } else {
         let total_ml: i64 = week_bottles.iter().filter_map(|event| event.amount_ml).sum();
         let avg = volume_ml_text((total_ml as f64 / week_bottles.len() as f64).round() as i64, metric);
         let hint = i18n::trn("domain.count_bottle_feed_total_total", week_bottles.len() as i64, )
         .replace("{total}", &volume_ml_text(total_ml, metric));
-        (avg, hint)
+        let per_day = volume_ml_text((total_ml as f64 / days as f64).round() as i64, metric);
+        (avg, hint, per_day, i18n::tr("common.last_7_days"))
     };
 
     let week_pumping: Vec<&Event> = events
@@ -2957,18 +3001,25 @@ pub fn build_insight_cards(
                 && event.amount_ml.is_some()
         })
         .collect();
-    let (avg_pumping, pumping_hint) = if week_pumping.is_empty() {
-        (i18n::tr("domain.text_4"), i18n::tr("domain.no_pumping_sessions"))
-    } else {
-        let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
-        let avg = volume_ml_text(
-            (total_ml as f64 / week_pumping.len() as f64).round() as i64,
-            metric,
-        );
-        let hint = i18n::trn("domain.count_pumping_session_total_total", week_pumping.len() as i64, )
-        .replace("{total}", &volume_ml_text(total_ml, metric));
-        (avg, hint)
-    };
+    let (avg_pumping, pumping_hint, avg_pumping_volume_day, avg_pumping_volume_day_hint) =
+        if week_pumping.is_empty() {
+            (
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_pumping_sessions"),
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_pumping_sessions"),
+            )
+        } else {
+            let total_ml: i64 = week_pumping.iter().filter_map(|event| event.amount_ml).sum();
+            let avg = volume_ml_text(
+                (total_ml as f64 / week_pumping.len() as f64).round() as i64,
+                metric,
+            );
+            let hint = i18n::trn("domain.count_pumping_session_total_total", week_pumping.len() as i64, )
+            .replace("{total}", &volume_ml_text(total_ml, metric));
+            let per_day = volume_ml_text((total_ml as f64 / days as f64).round() as i64, metric);
+            (avg, hint, per_day, i18n::tr("common.last_7_days"))
+        };
 
     let week_diapers: Vec<&Event> = events
         .iter()
@@ -2986,6 +3037,25 @@ pub fn build_insight_cards(
         .iter()
         .filter(|event| matches!(event.subtype.as_deref(), Some("dirty") | Some("both")))
         .count();
+    let mut week_diaper_times: Vec<i64> = week_diapers.iter().map(|event| event.started_at).collect();
+    week_diaper_times.sort_unstable();
+    let (avg_diaper_interval, avg_diaper_interval_hint) = if week_diaper_times.len() < 2 {
+        (
+            i18n::tr("domain.text_4"),
+            i18n::tr("domain.need_2_diaper_changes_to_measure"),
+        )
+    } else {
+        let gaps: Vec<i64> = week_diaper_times
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).max(0))
+            .collect();
+        let avg_gap = gaps.iter().sum::<i64>() / gaps.len() as i64;
+        (
+            format_duration_short(avg_gap),
+            i18n::trn("domain.count_interval_across_diaper_changes_changes", gaps.len() as i64)
+                .replace("{changes}", &week_diaper_times.len().to_string()),
+        )
+    };
 
     let total_logs = events
         .iter()
@@ -3065,11 +3135,28 @@ pub fn build_insight_cards(
             hint: avg_feed_interval_hint,
         });
     }
+    if tracking.nursing {
+        cards.push(InsightCard {
+            label: i18n::tr("domain.nursing_time_day"),
+            value: avg_nursing_time_day,
+            hint: avg_nursing_time_day_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.avg_nursing_session"),
+            value: avg_nursing_session,
+            hint: avg_nursing_session_hint,
+        });
+    }
     if tracking.bottle {
         cards.push(InsightCard {
             label: i18n::tr("domain.avg_bottle"),
             value: avg_bottle,
             hint: bottle_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.bottle_volume_day"),
+            value: avg_bottle_volume_day,
+            hint: avg_bottle_volume_day_hint,
         });
     }
     if tracking.pumping {
@@ -3077,6 +3164,11 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.avg_pumping"),
             value: avg_pumping,
             hint: pumping_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.pumping_volume_day"),
+            value: avg_pumping_volume_day,
+            hint: avg_pumping_volume_day_hint,
         });
     }
     if tracking.diaper {
@@ -3091,6 +3183,11 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.diapers_day"),
             value: format!("{avg_diapers:.1}"),
             hint: diaper_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.avg_diaper_interval"),
+            value: avg_diaper_interval,
+            hint: avg_diaper_interval_hint,
         });
     }
     if tracking.solids {
@@ -3230,7 +3327,7 @@ mod tests {
     }
 
     #[test]
-    fn events_csv_includes_duration_column() {
+    fn events_csv_includes_duration_and_age_columns() {
         let events = vec![Event {
             id: 1,
             kind: "sleep".to_string(),
@@ -3240,14 +3337,15 @@ mod tests {
             created_by_name: "Alex".to_string(),
             ..Default::default()
         }];
-        let csv = events_csv(&events, 0, true);
+        let csv = events_csv(&events, 0, true, Some("1969-12-18"));
         let mut lines = csv.lines();
         assert_eq!(
             lines.next().unwrap(),
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
         );
         let row = lines.next().unwrap();
-        assert!(row.ends_with(",3600"), "row should end with duration: {row}");
+        assert!(row.contains(",3600,"), "row should include duration: {row}");
+        assert!(row.contains("2 wk old"), "row should include age: {row}");
         assert!(row.contains("nap"));
     }
 
@@ -3644,7 +3742,7 @@ mod tests {
         let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
         let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
         let labels: Vec<&str> = cards.iter().map(|card| card.label.as_str()).collect();
-        assert_eq!(labels, vec!["Diapers / day", "Logs this week"]);
+        assert_eq!(labels, vec!["Diapers / day", "Avg diaper interval", "Logs this week"]);
     }
 
     #[test]
@@ -3661,6 +3759,74 @@ mod tests {
         let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
         let diaper = cards.iter().find(|card| card.label == "Diapers / day").unwrap();
         assert_eq!(diaper.hint, "3 changes · 2 wet · 2 dirty");
+    }
+
+    #[test]
+    fn insight_cards_show_avg_diaper_interval() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        // 3 changes, 2h apart => avg interval 2h
+        let events = vec![
+            Event { id: 1, kind: "diaper".to_string(), started_at: start + 3600, subtype: Some("wet".to_string()), ..Default::default() },
+            Event { id: 2, kind: "diaper".to_string(), started_at: start + 3600 + 2 * 3600, subtype: Some("dirty".to_string()), ..Default::default() },
+            Event { id: 3, kind: "diaper".to_string(), started_at: start + 3600 + 4 * 3600, subtype: Some("wet".to_string()), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let interval = cards.iter().find(|card| card.label == "Avg diaper interval").unwrap();
+        assert_eq!(interval.value, "2h");
+        assert_eq!(interval.hint, "2 intervals across 3 diaper changes");
+    }
+
+    #[test]
+    fn insight_cards_avg_diaper_interval_needs_two_changes() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        let events = vec![
+            Event { id: 1, kind: "diaper".to_string(), started_at: start + 3600, subtype: Some("wet".to_string()), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["diaper".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let interval = cards.iter().find(|card| card.label == "Avg diaper interval").unwrap();
+        assert_eq!(interval.value, "—");
+        assert_eq!(interval.hint, "Need 2+ diaper changes to measure");
+    }
+
+    #[test]
+    fn insight_cards_show_nursing_time_and_avg_session() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        let events = vec![
+            Event { id: 1, kind: "nursing".to_string(), started_at: start + 3600, left_minutes: Some(10), right_minutes: Some(5), ..Default::default() },
+            Event { id: 2, kind: "nursing".to_string(), started_at: start + 7200, left_minutes: Some(15), right_minutes: Some(0), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let per_day = cards.iter().find(|card| card.label == "Nursing / day").unwrap();
+        // 30 min total over 7 days = 4.285.. min/day => 4m
+        assert_eq!(per_day.value, "4m");
+        assert_eq!(per_day.hint, "Last 7 days");
+        let avg_session = cards.iter().find(|card| card.label == "Avg nursing session").unwrap();
+        // 30 min / 2 sessions = 15m
+        assert_eq!(avg_session.value, "15m");
+        assert_eq!(avg_session.hint, "2 nursing sessions · 30 min total");
+    }
+
+    #[test]
+    fn insight_cards_nursing_needs_sessions() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
+        let per_day = cards.iter().find(|card| card.label == "Nursing / day").unwrap();
+        assert_eq!(per_day.value, "—");
+        assert_eq!(per_day.hint, "No nursing sessions");
+        let avg_session = cards.iter().find(|card| card.label == "Avg nursing session").unwrap();
+        assert_eq!(avg_session.value, "—");
+        assert_eq!(avg_session.hint, "No nursing sessions");
     }
 
     #[test]
@@ -3776,6 +3942,29 @@ mod tests {
     }
 
     #[test]
+    fn insight_cards_include_bottle_volume_per_day() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let day = |d: u32| parse_local_datetime(&format!("2026-12-{d:02}T09:00"), 0).unwrap();
+        let events = vec![
+            Event { id: 1, kind: "bottle".to_string(), started_at: day(17), amount_ml: Some(120), ..Default::default() },
+            Event { id: 2, kind: "bottle".to_string(), started_at: day(16), amount_ml: Some(90), ..Default::default() },
+            // No amount logged: should not affect totals.
+            Event { id: 3, kind: "bottle".to_string(), started_at: day(15), amount_ml: None, ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, true, &flags, 0);
+        let per_day = cards
+            .iter()
+            .find(|card| card.label == "Bottle volume / day")
+            .expect("bottle volume per day card");
+        assert_eq!(per_day.value, "30 ml"); // (120+90)/7 = 30 ml/day
+        assert_eq!(per_day.hint, "Last 7 days");
+        let avg = cards.iter().find(|card| card.label == "Avg bottle").expect("avg bottle");
+        assert_eq!(avg.value, "105 ml");
+    }
+
+    #[test]
     fn insight_cards_include_feeds_per_day() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
         let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
@@ -3859,27 +4048,27 @@ mod tests {
             created_by_name: "Sam".to_string(),
             ..Default::default()
         };
-        let csv = events_csv(&[event], 300, true);
+        let csv = events_csv(&[event], 300, true, None);
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(
             lines[0],
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
         );
         assert!(lines[1].starts_with("2026-12-17,9:30 AM,bottle,Bottle,120 ml,"));
         // The quoted note keeps its comma, doubled quotes and newline.
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n\
-             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,,\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log\n\
+             2026-12-17,9:30 AM,bottle,Bottle,120 ml,\"drank \"\"all\"\", then burped\nwell\",Sam,2026-12-17T14:30:00Z,,,\n"
         );
     }
 
     #[test]
     fn csv_export_has_only_a_header_with_no_events() {
-        let csv = events_csv(&[], 0, false);
+        let csv = events_csv(&[], 0, false, None);
         assert_eq!(
             csv,
-            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)\n"
+            "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log\n"
         );
     }
 

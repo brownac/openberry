@@ -34,7 +34,7 @@
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-toast);
-  max-width: calc(100% - var(--space-2xl));
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   background: var(--color-inverse-surface);
@@ -43,14 +43,14 @@
   font-weight: var(--weight-bold);
   text-align: center;
   box-shadow: var(--shadow-toast);
-  opacity: 0;
+  opacity: var(--opacity-hidden);
   pointer-events: none;
   transform: translate(-50%, var(--space-md));
   transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
 }
 
 .toast.is-visible {
-  opacity: 1;
+  opacity: var(--opacity-visible);
   transform: translate(-50%, 0);
 }
 

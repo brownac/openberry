@@ -684,11 +684,15 @@ pub fn deletion_scope(remaining_members: i64) -> DeletionScope {
 /// When other caregivers remain in the family, their logs stay and only this
 /// user's account, sessions, connected apps and push devices are removed.
 /// When this is the last caregiver, the whole family and all its data go.
+///
+/// Returns the actual deletion scope and, for a family deletion, the stored
+/// attachment file names that must be removed from disk after the database
+/// delete succeeds.
 pub async fn delete_account(
     db: &Db,
     user: &CurrentUser,
     password: &str,
-) -> Result<(), String> {
+) -> Result<(DeletionScope, Vec<String>), String> {
     validate_account_delete(password)?;
     let conn = db.conn().map_err(|err| {
         tracing::error!(error = %err, "database connection failed");
@@ -720,12 +724,19 @@ pub async fn delete_account(
         None => 0,
     };
 
-    match deletion_scope(remaining) {
+    let scope = deletion_scope(remaining);
+    match scope {
         DeletionScope::AccountOnly => {
             let fallback = replacement_member_id(&conn, user.family_id, user.id).await?;
             delete_user_account_rows(&conn, user.id, fallback).await?;
+            Ok((scope, Vec::new()))
         }
         DeletionScope::Family => {
+            // Collect file names before deleting rows so the caller can remove
+            // them from disk only after a successful family delete.
+            let photo_files = crate::db::list_family_attachment_names(&conn, user.family_id)
+                .await
+                .map_err(internal_user_error)?;
             let family_members = "SELECT id FROM users WHERE family_id = ?1";
             let statements = [
                 "DELETE FROM push_deliveries WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE family_id = ?1)",
@@ -767,9 +778,9 @@ pub async fn delete_account(
                     .await
                     .map_err(internal_user_error)?;
             }
+            Ok((scope, photo_files))
         }
     }
-    Ok(())
 }
 
 async fn replacement_member_id(
@@ -1126,7 +1137,9 @@ mod tests {
         ).await.unwrap();
 
         let user = load_user_by_id_conn(&conn, user_id).await.unwrap().unwrap();
-        delete_account(&db, &user, "password123").await.unwrap();
+        let (scope, photo_files) = delete_account(&db, &user, "password123").await.unwrap();
+        assert_eq!(scope, DeletionScope::Family);
+        assert!(photo_files.is_empty());
 
         let mut rows = conn.query("SELECT COUNT(*) FROM backup_previews WHERE family_id = ?1", [family_id]).await.unwrap();
         let backup_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
@@ -1225,7 +1238,9 @@ mod tests {
         ).await.unwrap();
 
         let editor = load_user_by_id_conn(&conn, editor_id).await.unwrap().unwrap();
-        delete_account(&db, &editor, "password123").await.unwrap();
+        let (scope, photo_files) = delete_account(&db, &editor, "password123").await.unwrap();
+        assert_eq!(scope, DeletionScope::AccountOnly);
+        assert!(photo_files.is_empty());
 
         let mut rows = conn.query("SELECT COUNT(*) FROM users WHERE id = ?1", [editor_id]).await.unwrap();
         let user_count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();

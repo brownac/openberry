@@ -89,6 +89,14 @@ pub(super) fn error_redirect(_state: &AppState, headers: &HeaderMap, location: &
     }
 }
 
+pub(super) fn require_write(user: &CurrentUser) -> Result<(), AppError> {
+    if user.can_write() {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(i18n::tr("common.read_only_access")))
+    }
+}
+
 pub(super) fn trigger(toast: &str, close_dialogs: bool) -> String {
     let toast = serde_json::to_string(toast).unwrap_or_else(|_| serde_json::to_string(&i18n::tr("events.logged_default")).unwrap_or_else(|_| "\"Saved.\"".to_string()));
     if close_dialogs {
@@ -206,6 +214,24 @@ pub(super) fn tracker_off_message(kind: &str) -> String {
 mod tests {
     use super::path_from_url;
 
+    use crate::auth::{CurrentUser, ROLE_EDITOR, ROLE_OWNER, ROLE_VIEWER};
+
+    fn user_with_role(role: &str) -> CurrentUser {
+        CurrentUser {
+            id: 1,
+            family_id: 1,
+            name: "A".into(),
+            email: "a@b.c".into(),
+            role: role.into(),
+            family_name: "F".into(),
+            invite_code: "X".into(),
+            units: "metric".into(),
+            tracked_kinds: vec![],
+            day_start_hour: 0,
+            initial: "A".into(),
+        }
+    }
+
     #[test]
     fn path_from_url_rejects_off_site_paths() {
         assert_eq!(
@@ -215,5 +241,12 @@ mod tests {
         assert_eq!(path_from_url("//evil.com/app"), None);
         assert_eq!(path_from_url("https://baby.example/\\evil.com"), None);
         assert_eq!(path_from_url("/app\nSet-Cookie: x=1"), None);
+    }
+
+    #[test]
+    fn require_write_rejects_view_only_role() {
+        assert!(super::require_write(&user_with_role(ROLE_VIEWER)).is_err());
+        assert!(super::require_write(&user_with_role(ROLE_EDITOR)).is_ok());
+        assert!(super::require_write(&user_with_role(ROLE_OWNER)).is_ok());
     }
 }

@@ -28,7 +28,7 @@
   font-weight: var(--weight-bold);
   white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
+  opacity: var(--opacity-hidden);
   transform: translate3d(-50%, var(--pull-refresh-offset), 0);
   transition: transform var(--duration-base) var(--ease-standard), opacity var(--duration-base) var(--ease-standard);
 }
@@ -38,7 +38,7 @@
 }
 
 .pull-refresh.is-visible {
-  opacity: 1;
+  opacity: var(--opacity-visible);
   transform: translate3d(-50%, 0, 0);
 }
 

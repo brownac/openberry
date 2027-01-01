@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">{{ t("common.insights") }}</span>
     <h1>{{ t("common.last_7_days") }}</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · {{ t("insights.last_7_days") }}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ insights.age_label }} · {{ t("insights.last_7_days") }}{% if insights.day_window_label %} · {{ t("common.day_window_window", window=insights.day_window_label) }}{% endif %}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary btn-small" href="/reports/export#insights-share">{{ t("common.export_and_share") }}</a>
@@ -14,7 +14,7 @@
 </div>
 
 {% if insights.cards %}
-<section class="stat-grid" aria-label="{{ t("insights.weekly_averages") }}">
+<section class="summary-grid" aria-label="{{ t("insights.weekly_averages") }}">
   {% for card in insights.cards %}
   <div class="stat-card">
     <span class="today-label">{{ card.label }}</span>

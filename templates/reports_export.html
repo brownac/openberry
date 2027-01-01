@@ -6,14 +6,30 @@
   <div>
     <span class="eyebrow">{{ t("common.reports") }}</span>
     <h1>{{ t("common.export_and_share") }}</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.date_label }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %} · {{ tn("reports.count_event", reports.total_logs) }}</p>
   </div>
   <div class="page-actions">
-    {% if not reports.is_today %}
-    <a class="btn btn-secondary btn-small" href="/reports/export">{{ t("common.jump_to_today") }}</a>
-    {% endif %}
     <a class="btn btn-secondary btn-small" href="/reports?date={{ reports.date_value }}">{{ t("common.back_to_day") }}</a>
   </div>
+</div>
+<div class="date-nav">
+  <div class="date-nav-controls">
+    <a class="icon-btn" href="/reports/export?date={{ reports.prev_date }}" aria-label="{{ t("reports.previous_day") }}">‹</a>
+    <span class="date-pill">{{ reports.date_label }}</span>
+    {% if reports.next_disabled %}
+    <span class="icon-btn is-disabled" aria-hidden="true">›</span>
+    {% else %}
+    <a class="icon-btn" href="/reports/export?date={{ reports.next_date }}" aria-label="{{ t("reports.next_day") }}">›</a>
+    {% endif %}
+  </div>
+  <form class="date-jump" method="get" action="/reports/export" aria-label="{{ t("reports.jump_to_date") }}">
+    <label class="sr-only" for="export-date">{{ t("reports.jump_to_date") }}</label>
+    <input id="export-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
+    <button type="submit" class="btn btn-secondary btn-small">{{ t("reports.go") }}</button>
+  </form>
+  {% if not reports.is_today %}
+  <a href="/reports/export" class="text-link">{{ t("common.jump_to_today") }}</a>
+  {% endif %}
 </div>
 
 <section class="card">
@@ -87,6 +103,8 @@
     <a class="btn btn-secondary btn-small" href="/export.json?days=30" download>{{ t("reports_export.last_30_days_json") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.csv?days=90" download>{{ t("reports_export.last_90_days_csv") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.json?days=90" download>{{ t("reports_export.last_90_days_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.csv?days=365" download>{{ t("reports_export.last_365_days_csv") }}</a>
+    <a class="btn btn-secondary btn-small" href="/export.json?days=365" download>{{ t("reports_export.last_365_days_json") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.csv" download>{{ t("reports_export.all_logs_csv") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.json" download>{{ t("reports_export.all_logs_json") }}</a>
   </div>

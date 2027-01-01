@@ -2,6 +2,22 @@
   const DELAY_MS = 5000;
   let pending = null;
 
+  function i18n(key, fallback) {
+    try {
+      const catalog = window.__OPENBERRY_I18N__ || {};
+      const messages = catalog.messages || {};
+      const fb = catalog.fallback || {};
+      const pick = (entry) => {
+        if (typeof entry === 'string' && entry) return entry;
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0]) return entry[0];
+        return '';
+      };
+      return pick(messages[key]) || pick(fb[key]) || fallback || key;
+    } catch (_) {
+      return fallback || key;
+    }
+  }
+
   function escapeHtml(value) {
     return String(value)
       .replace(/&/g, '&amp;')
@@ -22,7 +38,8 @@
     bar.setAttribute('aria-atomic', 'true');
     bar.innerHTML =
       '<span class="undo-delete-message"></span>' +
-      '<button type="button" class="btn btn-ghost btn-small undo-delete-btn">Undo</button>';
+      '<button type="button" class="btn btn-ghost btn-small undo-delete-btn"></button>';
+    bar.querySelector('.undo-delete-btn').textContent = i18n('ui.undo', 'Undo');
     document.body.appendChild(bar);
     bar.querySelector('.undo-delete-btn').addEventListener('click', () => {
       if (pending) cancelPending(pending, true);
@@ -118,11 +135,12 @@
     }
     setPendingVisual(entry.form, false);
     hideBar();
+    const cancelledMessage = i18n('ui.delete_cancelled', 'Delete cancelled.');
     if (announce && typeof window.hbToast === 'function') {
-      window.hbToast('Delete cancelled.');
+      window.hbToast(cancelledMessage);
     } else if (announce) {
       const bar = ensureBar();
-      bar.querySelector('.undo-delete-message').textContent = 'Delete cancelled.';
+      bar.querySelector('.undo-delete-message').textContent = cancelledMessage;
       bar.hidden = false;
       bar.classList.add('is-visible');
       window.setTimeout(hideBar, 1800);
@@ -140,7 +158,7 @@
     const entry = { form: form, timer: 0 };
     pending = entry;
     setPendingVisual(form, true);
-    showBar('Log will be deleted in 5 seconds.');
+    showBar(i18n('ui.log_will_be_deleted_in_5_seconds', 'Log will be deleted in 5 seconds.'));
     entry.timer = window.setTimeout(() => {
       commitPending(entry);
     }, DELAY_MS);
