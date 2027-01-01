@@ -32,7 +32,7 @@
   {% endif %}
 </div>
 
-{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature %}
+{% if reports.tracking.sleep or reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.temperature or reports.tracking.vaccination %}
 <section class="summary-grid" aria-label="{{ t("reports.day_totals") }}">
   {% if reports.tracking.sleep %}
   <div class="summary-card" id="sleep-summary">
@@ -48,6 +48,13 @@
     <strong>{{ reports.summary.feeds }}</strong>
     <small>{{ reports.summary.feeds_hint }}</small>
     {% if reports.feed_goal_line %}<small class="feed-goal-line">{{ reports.feed_goal_line }}</small>{% endif %}
+    {% if reports.tracking.bottle and reports.bottle_breakdown | length > 0 %}
+    <small class="visit-bottle-breakdown">
+      {% for row in reports.bottle_breakdown %}
+      <span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %}<br>{% endif %}
+      {% endfor %}
+    </small>
+    {% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.diaper %}
@@ -76,6 +83,13 @@
     <span class="today-label">{{ t("tracker.medicine") }}</span>
     <strong>{{ reports.summary.medicines }}</strong>
     <small>{{ reports.summary.medicines_hint }}</small>
+  </div>
+  {% endif %}
+  {% if reports.tracking.vaccination %}
+  <div class="summary-card">
+    <span class="today-label">{{ t("tracker.vaccination") }}</span>
+    <strong>{{ reports.summary.vaccinations }}</strong>
+    <small>{{ reports.summary.vaccinations_hint }}</small>
   </div>
   {% endif %}
   {% if reports.tracking.temperature %}
@@ -152,7 +166,7 @@
       </div>
       {% endfor %}
     </div>
-    {% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
+    {% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.vaccination %}
     <p class="week-totals">
       {{ t("reports.this_week_2") }}
       {% if reports.tracking.feeds %}<span>{{ tn("reports.count_feed_avg", reports.week_feeds_total, avg=reports.week_feeds_avg) }}</span>{% if reports.tracking.nursing %}<span aria-hidden="true">·</span><span>{{ t("reports.count_nursed", count=reports.week_nursing_total) }}</span>{% endif %}{% if reports.tracking.bottle %}<span aria-hidden="true">·</span>{% if reports.week_bottle_volume %}<span>{{ tn("reports.count_bottled_volume", reports.week_bottle_count, volume=reports.week_bottle_volume) }}</span>{% else %}<span>{{ tn("reports.count_bottled", reports.week_bottle_count) }}</span>{% endif %}{% endif %}{% endif %}
@@ -160,10 +174,11 @@
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_pumping_volume %}<span>{{ tn("reports.count_pumping_session_volume", reports.week_pumping_total, volume=reports.week_pumping_volume) }}</span>{% else %}<span>{{ tn("reports.count_pumping_session", reports.week_pumping_total) }}</span>{% endif %}{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_solid_avg", reports.week_solids_total, avg=reports.week_solids_avg) }}</span>{% endif %}
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose_avg", reports.week_medicines_total, avg=reports.week_medicines_avg) }}</span>{% endif %}
+      {% if reports.tracking.vaccination %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_vaccination_avg", reports.week_vaccinations_total, avg=reports.week_vaccinations_avg) }}</span>{% endif %}
     </p>
     {% endif %}
   </section>
-  {% elif reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}
+  {% elif reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.vaccination %}
   <section class="card week-card">
     <div class="card-head">
       <h2>{{ t("reports.this_week") }}</h2>
@@ -175,6 +190,7 @@
       {% if reports.tracking.pumping %}{% if reports.tracking.feeds or reports.tracking.diaper %}<span aria-hidden="true">·</span>{% endif %}{% if reports.week_pumping_volume %}<span>{{ tn("reports.count_pumping_session_volume", reports.week_pumping_total, volume=reports.week_pumping_volume) }}</span>{% else %}<span>{{ tn("reports.count_pumping_session", reports.week_pumping_total) }}</span>{% endif %}{% endif %}
       {% if reports.tracking.solids %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_solid_avg", reports.week_solids_total, avg=reports.week_solids_avg) }}</span>{% endif %}
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose_avg", reports.week_medicines_total, avg=reports.week_medicines_avg) }}</span>{% endif %}
+      {% if reports.tracking.vaccination %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_vaccination_avg", reports.week_vaccinations_total, avg=reports.week_vaccinations_avg) }}</span>{% endif %}
     </p>
   </section>
   {% endif %}

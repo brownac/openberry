@@ -123,6 +123,7 @@ fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
                 "growth" => "settings.tracker_growth_description",
                 "medicine" => "settings.tracker_medicine_description",
                 "temperature" => "settings.tracker_temperature_description",
+                "vaccination" => "settings.tracker_vaccination_description",
                 "milestone" => "settings.tracker_milestone_description",
                 _ => "",
             });
@@ -347,6 +348,7 @@ pub(super) struct ChildEditForm {
     sleep_goal_night_hours: Option<String>,
     wake_window_override_minutes: Option<String>,
     feed_interval_hours: Option<String>,
+    medicine_interval_hours: Option<String>,
     feed_goal: Option<String>,
     sex: Option<String>,
     avatar_data_url: Option<String>,
@@ -496,6 +498,32 @@ pub(super) async fn update_child(
         }
     };
     // A missing field keeps the saved value; an empty field clears it.
+    let medicine_interval_hours = form.medicine_interval_hours.unwrap_or_else(|| {
+        existing
+            .medicine_interval_minutes
+            .filter(|m| *m > 0)
+            .map(domain::medicine_interval_hours_input)
+            .unwrap_or_default()
+    });
+    let medicine_interval_minutes = match domain::parse_medicine_interval_hours(&medicine_interval_hours) {
+        Ok(value) => value,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+    };
+    // A missing field keeps the saved value; an empty field clears it.
     let feed_goal_raw = form
         .feed_goal
         .unwrap_or_else(|| domain::feed_goal_input(existing.feed_goal_ml, user.is_metric()));
@@ -585,6 +613,11 @@ pub(super) async fn update_child(
         Ok(true) => {}
     }
     match db::update_child_feed_interval(&conn, user.family_id, child_id, feed_interval_minutes).await {
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+        Ok(true) => {}
+    }
+    match db::update_child_medicine_interval(&conn, user.family_id, child_id, medicine_interval_minutes).await {
         Ok(false) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
         Ok(true) => {}

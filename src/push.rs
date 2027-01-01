@@ -23,6 +23,7 @@ pub const SOURCE_REMINDER: &str = "reminder";
 pub const KIND_REMINDER: &str = "reminder";
 pub const ACTION_REMINDER_FEED: &str = "feed";
 pub const ACTION_REMINDER_SLEEP: &str = "sleep";
+pub const ACTION_REMINDER_MEDICINE: &str = "medicine";
 pub const ACTION_DAILY_RECAP: &str = "daily_recap";
 
 pub const ACTION_STARTED: &str = "started";
@@ -1623,6 +1624,13 @@ fn action_text(
                 i18n::tr("push.medicine_logged")
             }
         }
+        "vaccination" => {
+            if details && free_text {
+                described.summary
+            } else {
+                i18n::tr("push.vaccination_logged")
+            }
+        }
         "temperature" => {
             if details {
                 described.summary
@@ -1677,6 +1685,7 @@ pub fn render_notification(
         let body = snapshot.label.clone().unwrap_or_else(|| match action {
             ACTION_REMINDER_FEED => i18n::tr("push.time_for_a_feed"),
             ACTION_REMINDER_SLEEP => i18n::tr("push.wake_window_is_open"),
+            ACTION_REMINDER_MEDICINE => i18n::tr("push.time_for_medicine"),
             _ => i18n::tr("push.reminder_from_openberry"),
         });
         return (title, body);
@@ -1697,7 +1706,7 @@ pub fn render_notification(
     let free_text = details && subscription.show_free_text;
     let mut text = action_text(snapshot, action, details, free_text, metric);
 
-    if matches!(action, ACTION_UPDATED | ACTION_DELETED) && !matches!(snapshot.kind.as_str(), "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth" | "medicine" | "temperature" | "milestone" | "activity") {
+    if matches!(action, ACTION_UPDATED | ACTION_DELETED) && !matches!(snapshot.kind.as_str(), "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth" | "medicine" | "vaccination" | "temperature" | "milestone" | "activity") {
         // action_text already handled the generic wording.
     } else if action == ACTION_UPDATED {
         text = i18n::trf("push.updated_text", &[("text", text)]);

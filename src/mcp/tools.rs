@@ -107,6 +107,7 @@ const WRITE_TOOLS: &[&str] = &[
     "log_solids",
     "log_growth",
     "log_medicine",
+    "log_vaccination",
     "log_temperature",
     "log_milestone",
     "log_activity",
@@ -276,7 +277,7 @@ pub fn tool_definitions() -> Vec<Value> {
             schema(
                 json!({
                     "child_id": child_prop(),
-                    "kind": { "type": "string", "description": "sleep, nursing, bottle, diaper, pumping, solids, growth, medicine, temperature, milestone or activity." },
+                    "kind": { "type": "string", "description": "sleep, nursing, bottle, diaper, pumping, solids, growth, medicine, vaccination, temperature, milestone or activity." },
                     "from": { "type": "string", "description": "Earliest started_at (RFC 3339 or epoch seconds), inclusive." },
                     "to": { "type": "string", "description": "Latest started_at (RFC 3339 or epoch seconds), exclusive." },
                     "utc_offset_minutes": utc_offset_prop(),
@@ -506,6 +507,22 @@ pub fn tool_definitions() -> Vec<Value> {
             false,
         ),
         tool(
+            "log_vaccination",
+            "Log a vaccination with name and optional notes.",
+            schema(
+                json!({
+                    "child_id": child_prop(),
+                    "started_at": started_prop(),
+                    "label": { "type": "string", "description": "Vaccine name, e.g. 'DTaP' (max 80 characters)." },
+                    "note": note_prop(),
+                    "utc_offset_minutes": utc_offset_prop(),
+                }),
+                &["started_at", "label"],
+            ),
+            false,
+            false,
+        ),
+        tool(
             "log_temperature",
             "Log a temperature reading in degrees Celsius.",
             schema(
@@ -687,7 +704,7 @@ pub fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             "update_tracked_kinds",
-            "Replace the family's tracked log kinds. Kinds: sleep, nursing, bottle, diaper, pumping, solids, growth, medicine, temperature, milestone. Turning sleep or nursing off cancels running timers; existing logs are kept.",
+            "Replace the family's tracked log kinds. Kinds: sleep, nursing, bottle, diaper, pumping, solids, growth, medicine, vaccination, temperature, milestone. Turning sleep or nursing off cancels running timers; existing logs are kept.",
             schema(
                 json!({
                     "kinds": {
@@ -1154,6 +1171,14 @@ fn build_validated(
                     .ok_or_else(|| "label (medicine name) is required.".to_string())?,
             );
             out.dose = clean_label(input.dose.as_deref(), "Dose", 80)?;
+        }
+        "vaccination" => {
+            check_at(input.started_at)?;
+            out.started_at = input.started_at;
+            out.label = Some(
+                clean_label(input.label.as_deref(), "Vaccine name", 80)?
+                    .ok_or_else(|| "label (vaccine name) is required.".to_string())?,
+            );
         }
         "temperature" => {
             check_at(input.started_at)?;
@@ -1632,6 +1657,7 @@ pub async fn call_tool(
                         | "solids"
                         | "growth"
                         | "medicine"
+                        | "vaccination"
                         | "temperature"
                         | "milestone"
                         | "activity"
@@ -1708,6 +1734,7 @@ pub async fn call_tool(
                     | "solids"
                     | "growth"
                     | "medicine"
+                    | "vaccination"
                     | "temperature"
                     | "milestone"
                     | "activity"
@@ -1734,7 +1761,7 @@ pub async fn call_tool(
 
         // --- events: write ------------------------------------------------
         "log_sleep" | "log_nursing" | "log_bottle" | "log_diaper" | "log_pumping"
-        | "log_solids" | "log_growth" | "log_medicine" | "log_temperature"
+        | "log_solids" | "log_growth" | "log_medicine" | "log_vaccination" | "log_temperature"
         | "log_milestone" | "log_activity" => {
             let kind = name.strip_prefix("log_").unwrap();
             if !user.tracks(kind) {
@@ -2396,6 +2423,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         let input = EventInput {
             kind: "activity".to_string(),
@@ -2446,6 +2474,7 @@ mod tests {
             avatar_data_url: None,
             feed_interval_minutes: None,
             feed_goal_ml: None,
+            medicine_interval_minutes: None,
         };
         let input = EventInput {
             kind: "activity".to_string(),

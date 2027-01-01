@@ -48,6 +48,7 @@ pub(crate) struct ReportsView {
     pub(crate) summary: TodaySummary,
     pub(crate) sleep_goal_line: String,
     pub(crate) feed_goal_line: String,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) lanes: Vec<TimelineLane>,
     pub(crate) logs: Vec<EventView>,
     pub(crate) total_logs: usize,
@@ -75,6 +76,8 @@ pub(crate) struct ReportsView {
     pub(crate) week_solids_avg: String,
     pub(crate) week_medicines_total: i64,
     pub(crate) week_medicines_avg: String,
+    pub(crate) week_vaccinations_total: i64,
+    pub(crate) week_vaccinations_avg: String,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
@@ -319,6 +322,11 @@ pub(crate) async fn build_reports_view(
     } else {
         String::new()
     };
+    let bottle_breakdown = if tracking.bottle {
+        bottle_breakdown_for_events(&day_events_asc, metric)
+    } else {
+        Vec::new()
+    };
     let lanes = build_timeline(
         &day_events_asc,
         day_start,
@@ -443,6 +451,18 @@ pub(crate) async fn build_reports_view(
     } else {
         0
     };
+    let week_vaccinations_total = if tracking.vaccination {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "vaccination"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
 
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
@@ -557,6 +577,7 @@ pub(crate) async fn build_reports_view(
         summary,
         sleep_goal_line,
         feed_goal_line,
+        bottle_breakdown,
         lanes,
         logs,
         total_logs,
@@ -591,6 +612,8 @@ pub(crate) async fn build_reports_view(
         week_solids_avg: format_avg_per_day(week_solids_total, 7),
         week_medicines_total,
         week_medicines_avg: format_avg_per_day(week_medicines_total, 7),
+        week_vaccinations_total,
+        week_vaccinations_avg: format_avg_per_day(week_vaccinations_total, 7),
         now_pct,
         summary_text,
         day_window_label: day_window_label(day_start_hour),
@@ -1207,6 +1230,7 @@ pub(crate) struct VisitDayRow {
     pub(crate) pumping: String,
     pub(crate) solids: String,
     pub(crate) medicines: String,
+    pub(crate) vaccinations: String,
     pub(crate) temperature: String,
 }
 
@@ -1249,6 +1273,8 @@ pub(crate) struct VisitSummaryView {
     pub(crate) solids_total: i64,
     pub(crate) medicine_total: i64,
     pub(crate) medicine_names: String,
+    pub(crate) vaccination_total: i64,
+    pub(crate) vaccination_names: String,
     pub(crate) temp_count: i64,
     pub(crate) temp_summary: String,
     pub(crate) growth_count: i64,
@@ -1360,6 +1386,8 @@ pub(crate) async fn build_visit_summary_view(
     let mut solids_total: i64 = 0;
     let mut medicine_total: i64 = 0;
     let mut medicine_names: Vec<String> = Vec::new();
+    let mut vaccination_total: i64 = 0;
+    let mut vaccination_names: Vec<String> = Vec::new();
     let mut temp_values: Vec<f64> = Vec::new();
     let mut growth_items: Vec<EventView> = Vec::new();
     let mut milestones: Vec<EventView> = Vec::new();
@@ -1404,6 +1432,14 @@ pub(crate) async fn build_visit_summary_view(
                     }
                 }
             }
+            "vaccination" if in_range => {
+                vaccination_total += 1;
+                if let Some(label) = event.label.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                    if !vaccination_names.iter().any(|n| n.eq_ignore_ascii_case(label)) {
+                        vaccination_names.push(label.to_string());
+                    }
+                }
+            }
             "temperature" if in_range => {
                 if let Some(c) = event.temperature_c {
                     temp_values.push(c);
@@ -1445,6 +1481,7 @@ pub(crate) async fn build_visit_summary_view(
             pumping: if tracking.pumping { summary.pumping } else { String::new() },
             solids: if tracking.solids { summary.solids } else { String::new() },
             medicines: if tracking.medicine { summary.medicines } else { String::new() },
+            vaccinations: if tracking.vaccination { summary.vaccinations } else { String::new() },
             temperature: if tracking.temperature { summary.temperature } else { String::new() },
         });
     }
@@ -1517,6 +1554,7 @@ pub(crate) async fn build_visit_summary_view(
         || pumping_total > 0
         || solids_total > 0
         || medicine_total > 0
+        || vaccination_total > 0
         || temp_count > 0
         || growth_count > 0
         || milestone_count > 0;
@@ -1564,6 +1602,8 @@ pub(crate) async fn build_visit_summary_view(
         solids_total,
         medicine_total,
         &medicine_names,
+        vaccination_total,
+        &vaccination_names,
         temp_count,
         &temp_summary,
         growth_count,
@@ -1602,7 +1642,17 @@ pub(crate) async fn build_visit_summary_view(
         pumping_volume,
         solids_total,
         medicine_total,
-        medicine_names: if medicine_names.is_empty() { String::new() } else { medicine_names.join(", ") },
+        medicine_names: if medicine_names.is_empty() {
+            String::new()
+        } else {
+            medicine_names.join(", ")
+        },
+        vaccination_total,
+        vaccination_names: if vaccination_names.is_empty() {
+            String::new()
+        } else {
+            vaccination_names.join(", ")
+        },
         temp_count,
         temp_summary,
         growth_count,
@@ -1723,6 +1773,8 @@ fn build_visit_summary_text(
     solids_total: i64,
     medicine_total: i64,
     medicine_names: &[String],
+    vaccination_total: i64,
+    vaccination_names: &[String],
     temp_count: i64,
     temp_summary: &str,
     growth_count: i64,
@@ -1850,6 +1902,20 @@ fn build_visit_summary_text(
         lines.push(i18n::trf(
             "reports.medicines_count_names",
             &[("count", medicine_total.to_string()), ("names", names)],
+        ));
+    }
+    if tracking.vaccination {
+        let names = if vaccination_names.is_empty() {
+            String::new()
+        } else {
+            i18n::trf(
+                "reports.names",
+                &[("names", vaccination_names.join(", "))],
+            )
+        };
+        lines.push(i18n::trf(
+            "reports.vaccinations_count_names",
+            &[("count", vaccination_total.to_string()), ("names", names)],
         ));
     }
     if tracking.temperature {
@@ -2155,8 +2221,8 @@ async fn render_reports_visit_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_summary_text, build_visit_summary_text, export_events_json, export_filename,
-        parse_range_days, query_matches, resolve_visit_range,
+        bottle_breakdown_for_events, build_summary_text, build_visit_summary_text,
+        export_events_json, export_filename, parse_range_days, query_matches, resolve_visit_range,
     };
     use crate::db::Event;
     use crate::domain::{events_csv, filter_tracked_events, TrackingFlags};
@@ -2610,6 +2676,84 @@ mod tests {
     }
 
     #[test]
+    fn bottle_breakdown_for_events_groups_by_type_and_respects_units() {
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "bottle".to_string(),
+                started_at: 100,
+                amount_ml: Some(120),
+                subtype: Some("formula".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: 200,
+                amount_ml: Some(60),
+                subtype: Some("breast_milk".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "bottle".to_string(),
+                started_at: 300,
+                amount_ml: Some(30),
+                subtype: Some("formula".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 4,
+                kind: "bottle".to_string(),
+                started_at: 400,
+                amount_ml: Some(45),
+                subtype: None,
+                ..Default::default()
+            },
+            // Non-bottle events are ignored.
+            Event {
+                id: 5,
+                kind: "nursing".to_string(),
+                started_at: 500,
+                left_minutes: Some(10),
+                ..Default::default()
+            },
+        ];
+
+        let metric = bottle_breakdown_for_events(&events, true);
+        assert_eq!(metric.len(), 3);
+        assert_eq!(metric[0].label, "Breast milk");
+        assert_eq!(metric[0].count, 1);
+        assert_eq!(metric[0].volume, "60 ml");
+        assert!(metric[0].text.contains("Breast milk: 1 (60 ml)"));
+        assert_eq!(metric[1].label, "Formula");
+        assert_eq!(metric[1].count, 2);
+        assert_eq!(metric[1].volume, "150 ml");
+        assert_eq!(metric[2].label, "Unspecified");
+        assert_eq!(metric[2].count, 1);
+        assert_eq!(metric[2].volume, "45 ml");
+
+        let imperial = bottle_breakdown_for_events(&events, false);
+        assert_eq!(imperial[0].label, "Breast milk");
+        assert_eq!(imperial[0].volume, "2 oz");
+        assert!(imperial[0].text.contains("2 oz"));
+        assert_eq!(imperial[1].volume, "5.1 oz");
+    }
+
+    #[test]
+    fn bottle_breakdown_for_events_empty_when_no_bottles() {
+        let events = vec![Event {
+            id: 1,
+            kind: "nursing".to_string(),
+            started_at: 100,
+            left_minutes: Some(10),
+            ..Default::default()
+        }];
+        assert!(bottle_breakdown_for_events(&events, true).is_empty());
+        assert!(bottle_breakdown_for_events(&[], true).is_empty());
+    }
+
+    #[test]
     fn build_summary_text_shows_no_trackers_enabled_when_none_tracked() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
         let tracking = TrackingFlags::default();
@@ -2715,6 +2859,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2755,6 +2901,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2789,6 +2937,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2818,6 +2968,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,
@@ -2856,6 +3008,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2883,6 +3037,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,
@@ -2930,6 +3086,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,

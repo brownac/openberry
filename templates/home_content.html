@@ -157,7 +157,7 @@
     </div>
 
     <aside class="home-side">
-      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping or home.tracking.solids or home.tracking.medicine or home.tracking.temperature %}
+      {% if home.tracking.sleep or home.tracking.feeds or home.tracking.diaper or home.tracking.pumping or home.tracking.solids or home.tracking.medicine or home.tracking.temperature or home.tracking.vaccination %}
       <section class="card today-card">
         <div class="card-head">
           <div class="card-head-main">
@@ -212,6 +212,14 @@
             <span class="today-label">{{ t("tracker.medicine") }}</span>
             <strong>{{ home.today.medicines }}</strong>
             <small>{{ home.today.medicines_hint }}</small>
+            {% if home.medicine_reminder_line %}<small class="feed-reminder{% if home.medicine_reminder_due %} is-due{% endif %}">{{ home.medicine_reminder_line }}</small>{% endif %}
+          </div>
+          {% endif %}
+          {% if home.tracking.vaccination %}
+          <div class="today-item">
+            <span class="today-label">{{ t("tracker.vaccination") }}</span>
+            <strong>{{ home.today.vaccinations }}</strong>
+            <small>{{ home.today.vaccinations_hint }}</small>
           </div>
           {% endif %}
           {% if home.tracking.temperature %}
@@ -505,6 +513,26 @@
       <label>{{ t("common.dose") }} <input type="text" name="dose" maxlength="80" placeholder="{{ t("common.e_g_1_drop_or_2_5_ml") }}" value="{{ home.medicine_last_dose }}"></label>
       <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("common.optional") }}"></textarea></label>
       <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_medicine") }}</button>
+    </form>
+  </dialog>
+  {% endif %}
+
+  {% if home.tracking.vaccination %}
+  {# ---------------- Vaccination dialog ---------------- #}
+  <dialog id="log-vaccination" class="log-dialog" aria-labelledby="log-vaccination-title">
+    <form class="dialog-card" hx-post="/events" hx-target="#home-content" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+      <input type="hidden" name="kind" value="vaccination">
+      <div class="dialog-head">
+        <div><span class="eyebrow">{{ t("tracker.vaccination") }}</span><h2 id="log-vaccination-title">{{ t("home.log_vaccination") }}</h2></div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="{{ t("common.close") }}"><svg><use href="/static/icons.svg#i-x"></use></svg></button>
+      </div>
+      <div class="form-error" id="error-vaccination" aria-live="polite"></div>
+      <div class="field-row">
+        <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ home.now_local }}" data-now-input required></label>
+        <label>{{ t("home.vaccine_name") }} <input type="text" name="label" required maxlength="80" placeholder="{{ t("home.vaccine_name_placeholder") }}" value="{{ home.vaccination_last_name }}"></label>
+      </div>
+      <label>{{ t("common.note") }} <textarea name="note" rows="2" maxlength="500" placeholder="{{ t("home.vaccination_note_placeholder") }}"></textarea></label>
+      <button type="submit" class="btn btn-primary btn-block">{{ t("home.save_vaccination") }}</button>
     </form>
   </dialog>
   {% endif %}

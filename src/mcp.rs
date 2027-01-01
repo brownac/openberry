@@ -118,7 +118,7 @@ async fn process_message(state: &AppState, auth: &TokenAuth, message: &Value) ->
                         "title": "OpenBerry Baby Tracker",
                         "version": crate::version::VERSION,
                     },
-                    "instructions": "OpenBerry logs baby sleep, nursing, bottles, diapers, pumping, solids, growth, medicine, temperature and milestones for one family. Call list_children first if you do not know the child_id. Times should be RFC 3339 with a UTC offset (for example 2026-12-24T09:30:00-05:00). Amounts are canonical: millilitres, grams, millimetres and degrees Celsius.",
+                    "instructions": "OpenBerry logs baby sleep, nursing, bottles, diapers, pumping, solids, growth, medicine, vaccination, temperature and milestones for one family. Call list_children first if you do not know the child_id. Times should be RFC 3339 with a UTC offset (for example 2026-12-24T09:30:00-05:00). Amounts are canonical: millilitres, grams, millimetres and degrees Celsius.",
                 }),
             ))
         }

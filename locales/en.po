@@ -1054,6 +1054,18 @@ msgstr "Next-feed reminder every {every}"
 msgid "domain.next_feed_reminder_off"
 msgstr "Next-feed reminder off"
 
+msgid "domain.medicine_reminder_interval_must_be_a_number_of_hours_for_example_6"
+msgstr "Medicine reminder interval must be a number of hours (for example 6)."
+
+msgid "domain.choose_a_medicine_reminder_interval_between_1_and_24_hours_or_leave_it_off"
+msgstr "Choose a medicine reminder interval between 1 and 24 hours, or leave it off."
+
+msgid "domain.next_medicine_reminder_every_every"
+msgstr "Next medicine dose reminder every {every}"
+
+msgid "domain.next_medicine_reminder_off"
+msgstr "Next medicine dose reminder off"
+
 msgid "domain.night_goal_value"
 msgstr "night goal {value}"
 
@@ -1655,6 +1667,12 @@ msgstr "Feed due now"
 msgid "home.feed_due_overdue"
 msgstr "Feed due {overdue}"
 
+msgid "home.medicine_due_now"
+msgstr "Medicine dose due now"
+
+msgid "home.medicine_due_overdue"
+msgstr "Medicine dose due {overdue}"
+
 msgid "home.feeding_now_next_due_when_after_this_feed"
 msgstr "Feeding now · next due {when} after this feed"
 
@@ -1708,6 +1726,12 @@ msgstr "Next feed around {when}"
 
 msgid "home.next_feed_reminder_on_log_a_feed_to_start"
 msgstr "Next feed reminder on · log a feed to start"
+
+msgid "home.next_medicine_around_when"
+msgstr "Next medicine around {when}"
+
+msgid "home.next_medicine_reminder_on_log_a_dose_to_start"
+msgstr "Next medicine reminder on · log a dose to start"
 
 msgid "home.no_child_yet"
 msgstr "No child yet"
@@ -2126,6 +2150,15 @@ msgstr "👶 {child} — Last 7 days ({age})"
 msgid "insights.couldn_t_load_insights"
 msgstr "Couldn't load insights"
 
+msgid "insights.comparison_diapers"
+msgstr "Diapers"
+
+msgid "insights.comparison_feeds"
+msgstr "Feeds"
+
+msgid "insights.comparison_sleep_avg_day"
+msgstr "Sleep avg/day"
+
 msgid "insights.count_measurement"
 msgid_plural "insights.count_measurement_plural"
 msgstr[0] "{count} measurement"
@@ -2202,6 +2235,12 @@ msgstr "Taller bars mean more logged sleep. A few missing logs can make a day lo
 
 msgid "insights.total_total_avg_avg_day"
 msgstr "{total} total · {avg} avg/day"
+
+msgid "insights.vs_previous_7_days"
+msgstr "Vs previous 7 days"
+
+msgid "insights.vs_previous_7_days_comparison"
+msgstr "📈 Vs previous 7 days: {comparison}"
 
 msgid "insights.weekly_averages"
 msgstr "Weekly averages"
@@ -2832,6 +2871,9 @@ msgstr "meal logged"
 msgid "push.medicine_logged"
 msgstr "medicine logged"
 
+msgid "push.vaccination_logged"
+msgstr "vaccination logged"
+
 msgid "push.missing_device_id"
 msgstr "Missing device ID."
 
@@ -2916,6 +2958,9 @@ msgstr "This device"
 msgid "push.time_for_a_feed"
 msgstr "Time for a feed."
 
+msgid "push.time_for_medicine"
+msgstr "Time for a medicine dose."
+
 msgid "push.unknown_child_in_notification_scope"
 msgstr "Unknown child in notification scope."
 
@@ -2951,6 +2996,9 @@ msgstr "Choose a feeding reminder interval between 1 and 12 hours."
 
 msgid "reminders.it_s_been_elapsed_since_the_last_feed"
 msgstr "It's been {elapsed} since the last feed."
+
+msgid "reminders.it_s_been_elapsed_since_the_last_medicine_dose"
+msgstr "It's been {elapsed} since the last medicine dose. Reminder aid, not medical advice."
 
 msgid "reminders.wake_window_is_open_watch_for_tired_signs"
 msgstr "Wake window is open. Watch for tired signs."
@@ -3403,11 +3451,11 @@ msgstr "Last 14 days"
 msgid "reports_visit.last_30_days"
 msgstr "Last 30 days"
 
-msgid "reports_visit.last_3_days"
-msgstr "Last 3 days"
-
 msgid "reports_visit.last_90_days"
 msgstr "Last 90 days"
+
+msgid "reports_visit.last_3_days"
+msgstr "Last 3 days"
 
 msgid "reports_visit.logged_in_range"
 msgstr "logged in range"
@@ -3603,6 +3651,18 @@ msgstr "Every 3½ hours"
 msgid "settings.every_4_hours"
 msgstr "Every 4 hours"
 
+msgid "settings.every_6_hours"
+msgstr "Every 6 hours"
+
+msgid "settings.every_8_hours"
+msgstr "Every 8 hours"
+
+msgid "settings.every_12_hours"
+msgstr "Every 12 hours"
+
+msgid "settings.every_24_hours"
+msgstr "Every 24 hours"
+
 msgid "settings.every_hours_hours_custom"
 msgstr "Every {hours} hours (custom)"
 
@@ -3716,6 +3776,9 @@ msgstr "New passwords do not match."
 
 msgid "settings.next_feed_reminder"
 msgstr "Next feed reminder"
+
+msgid "settings.next_medicine_reminder"
+msgstr "Next medicine dose reminder"
 
 msgid "settings.night_sleep_goal_hours"
 msgstr "Night sleep goal (hours)"
@@ -3845,6 +3908,9 @@ msgstr "Shows bottle progress toward this daily goal on Today and in the day sum
 
 msgid "settings.shows_next_feed_around_on_home_and_sends_a_one_time_push_reminder_ae54ac"
 msgstr "Shows “Next feed around …” on Home and sends a one-time push reminder when a feed becomes due (nursing and bottle feeds count; solids do not). Requires notifications to be enabled on the device."
+
+msgid "settings.next_medicine_reminder_hint"
+msgstr "Shows the next medicine dose time on Home and can send a one-time push reminder when a dose becomes due (opt-in, one reminder per logged dose). Reminder aid, not medical advice. Requires notifications to be enabled on the device."
 
 msgid "settings.supported_formats"
 msgstr "Supported formats:"
@@ -4310,3 +4376,66 @@ msgstr "Solids {count}"
 
 msgid "reminders.daily_recap_body"
 msgstr "Today: {summary}"
+
+msgid "common.vaccinations_value_hint"
+msgstr "💉 Vaccinations: {value} ({hint})"
+
+msgid "domain.count_vaccination"
+msgid_plural "domain.count_vaccination_plural"
+msgstr[0] "1 vaccination"
+msgstr[1] "{count} vaccinations"
+
+msgid "domain.no_vaccinations_yet"
+msgstr "no vaccinations yet"
+
+msgid "domain.vaccinations_last_ago"
+msgstr "{vaccinations} · last {ago}"
+
+msgid "domain.vaccinations_names_last_ago"
+msgstr "{vaccinations}: {names} · last {ago}"
+
+msgid "events.enter_the_vaccination_name"
+msgstr "Enter the vaccine name."
+
+msgid "events.logged_vaccination"
+msgstr "Vaccination logged."
+
+msgid "events.vaccination_name"
+msgstr "Vaccine name"
+
+msgid "home.1_vaccination_today"
+msgid_plural "home.1_vaccination_today_plural"
+msgstr[0] "1 vaccination today"
+msgstr[1] "{count} vaccinations today"
+
+msgid "home.log_vaccination"
+msgstr "Log vaccination"
+
+msgid "home.save_vaccination"
+msgstr "Save vaccination"
+
+msgid "home.vaccination_note_placeholder"
+msgstr "Optional (lot number, site, etc.)"
+
+msgid "home.vaccine_name"
+msgstr "Vaccine name"
+
+msgid "home.vaccine_name_placeholder"
+msgstr "e.g. DTaP, MMR"
+
+msgid "reports.count_vaccination_avg"
+msgid_plural "reports.count_vaccination_avg_plural"
+msgstr[0] "{count} vaccination ({avg})"
+msgstr[1] "{count} vaccinations ({avg})"
+
+msgid "reports.vaccinations_count_names"
+msgstr "Vaccinations: {count}{names}"
+
+msgid "reports_visit.vaccinations_logged"
+msgstr "vaccinations logged"
+
+msgid "settings.tracker_vaccination_description"
+msgstr "Log vaccinations with name, date, and notes."
+
+msgid "tracker.vaccination"
+msgstr "Vaccination"

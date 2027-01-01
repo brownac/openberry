@@ -389,6 +389,7 @@ const applyActionDeepLink = (): void => {
     "solids",
     "growth",
     "medicine",
+    "vaccination",
     "temperature",
     "milestone",
   ]);
