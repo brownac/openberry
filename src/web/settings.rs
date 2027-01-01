@@ -862,34 +862,10 @@ pub(super) async fn delete_account(
     Form(form): Form<DeleteAccountForm>,
 ) -> Response {
     let password = form.password.unwrap_or_default();
-    // If deleting the whole family, capture photo files to remove after DB deletion.
-    let family_photo_files = match state.db.conn() {
-        Ok(conn) => {
-            let remaining = match conn
-                .query(
-                    "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2",
-                    libsql::params![user.family_id, user.id],
-                )
-                .await
-            {
-                Ok(mut rows) => match rows.next().await {
-                    Ok(Some(row)) => row.get::<i64>(0).unwrap_or(0),
-                    _ => 0,
-                },
-                Err(_) => 0,
-            };
-            if auth::deletion_scope(remaining) == auth::DeletionScope::Family {
-                db::list_family_attachment_names(&conn, user.family_id)
-                    .await
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            }
-        }
-        Err(_) => Vec::new(),
-    };
     match auth::delete_account(&state.db, &user, &password).await {
-        Ok(()) => {
+        Ok((_scope, family_photo_files)) => {
+            // Files are returned only for a whole-family delete and were
+            // captured before the DB rows were removed.
             for name in family_photo_files {
                 crate::storage::delete_photo_file(&name);
             }
