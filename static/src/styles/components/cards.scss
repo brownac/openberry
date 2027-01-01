@@ -318,16 +318,6 @@
 }
 
 @include m.down(m.$phone) {
-  .card {
-    padding: var(--card-pad);
-  }
-  .tip-card {
-    padding: var(--card-pad);
-  }
-  .summary-card,
-  .stat-card {
-    padding: var(--panel-pad);
-  }
   .summary-card strong,
   .stat-card strong {
     font-size: var(--text-xl);
