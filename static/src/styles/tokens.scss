@@ -408,7 +408,7 @@
 
 @include m.down(m.$phone) {
   :root {
-    --card-pad: var(--space-lg);
+    --card-pad: var(--space-sm);
     --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }
