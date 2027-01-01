@@ -277,6 +277,9 @@ pub(super) async fn update_family_name(
     headers: HeaderMap,
     Form(form): Form<FamilyNameForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let name = form.name.unwrap_or_default();
     match auth::update_family_name(&state.db, &user, &name).await {
         Ok(()) => Redirect::to("/settings").into_response(),
@@ -357,6 +360,9 @@ pub(super) async fn update_child(
     Path(child_id): Path<i64>,
     Form(form): Form<ChildEditForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let today = local_date(auth::now_ts(), tz_offset(&headers));
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -611,6 +617,9 @@ pub(super) async fn delete_child(
     headers: HeaderMap,
     Path(child_id): Path<i64>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -652,6 +661,9 @@ pub(super) async fn update_day_start_hour(
     headers: HeaderMap,
     Form(form): Form<DayStartForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let hour = form.day_start_hour.unwrap_or(0);
     match auth::update_day_start_hour(&state.db, &user, hour).await {
         Ok(_) => Redirect::to("/settings").into_response(),
@@ -682,6 +694,9 @@ pub(super) async fn update_units(
     headers: HeaderMap,
     Form(form): Form<UnitsForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let units = form.units.unwrap_or_default();
     match auth::update_units(&state.db, &user, &units).await {
         Ok(()) => Redirect::to("/settings").into_response(),
@@ -757,6 +772,9 @@ pub(super) async fn update_tracking(
     headers: HeaderMap,
     body: String,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let tracked = parse_tracked_form(&body);
     match auth::update_tracked_kinds(&state.db, &user, &tracked).await {
         Ok(stored) => {

@@ -369,6 +369,9 @@ msgstr "Back to day"
 msgid "common.back_to_the_app"
 msgstr "Back to the app"
 
+msgid "common.read_only_access"
+msgstr "This account has read-only access."
+
 msgid "common.birth_date"
 msgstr "Birth date"
 

@@ -148,6 +148,9 @@ pub(super) async fn import_csv(
     headers: HeaderMap,
     multipart: Multipart,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     match preview_huckleberry_import(&state, &user, &headers, multipart).await {
         Ok(response) => response,
         Err(message) => match render_settings_page(
@@ -234,6 +237,9 @@ pub(super) async fn import_confirm(
     headers: HeaderMap,
     Form(form): Form<ImportTokenForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     match confirm_huckleberry_import(&state, &user, &form).await {
         Ok(notice) => match render_settings_page(
             &state,
@@ -341,6 +347,9 @@ pub(super) async fn import_cancel(
     headers: HeaderMap,
     Form(form): Form<ImportTokenForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let notice = i18n::tr("import.import_cancelled_nothing_was_saved");
     if let Some(token) = form.token.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         if let Ok(conn) = state.db.conn() {
