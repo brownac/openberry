@@ -63,7 +63,14 @@
     <div class="summary-card">
       <span class="today-label">{{ t("common.feeds") }}</span>
       <strong>{{ visit.feed_total }}</strong>
-      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ t("reports_visit.count_nursing", count=visit.nursing_total) }}{% endif %}{% if visit.tracking.bottle %} · {{ t("reports_visit.count_bottle", count=visit.bottle_total) }}{% endif %}</small>
+      <small>{{ visit.feed_avg }}{% if visit.tracking.nursing %} · {{ t("reports_visit.count_nursing", count=visit.nursing_total) }}{% endif %}{% if visit.tracking.bottle %} · {{ t("reports_visit.count_bottle", count=visit.bottle_count) }}{% if visit.bottle_volume %} · {{ t("reports_visit.volume_total", volume=visit.bottle_volume) }}{% endif %}{% endif %}</small>
+      {% if visit.tracking.bottle and visit.bottle_breakdown | length > 0 %}
+      <small class="visit-bottle-breakdown">
+        {% for row in visit.bottle_breakdown %}
+        <span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %}<br>{% endif %}
+        {% endfor %}
+      </small>
+      {% endif %}
     </div>
     {% endif %}
     {% if visit.tracking.diaper %}

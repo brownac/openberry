@@ -14,12 +14,12 @@
 
 @keyframes page-in {
   from {
-    opacity: 0;
+    opacity: var(--opacity-hidden);
     transform: translateY(var(--page-enter-offset));
   }
 
   to {
-    opacity: 1;
+    opacity: var(--opacity-visible);
     transform: none;
   }
 }
@@ -138,7 +138,7 @@
     gap: var(--gap-tight);
     padding: var(--space-xs) var(--space-3xs);
     border-radius: var(--radius-md);
-    color: var(--color-text-muted);
+    color: var(--color-text-soft);
     font-size: var(--text-2xs);
     font-weight: var(--weight-bold);
     text-decoration: none;

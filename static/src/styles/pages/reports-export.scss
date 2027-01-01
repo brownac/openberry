@@ -25,9 +25,9 @@
 
 .export-actions {
   display: flex;
-  align-items: stretch;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .card > .field-hint + .export-actions {
@@ -47,6 +47,9 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
 }
 
 .export-details .export-actions .btn {
@@ -81,15 +84,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  min-width: 10rem;
+  min-width: var(--date-input-min-width);
 }
 
 .export-range-field input {
-  min-width: 10rem;
+  min-width: var(--date-input-min-width);
 }
 
 .export-range-form .export-actions {
   margin-top: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.export-range-form .export-actions .btn {
+  width: auto;
 }
 
 @include m.down(m.$small) {

@@ -369,6 +369,9 @@ msgstr "Back to day"
 msgid "common.back_to_the_app"
 msgstr "Back to the app"
 
+msgid "common.read_only_access"
+msgstr "This account has read-only access."
+
 msgid "common.birth_date"
 msgstr "Birth date"
 
@@ -729,14 +732,29 @@ msgstr "Asleep · started {time}"
 msgid "domain.avg_bottle"
 msgstr "Avg bottle"
 
+msgid "domain.bottle_volume_day"
+msgstr "Bottle volume / day"
+
+msgid "domain.nursing_time_day"
+msgstr "Nursing / day"
+
+msgid "domain.avg_diaper_interval"
+msgstr "Avg diaper interval"
+
 msgid "domain.avg_feed_interval"
 msgstr "Avg feed interval"
 
 msgid "domain.avg_naps_day"
 msgstr "Avg naps / day"
 
+msgid "domain.avg_nursing_session"
+msgstr "Avg nursing session"
+
 msgid "domain.avg_pumping"
 msgstr "Avg pumping"
+
+msgid "domain.pumping_volume_day"
+msgstr "Pumping volume / day"
 
 msgid "domain.avg_sleep_day"
 msgstr "Avg sleep / day"
@@ -773,6 +791,11 @@ msgid_plural "domain.count_bottle_feed_total_total_plural"
 msgstr[0] "{count} bottle feed · {total} total"
 msgstr[1] "{count} bottle feeds · {total} total"
 
+msgid "domain.count_nursing_session_total_minutes"
+msgid_plural "domain.count_nursing_session_total_minutes_plural"
+msgstr[0] "{count} nursing session · {minutes} min total"
+msgstr[1] "{count} nursing sessions · {minutes} min total"
+
 msgid "domain.count_change_wet_wet_dirty_dirty"
 msgid_plural "domain.count_change_wet_wet_dirty_dirty_plural"
 msgstr[0] "{count} change · {wet} wet · {dirty} dirty"
@@ -802,6 +825,11 @@ msgid "domain.count_h_ago"
 msgid_plural "domain.count_h_ago_plural"
 msgstr[0] "{count}h ago"
 msgstr[1] "{count}h ago"
+
+msgid "domain.count_interval_across_diaper_changes_changes"
+msgid_plural "domain.count_interval_across_diaper_changes_changes_plural"
+msgstr[0] "{count} interval across {changes} diaper changes"
+msgstr[1] "{count} intervals across {changes} diaper changes"
 
 msgid "domain.count_interval_across_feeds_feeds"
 msgid_plural "domain.count_interval_across_feeds_feeds_plural"
@@ -870,8 +898,8 @@ msgstr "Daily bottle goal must be greater than zero."
 msgid "domain.date_time"
 msgstr "{date}, {time}"
 
-msgid "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_247fb5"
-msgstr "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds)"
+msgid "domain.date_time_type_title_summary_note_caregiver_started_utc_ended_utc_duration_age_csv_header"
+msgstr "Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC),Duration (seconds),Age at log"
 
 msgid "domain.date_value"
 msgstr "{date} · {value}"
@@ -1014,6 +1042,9 @@ msgstr "{months} mo {weeks} wk old"
 msgid "domain.nap_time_near"
 msgstr "Nap time near"
 
+msgid "domain.need_2_diaper_changes_to_measure"
+msgstr "Need 2+ diaper changes to measure"
+
 msgid "domain.need_2_feeds_to_measure"
 msgstr "Need 2+ feeds to measure"
 
@@ -1037,6 +1068,9 @@ msgstr "night {value}"
 
 msgid "domain.no_bottle_feeds"
 msgstr "No bottle feeds"
+
+msgid "domain.no_nursing_sessions"
+msgstr "No nursing sessions"
 
 msgid "domain.no_change_since_when"
 msgstr "No change since {when}"
@@ -1242,6 +1276,9 @@ msgstr "e.g. tummy_time, bathtime"
 msgid "events.edit_title"
 msgstr "Edit {title}"
 
+msgid "events.meal"
+msgstr "meal"
+
 msgid "events.enter_a_head_measurement_greater_than_zero"
 msgstr "Enter a head measurement greater than zero."
 
@@ -1322,6 +1359,9 @@ msgstr "Log deleted."
 
 msgid "events.logged_again"
 msgstr "Logged again."
+
+msgid "events.logged_activity"
+msgstr "Activity logged."
 
 msgid "events.logged_bottle"
 msgstr "Bottle logged."
@@ -2933,6 +2973,15 @@ msgstr "Age: {age}"
 msgid "reports.bottle_amount"
 msgstr " · Bottle {amount}"
 
+msgid "reports.bottle_breakdown_item"
+msgstr "  - {label}: {count} ({volume})"
+
+msgid "reports.bottle_breakdown_item_no_volume"
+msgstr "  - {label}: {count}"
+
+msgid "reports.bottle_type_unspecified"
+msgstr "Unspecified"
+
 msgid "reports.child_date"
 msgstr "👶 {child} — {date}"
 
@@ -2943,7 +2992,14 @@ msgid "reports.couldn_t_load_this_day"
 msgstr "Couldn't load this day"
 
 msgid "reports.count_bottled"
-msgstr "{count} bottled"
+msgid_plural "reports.count_bottled_plural"
+msgstr[0] "{count} bottle"
+msgstr[1] "{count} bottles"
+
+msgid "reports.count_bottled_volume"
+msgid_plural "reports.count_bottled_volume_plural"
+msgstr[0] "{count} bottle ({volume})"
+msgstr[1] "{count} bottles ({volume})"
 
 msgid "reports.count_diaper_avg"
 msgid_plural "reports.count_diaper_avg_plural"
@@ -3212,6 +3268,18 @@ msgstr "Last 30 days CSV"
 msgid "reports_export.last_30_days_json"
 msgstr "Last 30 days JSON"
 
+msgid "reports_export.last_90_days_csv"
+msgstr "Last 90 days CSV"
+
+msgid "reports_export.last_90_days_json"
+msgstr "Last 90 days JSON"
+
+msgid "reports_export.last_365_days_csv"
+msgstr "Last 365 days CSV"
+
+msgid "reports_export.last_365_days_json"
+msgstr "Last 365 days JSON"
+
 msgid "reports_export.last_7_days_csv"
 msgstr "Last 7 days CSV"
 
@@ -3234,7 +3302,7 @@ msgid "reports_export.report_link_copied"
 msgstr "Report link copied."
 
 msgid "reports_export.save_this_day_or_all_logs_for_name_as_a_file"
-msgstr "Save this day or all logs for {name} as a file."
+msgstr "Save this day, a recent range, a custom range, or all logs for {name} as a file."
 
 msgid "reports_export.share_a_short_summary_of_the_last_7_days"
 msgstr "Share a short summary of the last 7 days."
@@ -3274,6 +3342,12 @@ msgstr "Apply"
 
 msgid "reports_visit.avg_avg_day"
 msgstr "{avg} avg/day"
+
+msgid "reports_visit.bottle_breakdown_item"
+msgstr "{label}: {count} ({volume})"
+
+msgid "reports_visit.bottle_breakdown_item_no_volume"
+msgstr "{label}: {count}"
 
 msgid "reports_visit.avg_avg_day_longest_longest"
 msgstr "{avg} avg/day · longest {longest}"
@@ -3324,6 +3398,9 @@ msgstr "Last 90 days"
 
 msgid "reports_visit.last_3_days"
 msgstr "Last 3 days"
+
+msgid "reports_visit.last_90_days"
+msgstr "Last 90 days"
 
 msgid "reports_visit.logged_in_range"
 msgstr "logged in range"
@@ -3408,6 +3485,9 @@ msgstr "Auto-detect (recommended)"
 
 msgid "settings.baby_tracker_nara_csv"
 msgstr "Baby Tracker / Nara CSV"
+
+msgid "settings.birth_date_cannot_be_after_existing_logs"
+msgstr "Birth date can't be after existing logs."
 
 msgid "settings.backup_file_json"
 msgstr "Backup file (JSON)"
@@ -4145,6 +4225,15 @@ msgstr "Couldn't copy. Please copy manually."
 
 msgid "ui.couldn_t_refresh_check_your_connection_and_try_again"
 msgstr "Couldn't refresh. Check your connection and try again."
+
+msgid "ui.delete_cancelled"
+msgstr "Delete cancelled."
+
+msgid "ui.log_will_be_deleted_in_5_seconds"
+msgstr "Log will be deleted in 5 seconds."
+
+msgid "ui.undo"
+msgstr "Undo"
 
 msgid "ui.enter_a_number"
 msgstr "Enter a number."

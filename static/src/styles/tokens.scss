@@ -225,12 +225,14 @@
   --ease-in-out: ease-in-out;
 
   /* Opacity */
+  --opacity-hidden: 0;
   --opacity-faint: 0.25;
   --opacity-disabled: 0.35;
   --opacity-subtle: 0.6;
   --opacity-soft: 0.72;
   --opacity-muted: 0.85;
   --opacity-strong: 0.9;
+  --opacity-visible: 1;
   --motion-lift: -1px;
   --motion-lift-lg: -2px;
   --motion-press: 0.96;
@@ -316,6 +318,7 @@
   --z-raised: 3;
   --z-nav: 50;
   --z-banner: 100;
+  --z-floating: 105;
   --z-progress: 110;
   --z-dropdown: 120;
   --z-toast: 130;
@@ -405,7 +408,7 @@
 
 @include m.down(m.$phone) {
   :root {
-    --card-pad: var(--space-lg);
+    --card-pad: var(--space-sm);
     --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }

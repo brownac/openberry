@@ -161,3 +161,31 @@ test('caregiver can duplicate a milestone from insights', async ({ page }) => {
   await expect(page).toHaveURL(/\/insights$/);
   await expect(page.locator('.milestone-list li')).toHaveCount(2);
 });
+
+test('export page supports jumping to a selected date', async ({ page }) => {
+  const email = `e2e-export-date-${Date.now()}@example.com`;
+
+  await page.goto('/signup');
+  await page.getByLabel('Your name').fill('E2E Caregiver');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.getByLabel("Child's name").fill('Berry');
+  await page.getByLabel('Birth date').fill('2025-01-15');
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto('/reports/export');
+  await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
+
+  const dateInput = page.locator('#export-date');
+  await expect(dateInput).toBeVisible();
+  await dateInput.fill('2026-12-25');
+  await page.getByRole('button', { name: 'Go' }).click();
+
+  await expect(page).toHaveURL(/\/reports\/export\?date=2026-12-25$/);
+  await expect(page.locator('#export-date')).toHaveValue('2026-12-25');
+  await expect(page.getByRole('link', { name: 'Back to day' })).toHaveAttribute('href', '/reports?date=2026-12-25');
+});

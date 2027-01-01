@@ -2,15 +2,8 @@
 
 /* ------------------------------------------------------------------ Insights */
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-stat), 1fr));
-  gap: var(--gap-stack);
-  margin-bottom: var(--gap-section);
-}
-
 .growth-card {
-  margin-bottom: var(--gap-section);
+  margin-bottom: 0;
 }
 
 
@@ -240,12 +233,6 @@
 }
 
 @include m.down(m.$tablet) {
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stat-grid > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
   .milestone-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -169,16 +169,16 @@
 .member-list .member-actions {
   display: flex;
   flex-direction: row;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
   margin-top: var(--space-xs);
 }
 
 .member-list .member-actions .inline-form {
-  flex: 1 1 auto;
+  flex: 1 1 var(--field-min-compact);
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
 }
@@ -256,7 +256,7 @@
 .backup-restore-details,
 .join-details {
   margin-top: var(--space-md);
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
   border-top: var(--border-width) solid var(--color-border);
 }
 
@@ -369,37 +369,7 @@
 }
 
 .tracking-option input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
-  flex: 0 0 var(--checkbox-size);
-  border: var(--border-width-strong) solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  display: grid;
-  place-content: center;
-  cursor: pointer;
-}
-
-.tracking-option input[type="checkbox"]::before {
-  content: "";
-  width: var(--checkbox-mark-size);
-  height: var(--checkbox-mark-size);
-  border-radius: var(--radius-2xs);
-  transform: scale(0);
-  transition: transform var(--duration-fast) var(--ease-in-out);
-  background: var(--color-accent);
-}
-
-.tracking-option input[type="checkbox"]:checked {
-  border-color: var(--color-accent);
-  background: var(--color-hover);
-}
-
-.tracking-option input[type="checkbox"]:checked::before {
-  transform: scale(1);
 }
 
 .tracking-option:focus-within {

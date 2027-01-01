@@ -170,8 +170,9 @@
 }
 
 .recent-copy span {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  color: var(--color-text-soft);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -251,6 +252,11 @@
   margin: var(--space-md) 0 0;
 }
 
+.card-head + .empty-note,
+.log-search + .empty-note {
+  margin-top: 0;
+}
+
 .empty-note a {
   color: var(--color-accent);
   font-weight: var(--weight-bold);
@@ -312,8 +318,11 @@
 }
 
 @include m.down(m.$phone) {
+  .card {
+    padding: var(--card-pad);
+  }
   .tip-card {
-    padding: var(--space-md);
+    padding: var(--card-pad);
   }
   .summary-card,
   .stat-card {

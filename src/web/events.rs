@@ -528,6 +528,7 @@ fn logged_message(kind: &str) -> String {
         "medicine" => "events.logged_medicine",
         "temperature" => "events.logged_temperature",
         "milestone" => "events.logged_milestone",
+        "activity" => "events.logged_activity",
         _ => "events.logged_default",
     })
 }
@@ -538,6 +539,9 @@ pub(super) async fn create_event(
     headers: HeaderMap,
     req: Request,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let input = match parse_event_input(&headers, &state, req).await {
@@ -800,7 +804,7 @@ fn positive_number(value: Option<i64>) -> String {
 
 fn edit_event_view(event: &Event, offset: i32, metric: bool, next: &str, photo_id: Option<i64>) -> EditEventView {
     let title = match event.kind.as_str() {
-        "solids" => "meal".to_string(),
+        "solids" => i18n::tr("events.meal"),
         other => tracker_title(other).to_lowercase(),
     };
     EditEventView {
@@ -888,6 +892,9 @@ pub(super) async fn edit_event_page(
         Ok(_) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Err(message) = ensure_kind_loggable(&user, &event.kind) {
+        return AppError::BadRequest(message).into_response();
+    }
     let offset = tz_offset(&headers);
     let next = return_path(query.next.as_deref(), &headers);
     let photo_id = db::get_event_photo(&conn, user.family_id, id)
@@ -910,6 +917,9 @@ pub(super) async fn update_event(
     Path(id): Path<i64>,
     req: Request,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let offset = tz_offset(&headers);
     let input = match parse_event_input(&headers, &state, req).await {
@@ -934,6 +944,15 @@ pub(super) async fn update_event(
         Ok(_) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    if let Err(message) = ensure_kind_loggable(&user, &existing.kind) {
+        if is_htmx(&headers) {
+            return match form_error_response(&state, "#edit-error", &message) {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+        return AppError::BadRequest(message).into_response();
+    }
     let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
@@ -1149,8 +1168,11 @@ fn duplicated_event(existing: &Event, user: &CurrentUser, now: i64) -> Result<Ne
         "nursing" => {
             let left = existing.left_minutes.unwrap_or(0).max(0);
             let right = existing.right_minutes.unwrap_or(0).max(0);
-            let total = (left + right).max(0);
-            let duration = (total * 60).max(0);
+            let total = left + right;
+            if total <= 0 {
+                return Err(i18n::tr("events.add_left_or_right_minutes"));
+            }
+            let duration = total * 60;
             out.started_at = now - duration;
             out.ended_at = Some(now);
             out.left_minutes = Some(left);
@@ -1195,6 +1217,9 @@ pub(super) async fn duplicate_event(
     Path(id): Path<i64>,
     Query(query): Query<DeleteQuery>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let now = auth::now_ts();
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -1299,6 +1324,9 @@ pub(super) async fn delete_event(
     Path(id): Path<i64>,
     Query(query): Query<DeleteQuery>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -1553,6 +1581,16 @@ mod tests {
         let user = test_user();
         let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
         assert!(err.contains("open sleep"));
+    }
+
+    #[test]
+    fn duplicate_nursing_with_zero_minutes_is_rejected() {
+        let mut existing = test_event("nursing");
+        existing.left_minutes = Some(0);
+        existing.right_minutes = Some(0);
+        let user = test_user();
+        let err = duplicated_event(&existing, &user, 1_800_000_000).unwrap_err();
+        assert!(err.contains("Add left or right minutes"));
     }
 
     #[test]

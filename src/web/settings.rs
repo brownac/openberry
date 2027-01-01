@@ -277,6 +277,9 @@ pub(super) async fn update_family_name(
     headers: HeaderMap,
     Form(form): Form<FamilyNameForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let name = form.name.unwrap_or_default();
     match auth::update_family_name(&state.db, &user, &name).await {
         Ok(()) => Redirect::to("/settings").into_response(),
@@ -357,6 +360,9 @@ pub(super) async fn update_child(
     Path(child_id): Path<i64>,
     Form(form): Form<ChildEditForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let today = local_date(auth::now_ts(), tz_offset(&headers));
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -389,6 +395,43 @@ pub(super) async fn update_child(
             };
         }
     };
+    if birth_date != existing.birth_date {
+        let Some(new_birth_date) = domain::parse_date(&birth_date) else {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &i18n::tr("home.enter_a_valid_birth_date"),
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        };
+        let (birth_start, _) = domain::day_bounds(new_birth_date, tz_offset(&headers));
+        match db::earliest_event_started_at(&conn, user.family_id, child_id).await {
+            Ok(Some(earliest_started_at)) if earliest_started_at < birth_start => {
+                return match render_settings_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &i18n::tr("settings.birth_date_cannot_be_after_existing_logs"),
+                    "",
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            Ok(_) => {}
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
     // A missing field keeps the saved value; an empty field clears it.
     let day_hours = form.sleep_goal_day_hours.unwrap_or_else(|| {
         existing
@@ -574,6 +617,9 @@ pub(super) async fn delete_child(
     headers: HeaderMap,
     Path(child_id): Path<i64>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let conn = match state.db.conn() {
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
@@ -615,6 +661,9 @@ pub(super) async fn update_day_start_hour(
     headers: HeaderMap,
     Form(form): Form<DayStartForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let hour = form.day_start_hour.unwrap_or(0);
     match auth::update_day_start_hour(&state.db, &user, hour).await {
         Ok(_) => Redirect::to("/settings").into_response(),
@@ -645,6 +694,9 @@ pub(super) async fn update_units(
     headers: HeaderMap,
     Form(form): Form<UnitsForm>,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let units = form.units.unwrap_or_default();
     match auth::update_units(&state.db, &user, &units).await {
         Ok(()) => Redirect::to("/settings").into_response(),
@@ -720,6 +772,9 @@ pub(super) async fn update_tracking(
     headers: HeaderMap,
     body: String,
 ) -> Response {
+    if let Err(err) = super::helpers::require_write(&user) {
+        return err.into_response();
+    }
     let tracked = parse_tracked_form(&body);
     match auth::update_tracked_kinds(&state.db, &user, &tracked).await {
         Ok(stored) => {
@@ -825,34 +880,10 @@ pub(super) async fn delete_account(
     Form(form): Form<DeleteAccountForm>,
 ) -> Response {
     let password = form.password.unwrap_or_default();
-    // If deleting the whole family, capture photo files to remove after DB deletion.
-    let family_photo_files = match state.db.conn() {
-        Ok(conn) => {
-            let remaining = match conn
-                .query(
-                    "SELECT COUNT(*) FROM users WHERE family_id = ?1 AND id != ?2",
-                    libsql::params![user.family_id, user.id],
-                )
-                .await
-            {
-                Ok(mut rows) => match rows.next().await {
-                    Ok(Some(row)) => row.get::<i64>(0).unwrap_or(0),
-                    _ => 0,
-                },
-                Err(_) => 0,
-            };
-            if auth::deletion_scope(remaining) == auth::DeletionScope::Family {
-                db::list_family_attachment_names(&conn, user.family_id)
-                    .await
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            }
-        }
-        Err(_) => Vec::new(),
-    };
     match auth::delete_account(&state.db, &user, &password).await {
-        Ok(()) => {
+        Ok((_scope, family_photo_files)) => {
+            // Files are returned only for a whole-family delete and were
+            // captured before the DB rows were removed.
             for name in family_photo_files {
                 crate::storage::delete_photo_file(&name);
             }
