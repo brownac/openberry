@@ -94,9 +94,10 @@ input[type="radio"]:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
-/* Shared checkbox appearance (used by .checkbox-row and .push-check). */
+/* Shared checkbox appearance (used by .checkbox-row, .push-check and .tracking-option). */
 .checkbox-row input[type="checkbox"],
-.push-check input[type="checkbox"] {
+.push-check input[type="checkbox"],
+.tracking-option input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
   width: var(--checkbox-size);
@@ -111,7 +112,8 @@ input[type="radio"]:focus-visible {
 }
 
 .checkbox-row input[type="checkbox"]::before,
-.push-check input[type="checkbox"]::before {
+.push-check input[type="checkbox"]::before,
+.tracking-option input[type="checkbox"]::before {
   content: "";
   width: var(--checkbox-mark-size);
   height: var(--checkbox-mark-size);
@@ -122,13 +124,15 @@ input[type="radio"]:focus-visible {
 }
 
 .checkbox-row input[type="checkbox"]:checked,
-.push-check input[type="checkbox"]:checked {
+.push-check input[type="checkbox"]:checked,
+.tracking-option input[type="checkbox"]:checked {
   border-color: var(--color-accent);
   background: var(--color-hover);
 }
 
 .checkbox-row input[type="checkbox"]:checked::before,
-.push-check input[type="checkbox"]:checked::before {
+.push-check input[type="checkbox"]:checked::before,
+.tracking-option input[type="checkbox"]:checked::before {
   transform: scale(1);
 }
 
