@@ -384,7 +384,7 @@
 }
 @media (max-width: 560px) {
   :root {
-    --card-pad: var(--space-lg);
+    --card-pad: var(--space-sm);
     --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }
@@ -1303,10 +1303,10 @@ button, input, select, textarea {
 }
 @media (max-width: 560px) {
   .card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .tip-card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .summary-card,
   .stat-card {
@@ -3721,7 +3721,7 @@ button.tile .tile-plus {
 }
 
 .growth-card {
-  margin-bottom: var(--gap-section);
+  margin-bottom: 0;
 }
 
 .growth-metric small {
@@ -4562,16 +4562,16 @@ button.tile .tile-plus {
 .member-list .member-actions {
   display: flex;
   flex-direction: row;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
   margin-top: var(--space-xs);
 }
 
 .member-list .member-actions .inline-form {
-  flex: 1 1 auto;
+  flex: 1 1 var(--field-min-compact);
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
 }

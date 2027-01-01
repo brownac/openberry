@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">{{ t("common.reports") }}</span>
     <h1>{{ t("reports.day_timeline") }}</h1>
-    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %}</p>
+    <p class="page-sub">{{ selected_child.name }} · {{ reports.age_label }}{% if reports.day_window_label %} · {{ t("common.day_window_window", window=reports.day_window_label) }}{% endif %} · {{ tn("reports.count_event", reports.total_logs) }}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary btn-small" href="/reports/export?date={{ reports.date_value }}">{{ t("common.export_and_share") }}</a>

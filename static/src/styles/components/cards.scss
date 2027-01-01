@@ -314,10 +314,10 @@
 
 @include m.down(m.$phone) {
   .card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .tip-card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .summary-card,
   .stat-card {
