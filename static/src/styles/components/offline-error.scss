@@ -14,7 +14,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   text-align: center;
 }
 
@@ -46,7 +46,6 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-top: var(--space-xs);
 }
 
 .error-card {

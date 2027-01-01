@@ -50,7 +50,7 @@
     max-height: 94vh;
   }
   .dialog-card {
-    padding: var(--space-lg) var(--space-md) calc(var(--space-xl) + env(safe-area-inset-bottom));
+    padding: var(--space-lg) var(--card-pad) calc(var(--space-xl) + env(safe-area-inset-bottom));
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     max-height: 94vh;
   }

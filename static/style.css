@@ -1307,16 +1307,6 @@ button, input, select, textarea {
   }
 }
 @media (max-width: 560px) {
-  .card {
-    padding: var(--card-pad);
-  }
-  .tip-card {
-    padding: var(--card-pad);
-  }
-  .summary-card,
-  .stat-card {
-    padding: var(--panel-pad);
-  }
   .summary-card strong,
   .stat-card strong {
     font-size: var(--text-xl);
@@ -1451,7 +1441,7 @@ button, input, select, textarea {
     max-height: 94vh;
   }
   .dialog-card {
-    padding: var(--space-lg) var(--space-md) calc(var(--space-xl) + env(safe-area-inset-bottom));
+    padding: var(--space-lg) var(--card-pad) calc(var(--space-xl) + env(safe-area-inset-bottom));
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     max-height: 94vh;
   }
@@ -2132,7 +2122,7 @@ input[type=radio]:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   text-align: center;
 }
 
@@ -2164,7 +2154,6 @@ input[type=radio]:focus-visible {
   justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-top: var(--space-xs);
 }
 
 .error-card {
