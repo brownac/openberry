@@ -40,6 +40,6 @@ test('reports shows weekly pumping, solids, and medicine totals', async ({ page 
   const weekCard = page.locator('.week-card');
   await expect(weekCard).toContainText('This week:');
   await expect(weekCard).toContainText('1 pumping session');
-  await expect(weekCard).toContainText('1 solid');
-  await expect(weekCard).toContainText('1 medicine dose');
+  await expect(weekCard).toContainText('1 solid (0.1/day)');
+  await expect(weekCard).toContainText('1 medicine dose (0.1/day)');
 });

@@ -3031,6 +3031,11 @@ msgid_plural "reports.count_medicine_dose_plural"
 msgstr[0] "{count} medicine dose"
 msgstr[1] "{count} medicine doses"
 
+msgid "reports.count_medicine_dose_avg"
+msgid_plural "reports.count_medicine_dose_avg_plural"
+msgstr[0] "{count} medicine dose ({avg})"
+msgstr[1] "{count} medicine doses ({avg})"
+
 msgid "reports.count_nursed"
 msgstr "{count} nursed"
 
@@ -3048,6 +3053,11 @@ msgid "reports.count_solid"
 msgid_plural "reports.count_solid_plural"
 msgstr[0] "{count} solid"
 msgstr[1] "{count} solids"
+
+msgid "reports.count_solid_avg"
+msgid_plural "reports.count_solid_avg_plural"
+msgstr[0] "{count} solid ({avg})"
+msgstr[1] "{count} solids ({avg})"
 
 msgid "reports.day_timeline"
 msgstr "Day timeline"
