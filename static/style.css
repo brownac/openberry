@@ -384,7 +384,7 @@
 }
 @media (max-width: 560px) {
   :root {
-    --card-pad: var(--space-lg);
+    --card-pad: var(--space-sm);
     --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }
@@ -1303,10 +1303,10 @@ button, input, select, textarea {
 }
 @media (max-width: 560px) {
   .card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .tip-card {
-    padding: var(--panel-pad);
+    padding: var(--card-pad);
   }
   .summary-card,
   .stat-card {
