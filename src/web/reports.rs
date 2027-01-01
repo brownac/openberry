@@ -783,7 +783,7 @@ enum ExportWindow {
 fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
     let raw = days_raw?.trim();
     let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
-    if matches!(n, 7 | 14 | 30 | 90) {
+    if matches!(n, 7 | 14 | 30 | 90 | 365) {
         Some(n)
     } else {
         None
@@ -2104,6 +2104,14 @@ mod tests {
                 assert_eq!(end, today);
             }
             other => panic!("expected LastDays, got {:?}", other),
+        }
+        match super::resolve_export_window(None, Some("365"), None, None, today) {
+            super::ExportWindow::LastDays { start, end, days } => {
+                assert_eq!(days, 365);
+                assert_eq!(start, NaiveDate::from_ymd_opt(2025, 12, 28).unwrap());
+                assert_eq!(end, today);
+            }
+            other => panic!("expected LastDays for 365, got {:?}", other),
         }
         // unknown/invalid days fall back to today (never all-time export)
         match super::resolve_export_window(None, Some("999"), None, None, today) {
