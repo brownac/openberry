@@ -3,7 +3,6 @@ target
 .env
 .env.*
 !.env.example
-.vercel
 .freebuff
 *.db
 *.db-shm

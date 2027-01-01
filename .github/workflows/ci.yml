@@ -26,6 +26,8 @@ jobs:
       - run: npm run build:css && git diff --exit-code static/style.css
       - run: node --check static/app.js && node --check static/sw.js
       - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8')); console.log('manifest ok')"
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/smoke.spec.ts
 
   docker:
     runs-on: ubuntu-latest

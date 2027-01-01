@@ -39,7 +39,7 @@ async fn main() {
 }
 
 /// Listen address: `BIND_ADDR` wins for local/Docker runs, then `PORT`
-/// (set by Vercel and other container platforms), then the local default.
+/// (set by container platforms), then the local default.
 fn bind_addr() -> String {
     if let Ok(bind) = std::env::var("BIND_ADDR") {
         if !bind.trim().is_empty() {

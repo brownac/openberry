@@ -1,11 +1,9 @@
 /target
-/.vercel
 .env
 *.db
 *.db-shm
 *.db-wal
 .DS_Store
-.vercel
 .env.*
 !.env.example
 /.freebuff/

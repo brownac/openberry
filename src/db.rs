@@ -494,15 +494,20 @@ impl Db {
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_URL.to_string());
         let token = std::env::var("TURSO_AUTH_TOKEN").unwrap_or_default();
-        // On Vercel the filesystem is ephemeral, so a local SQLite file would
-        // silently lose data between invocations. Require the remote database.
+        // On hosts with an ephemeral filesystem a local SQLite file would
+        // silently lose data between invocations. OPENBERRY_REQUIRE_REMOTE_DB=1
+        // refuses to start in that case and requires the remote database.
         let remote = url.starts_with("libsql://")
             || url.starts_with("https://")
             || url.starts_with("http://");
-        if std::env::var_os("VERCEL").is_some() && !remote {
+        let require_remote = std::env::var("OPENBERRY_REQUIRE_REMOTE_DB")
+            .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes"))
+            .unwrap_or(false);
+        if require_remote && !remote {
             return Err(
-                "TURSO_DATABASE_URL must be a remote Turso URL (libsql://...) on Vercel; \
-                 local database files are not persistent there"
+                "TURSO_DATABASE_URL must be a remote Turso URL (libsql://...) when \
+                 OPENBERRY_REQUIRE_REMOTE_DB is set; local database files are not \
+                 persistent on an ephemeral filesystem"
                     .to_string(),
             );
         }

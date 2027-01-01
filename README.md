@@ -116,7 +116,8 @@ make clean     # remove target/ and local database files
 | `TURSO_DATABASE_URL` | `file:openberry.db` | Embedded SQLite file (`file:...`) or remote Turso URL (`libsql://...`, `https://...`) |
 | `TURSO_AUTH_TOKEN` | — | Required for remote Turso databases |
 | `BIND_ADDR` | `0.0.0.0:3000` | Listen address. Use `127.0.0.1:3000` to keep it local-only behind a reverse proxy |
-| `PORT` | — | Used when `BIND_ADDR` is unset: binds `0.0.0.0:$PORT`. Container platforms such as Vercel set this (the `Dockerfile` sets `PORT=8080`) |
+| `PORT` | — | Used when `BIND_ADDR` is unset: binds `0.0.0.0:$PORT`. Container platforms set this (the `Dockerfile` sets `PORT=8080`) |
+| `OPENBERRY_REQUIRE_REMOTE_DB` | off | Set to `1` to refuse to start with a local file database (useful on hosts with an ephemeral filesystem) |
 | `COOKIE_SECURE` | off | Set to `1` to add `Secure` to cookies. Also added automatically when `X-Forwarded-Proto: https` is present |
 | `MCP_ACCESS_TOKEN_TTL_SECS` | `3600` | MCP OAuth access-token lifetime. Clients silently refresh, so users are not re-prompted |
 | `MCP_REFRESH_TOKEN_TTL_SECS` | `31536000` | MCP refresh-token lifetime, sliding on each use (default ~1 year of activity between re-auths) |
@@ -209,39 +210,11 @@ If your host's filesystem is ephemeral, point OpenBerry at a remote Turso databa
    - `COOKIE_SECURE=1`
 3. Make sure the host routes traffic to the port the app binds — the image defaults to `PORT=8080` (`EXPOSE 8080`), or set your platform's `PORT`.
 
-### Option C: Vercel with Turso
+### Option C: ephemeral or scale-to-zero hosts
 
-Vercel builds the root `Dockerfile` as a container Function (Container Runtime, Beta) and routes all traffic to `$PORT` (8080 in the image; an unprivileged port so the non-root user can bind it). The container filesystem is ephemeral, so the database **must** be remote Turso — the server refuses to start on Vercel with a local `file:` database. The schema is created automatically on first boot, so a fresh Turso database needs no migration step.
+Some container platforms (serverless or scale-to-zero) do not keep local files. There the database **must** be remote Turso: set `TURSO_DATABASE_URL` to a `libsql://...` URL, set `TURSO_AUTH_TOKEN`, and set `OPENBERRY_REQUIRE_REMOTE_DB=1` so the server refuses to start with a local `file:` database. The schema is created automatically on first boot, so a fresh Turso database needs no migration step. The server shuts down gracefully on `SIGTERM`; sleeping/waking icons and timers are client-side, so scale-in does not lose logged events.
 
-```bash
-# 1. Log in to both services (browser flows, once)
-turso auth login
-vercel login          # or: npm i -g vercel
-
-# 2. Create a fresh remote database and get its URL + token
-turso db create openberry --location <nearest-id>   # optional; `turso db locations` lists IDs
-turso db show openberry --url                                # libsql://openberry-<org>.turso.io
-TURSO_URL=$(turso db show openberry --url)
-TURSO_TOKEN=$(turso db tokens create openberry)
-
-# 3. Create/link the Vercel project and set production env vars
-vercel link           # creates a project for this directory
-vercel env add TURSO_DATABASE_URL production --value "$TURSO_URL"
-vercel env add TURSO_AUTH_TOKEN production --value "$TURSO_TOKEN"
-vercel env add COOKIE_SECURE production --value 1
-vercel env add PORT production --value 8080   # must match the port the server binds
-
-# 4. Deploy
-vercel deploy --prod
-curl https://<your-deployment-url>/healthz   # expect: {"status":"ok","db":"ok","version":"..."}
-```
-
-Notes:
-
-- On a new project Vercel detects the `Dockerfile` and selects the Container preset; if the project already exists with another framework, run `vercel project update --framework container --yes` first, then redeploy.
-- Add the same variables to `preview` (with a separate Turso database/token) if you want preview deployments to work, or leave them unset so previews fail loudly instead of touching production data.
-- Never commit the token: it lives only in `.env` locally and in your host's env vars remotely. Rotate it with `turso db tokens create openberry` if it leaks.
-- Instances scale to zero when idle and get `SIGTERM` on scale-in (30s grace); the server shuts down gracefully on that signal. Sleeping/waking icons and timers are client-side, so serverless scale-in does not lose logged events — everything goes through Turso.
+Never commit the token: it lives only in the host's env vars. Rotate it with `turso db tokens create openberry` if it leaks.
 
 ### Backups
 
@@ -293,25 +266,26 @@ Tests live in `e2e/` and run headless by default. To watch a run, use
 
 ### CI and releases
 
-Two GitHub Actions workflows are included:
+Two GitHub Actions workflows are included. They use only the built-in `GITHUB_TOKEN` and no secrets, and neither deploys anywhere, so forks and mirrors need no setup:
 
-- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `cargo test`, `cargo check`, the frontend checks from [CONTRIBUTING.md](CONTRIBUTING.md), and `docker build`. It uses no secrets, so it works unchanged on forks.
-- **Release** (`.github/workflows/release.yml`) runs when you push a tag that starts with `v` (for example `v2026.12.30-1605Z`). It checks that the tag matches the version in `Cargo.toml`, builds the Docker image and pushes it to `ghcr.io/<owner>/<repo>` (the GitHub container registry) with two tags: the version and `latest`. It then creates a GitHub release with auto-generated notes. It uses only the built-in `GITHUB_TOKEN`, so a fork that pushes its own tag publishes to its own registry name with no setup and no secrets.
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `cargo test`, `cargo check`, the frontend checks from [CONTRIBUTING.md](CONTRIBUTING.md), `docker build`, and the Playwright smoke test (`e2e/smoke.spec.ts`).
+- **Main build** (`.github/workflows/main.yml`) runs on every push to `main`. It builds the Docker image once and pushes it to `ghcr.io/<owner>/<repo>` (the GitHub container registry) tagged with `latest`, the `Cargo.toml` version and the short commit, then creates a GitHub release tagged `build-<short sha>`.
+
+Deployment is not part of these workflows. Run the published image on the host of your choice.
 
 #### Versioning
 
-Versions are UTC timestamps without leading zeros: `YYYY.M.D-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release:
+Versions are UTC timestamps without leading zeros: `YYYY.M.D-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release, put a new timestamp in `Cargo.toml`:
 
 ```bash
 make version                  # prints the timestamp to put in Cargo.toml
 git commit -am "Release <version>"
-git tag "v<version>"
-git push --follow-tags
+git push                      # the main build workflow tags the image and creates the release
 ```
 
-The binary appends the short commit as build metadata when it is known: `2026.12.30-1605Z+gf409c04`. That is what **Settings → Version**, `/healthz` and MCP show. Local builds get the commit from `git`; Docker builds get it from the `GIT_SHA` build argument in the release workflow. Without git or that argument (a source tarball), only the Cargo.toml version is shown.
+The binary appends the short commit as build metadata when it is known: `2026.12.30-1605Z+gf409c04`. That is what **Settings → Version**, `/healthz` and MCP show. Local builds get the commit from `git`; Docker builds get it from the `GIT_SHA` build argument in the main build workflow. Without git or that argument (a source tarball), only the Cargo.toml version is shown.
 
-Forks do not need to change any of this. They can keep the upstream version, or bump and tag releases under their own registry name. The old CircleCI config (`.circleci/config.yml`) still deploys `main` to Vercel and is independent of these workflows.
+Forks do not need to change any of this. They can keep the upstream version, or bump it under their own registry name.
 
 ## PWA behavior
 
