@@ -218,6 +218,15 @@ fn build_summary_text(
     lines.join("\n")
 }
 
+fn has_other_lane_events(events: &[Event]) -> bool {
+    events.iter().any(|e| {
+        !matches!(
+            e.kind.as_str(),
+            "sleep" | "nursing" | "bottle" | "solids" | "diaper"
+        )
+    })
+}
+
 fn format_avg_per_day(total: i64, days: i64) -> String {
     if days <= 0 {
         return i18n::tr("reports.0_day");
@@ -314,7 +323,7 @@ pub(crate) async fn build_reports_view(
     );
     // The Other lane is shown when it has content (e.g. imported activities)
     // even if no "other" tracker is enabled, so keep the legend in sync.
-    if lanes.iter().any(|lane| lane.name == "Other") {
+    if has_other_lane_events(&day_events_asc) {
         tracking.other = true;
     }
 
@@ -2305,6 +2314,25 @@ mod tests {
         assert_eq!(nursing_min, 22);
         assert_eq!(bottle_count, 1);
         assert_eq!(bottle_ml, 120);
+    }
+
+    #[test]
+    fn has_other_lane_events_detects_non_core_kinds() {
+        let core_only = vec![
+            Event { id: 1, kind: "sleep".to_string(), ..Default::default() },
+            Event { id: 2, kind: "nursing".to_string(), ..Default::default() },
+            Event { id: 3, kind: "bottle".to_string(), ..Default::default() },
+            Event { id: 4, kind: "solids".to_string(), ..Default::default() },
+            Event { id: 5, kind: "diaper".to_string(), ..Default::default() },
+        ];
+        assert!(!super::has_other_lane_events(&core_only));
+
+        let with_other = vec![
+            Event { id: 1, kind: "sleep".to_string(), ..Default::default() },
+            Event { id: 2, kind: "bath".to_string(), ..Default::default() },
+        ];
+        assert!(super::has_other_lane_events(&with_other));
+        assert!(!super::has_other_lane_events(&[]));
     }
 
     #[test]
