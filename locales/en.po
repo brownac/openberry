@@ -3358,6 +3358,9 @@ msgstr "Last 30 days"
 msgid "reports_visit.last_3_days"
 msgstr "Last 3 days"
 
+msgid "reports_visit.last_90_days"
+msgstr "Last 90 days"
+
 msgid "reports_visit.logged_in_range"
 msgstr "logged in range"
 
