@@ -51,10 +51,6 @@
 
 .error-card {
   width: min(100%, var(--layout-auth-card));
-  padding: var(--card-pad);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   align-items: center;
