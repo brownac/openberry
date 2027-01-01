@@ -472,6 +472,7 @@ pub struct TrackingFlags {
     pub growth: bool,
     pub medicine: bool,
     pub temperature: bool,
+    pub vaccination: bool,
     pub milestone: bool,
     pub activity: bool,
     pub feeds: bool,
@@ -492,6 +493,7 @@ impl TrackingFlags {
             growth: has("growth"),
             medicine: has("medicine"),
             temperature: has("temperature"),
+            vaccination: has("vaccination"),
             milestone: has("milestone"),
             activity: has("activity"),
             ..Default::default()
@@ -502,6 +504,7 @@ impl TrackingFlags {
                 || flags.growth
                 || flags.medicine
                 || flags.temperature
+                || flags.vaccination
                 || flags.milestone,
             any: flags.sleep
                 || flags.nursing
@@ -512,6 +515,7 @@ impl TrackingFlags {
                 || flags.growth
                 || flags.medicine
                 || flags.temperature
+                || flags.vaccination
                 || flags.milestone
                 || flags.activity,
             ..flags
@@ -529,6 +533,7 @@ impl TrackingFlags {
             "growth" => self.growth,
             "medicine" => self.medicine,
             "temperature" => self.temperature,
+            "vaccination" => self.vaccination,
             "milestone" => self.milestone,
             // Imported activities predate tracker choices; keep showing them.
             "activity" => true,
@@ -1398,6 +1403,18 @@ pub fn describe_event(event: &Event, metric: bool, offset: i32) -> EventText {
                 summary: parts.join(&sep),
             }
         }
+        "vaccination" => {
+            let name = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("tracker.vaccination"));
+            EventText {
+                title: i18n::tr("tracker.vaccination"),
+                summary: name,
+            }
+        }
         "temperature" => EventText {
             title: i18n::tr("tracker.temperature"),
             summary: event
@@ -1664,6 +1681,15 @@ pub fn tile_summary(kind: &str, latest: Option<&Event>, now: i64, metric: bool) 
                 .filter(|value| !value.trim().is_empty())
                 .map(str::to_string)
                 .unwrap_or_else(|| i18n::tr("tracker.medicine"));
+            with_ago(name)
+        }
+        "vaccination" => {
+            let name = event
+                .label
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| i18n::tr("tracker.vaccination"));
             with_ago(name)
         }
         "temperature" => {
@@ -2296,6 +2322,8 @@ pub struct TodaySummary {
     pub solids_hint: String,
     pub medicines: String,
     pub medicines_hint: String,
+    pub vaccinations: String,
+    pub vaccinations_hint: String,
     pub temperature: String,
     pub temperature_hint: String,
 }
@@ -2373,6 +2401,15 @@ pub fn today_summary_text(
             &[
                 ("value", summary.medicines.clone()),
                 ("hint", summary.medicines_hint.clone()),
+            ],
+        ));
+    }
+    if tracking.vaccination {
+        lines.push(i18n::trf(
+            "common.vaccinations_value_hint",
+            &[
+                ("value", summary.vaccinations.clone()),
+                ("hint", summary.vaccinations_hint.clone()),
             ],
         ));
     }
@@ -2618,6 +2655,59 @@ pub fn today_summary(
         )
     };
 
+    let vaccination_events: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "vaccination"
+                && event.started_at >= day_start
+                && event.started_at < day_end
+        })
+        .collect();
+    let vaccinations_hint = if vaccination_events.is_empty() {
+        i18n::tr("domain.no_vaccinations_yet")
+    } else {
+        let last = vaccination_events
+            .iter()
+            .map(|event| event.started_at)
+            .max()
+            .unwrap_or(0);
+        let names: Vec<String> = vaccination_events
+            .iter()
+            .filter_map(|event| {
+                event
+                    .label
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            })
+            .collect();
+        if names.is_empty() {
+            i18n::trf(
+                "domain.vaccinations_last_ago",
+                &[
+                    (
+                        "vaccinations",
+                        i18n::trn("domain.count_vaccination", vaccination_events.len() as i64),
+                    ),
+                    ("ago", time_ago(last, now)),
+                ],
+            )
+        } else {
+            i18n::trf(
+                "domain.vaccinations_names_last_ago",
+                &[
+                    (
+                        "vaccinations",
+                        i18n::trn("domain.count_vaccination", vaccination_events.len() as i64),
+                    ),
+                    ("names", names.join(", ")),
+                    ("ago", time_ago(last, now)),
+                ],
+            )
+        }
+    };
+
     let temp_events: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -2681,6 +2771,8 @@ pub fn today_summary(
         solids_hint,
         medicines: medicine_events.len().to_string(),
         medicines_hint,
+        vaccinations: vaccination_events.len().to_string(),
+        vaccinations_hint,
         temperature,
         temperature_hint,
     }
@@ -4471,6 +4563,8 @@ mod tests {
             solids_hint: "2 meals".to_string(),
             medicines: "1".to_string(),
             medicines_hint: "1 dose".to_string(),
+            vaccinations: "0".to_string(),
+            vaccinations_hint: "no vaccinations yet".to_string(),
             temperature: "98.6°F".to_string(),
             temperature_hint: "1 reading · last 1h ago".to_string(),
         };

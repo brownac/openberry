@@ -80,6 +80,7 @@ pub(crate) struct HomeView {
     pub(crate) pumping_last_duration: String,
     pub(crate) medicine_last_name: String,
     pub(crate) medicine_last_dose: String,
+    pub(crate) vaccination_last_name: String,
     pub(crate) diaper_last_subtype: String,
     pub(crate) solids_last_foods: String,
     pub(crate) temperature_last_value: String,
@@ -212,6 +213,7 @@ pub(crate) async fn build_home_view(
     let mut pumping_last_duration = String::new();
     let mut medicine_last_name = String::new();
     let mut medicine_last_dose = String::new();
+    let mut vaccination_last_name = String::new();
     let mut last_medicine_at: Option<i64> = None;
     let mut diaper_last_subtype = String::new();
     let mut solids_last_foods = String::new();
@@ -224,6 +226,7 @@ pub(crate) async fn build_home_view(
         ("growth", "tracker.growth"),
         ("medicine", "tracker.medicine"),
         ("temperature", "tracker.temperature"),
+        ("vaccination", "tracker.vaccination"),
         ("milestone", "tracker.milestone"),
         ("activity", "tracker.activity"),
     ] {
@@ -255,6 +258,10 @@ pub(crate) async fn build_home_view(
                 medicine_last_name = event.label.clone().unwrap_or_default();
                 medicine_last_dose = event.dose.clone().unwrap_or_default();
                 last_medicine_at = Some(event.started_at);
+            }
+        } else if kind == "vaccination" {
+            if let Some(event) = latest.as_ref() {
+                vaccination_last_name = event.label.clone().unwrap_or_default();
             }
         } else if kind == "diaper" {
             if let Some(event) = latest.as_ref() {
@@ -478,6 +485,26 @@ pub(crate) async fn build_home_view(
         }
     }
 
+    // Show today's vaccination count on the vaccination tile.
+    if tracking.vaccination {
+        let vaccination_count_today = today_events
+            .iter()
+            .filter(|event| event.kind == "vaccination")
+            .count();
+        if vaccination_count_today > 0 {
+            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "vaccination") {
+                if tile.summary != i18n::tr("common.tap_to_log") {
+                    let label =
+                        i18n::trn("home.1_vaccination_today", vaccination_count_today as i64);
+                    tile.summary = i18n::trf(
+                        "home.summary_detail",
+                        &[("summary", tile.summary.clone()), ("detail", label)],
+                    );
+                }
+            }
+        }
+    }
+
     // Show today's temperature reading count on the temperature tile so caregivers can see check-ins at a glance.
     if tracking.temperature {
         let temp_count_today = today_events
@@ -654,6 +681,7 @@ pub(crate) async fn build_home_view(
         pumping_last_duration,
         medicine_last_name,
         medicine_last_dose,
+        vaccination_last_name,
         diaper_last_subtype,
         solids_last_foods,
         temperature_last_value,

@@ -76,6 +76,8 @@ pub(crate) struct ReportsView {
     pub(crate) week_solids_avg: String,
     pub(crate) week_medicines_total: i64,
     pub(crate) week_medicines_avg: String,
+    pub(crate) week_vaccinations_total: i64,
+    pub(crate) week_vaccinations_avg: String,
     pub(crate) now_pct: Option<String>,
     pub(crate) has_events: bool,
     pub(crate) summary_text: String,
@@ -449,6 +451,18 @@ pub(crate) async fn build_reports_view(
     } else {
         0
     };
+    let week_vaccinations_total = if tracking.vaccination {
+        sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "vaccination"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .count() as i64
+    } else {
+        0
+    };
 
     let sleep_events: Vec<Event> = sleep_raw
         .into_iter()
@@ -598,6 +612,8 @@ pub(crate) async fn build_reports_view(
         week_solids_avg: format_avg_per_day(week_solids_total, 7),
         week_medicines_total,
         week_medicines_avg: format_avg_per_day(week_medicines_total, 7),
+        week_vaccinations_total,
+        week_vaccinations_avg: format_avg_per_day(week_vaccinations_total, 7),
         now_pct,
         summary_text,
         day_window_label: day_window_label(day_start_hour),
@@ -1214,6 +1230,7 @@ pub(crate) struct VisitDayRow {
     pub(crate) pumping: String,
     pub(crate) solids: String,
     pub(crate) medicines: String,
+    pub(crate) vaccinations: String,
     pub(crate) temperature: String,
 }
 
@@ -1256,6 +1273,8 @@ pub(crate) struct VisitSummaryView {
     pub(crate) solids_total: i64,
     pub(crate) medicine_total: i64,
     pub(crate) medicine_names: String,
+    pub(crate) vaccination_total: i64,
+    pub(crate) vaccination_names: String,
     pub(crate) temp_count: i64,
     pub(crate) temp_summary: String,
     pub(crate) growth_count: i64,
@@ -1367,6 +1386,8 @@ pub(crate) async fn build_visit_summary_view(
     let mut solids_total: i64 = 0;
     let mut medicine_total: i64 = 0;
     let mut medicine_names: Vec<String> = Vec::new();
+    let mut vaccination_total: i64 = 0;
+    let mut vaccination_names: Vec<String> = Vec::new();
     let mut temp_values: Vec<f64> = Vec::new();
     let mut growth_items: Vec<EventView> = Vec::new();
     let mut milestones: Vec<EventView> = Vec::new();
@@ -1411,6 +1432,14 @@ pub(crate) async fn build_visit_summary_view(
                     }
                 }
             }
+            "vaccination" if in_range => {
+                vaccination_total += 1;
+                if let Some(label) = event.label.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                    if !vaccination_names.iter().any(|n| n.eq_ignore_ascii_case(label)) {
+                        vaccination_names.push(label.to_string());
+                    }
+                }
+            }
             "temperature" if in_range => {
                 if let Some(c) = event.temperature_c {
                     temp_values.push(c);
@@ -1452,6 +1481,7 @@ pub(crate) async fn build_visit_summary_view(
             pumping: if tracking.pumping { summary.pumping } else { String::new() },
             solids: if tracking.solids { summary.solids } else { String::new() },
             medicines: if tracking.medicine { summary.medicines } else { String::new() },
+            vaccinations: if tracking.vaccination { summary.vaccinations } else { String::new() },
             temperature: if tracking.temperature { summary.temperature } else { String::new() },
         });
     }
@@ -1524,6 +1554,7 @@ pub(crate) async fn build_visit_summary_view(
         || pumping_total > 0
         || solids_total > 0
         || medicine_total > 0
+        || vaccination_total > 0
         || temp_count > 0
         || growth_count > 0
         || milestone_count > 0;
@@ -1571,6 +1602,8 @@ pub(crate) async fn build_visit_summary_view(
         solids_total,
         medicine_total,
         &medicine_names,
+        vaccination_total,
+        &vaccination_names,
         temp_count,
         &temp_summary,
         growth_count,
@@ -1609,7 +1642,17 @@ pub(crate) async fn build_visit_summary_view(
         pumping_volume,
         solids_total,
         medicine_total,
-        medicine_names: if medicine_names.is_empty() { String::new() } else { medicine_names.join(", ") },
+        medicine_names: if medicine_names.is_empty() {
+            String::new()
+        } else {
+            medicine_names.join(", ")
+        },
+        vaccination_total,
+        vaccination_names: if vaccination_names.is_empty() {
+            String::new()
+        } else {
+            vaccination_names.join(", ")
+        },
         temp_count,
         temp_summary,
         growth_count,
@@ -1730,6 +1773,8 @@ fn build_visit_summary_text(
     solids_total: i64,
     medicine_total: i64,
     medicine_names: &[String],
+    vaccination_total: i64,
+    vaccination_names: &[String],
     temp_count: i64,
     temp_summary: &str,
     growth_count: i64,
@@ -1857,6 +1902,20 @@ fn build_visit_summary_text(
         lines.push(i18n::trf(
             "reports.medicines_count_names",
             &[("count", medicine_total.to_string()), ("names", names)],
+        ));
+    }
+    if tracking.vaccination {
+        let names = if vaccination_names.is_empty() {
+            String::new()
+        } else {
+            i18n::trf(
+                "reports.names",
+                &[("names", vaccination_names.join(", "))],
+            )
+        };
+        lines.push(i18n::trf(
+            "reports.vaccinations_count_names",
+            &[("count", vaccination_total.to_string()), ("names", names)],
         ));
     }
     if tracking.temperature {
@@ -2800,6 +2859,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2840,6 +2901,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2874,6 +2937,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2903,6 +2968,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,
@@ -2941,6 +3008,8 @@ mod tests {
             0,
             &[],
             0,
+            &[],
+            0,
             "—",
             0,
             0,
@@ -2968,6 +3037,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,
@@ -3015,6 +3086,8 @@ mod tests {
             0,
             "",
             0,
+            0,
+            &[],
             0,
             &[],
             0,

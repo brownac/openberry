@@ -1561,6 +1561,13 @@ fn action_text(
                 i18n::tr("push.medicine_logged")
             }
         }
+        "vaccination" => {
+            if details && free_text {
+                described.summary
+            } else {
+                i18n::tr("push.vaccination_logged")
+            }
+        }
         "temperature" => {
             if details {
                 described.summary
@@ -1636,7 +1643,7 @@ pub fn render_notification(
     let free_text = details && subscription.show_free_text;
     let mut text = action_text(snapshot, action, details, free_text, metric);
 
-    if matches!(action, ACTION_UPDATED | ACTION_DELETED) && !matches!(snapshot.kind.as_str(), "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth" | "medicine" | "temperature" | "milestone" | "activity") {
+    if matches!(action, ACTION_UPDATED | ACTION_DELETED) && !matches!(snapshot.kind.as_str(), "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth" | "medicine" | "vaccination" | "temperature" | "milestone" | "activity") {
         // action_text already handled the generic wording.
     } else if action == ACTION_UPDATED {
         text = i18n::trf("push.updated_text", &[("text", text)]);

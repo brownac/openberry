@@ -197,6 +197,7 @@ pub(super) fn tracker_title(kind: &str) -> String {
         "growth" => "tracker.growth",
         "medicine" => "tracker.medicine",
         "temperature" => "tracker.temperature",
+        "vaccination" => "tracker.vaccination",
         "milestone" => "tracker.milestone",
         "activity" => "tracker.activity",
         _ => "tracker.that",

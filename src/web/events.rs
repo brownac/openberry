@@ -465,6 +465,20 @@ fn build_event(
             out.label = Some(name);
             out.dose = dose;
         }
+        "vaccination" => {
+            let at = parse_at(form.at.as_deref(), now, offset)?;
+            if at < earliest {
+                return Err(i18n::tr("events.time_cannot_be_before_the_birth_date"));
+            }
+            let name = clean_label(
+                form.label.as_deref(),
+                &i18n::tr("events.vaccination_name"),
+                80,
+            )?
+            .ok_or_else(|| i18n::tr("events.enter_the_vaccination_name"))?;
+            out.started_at = at;
+            out.label = Some(name);
+        }
         "temperature" => {
             let at = parse_at(form.at.as_deref(), now, offset)?;
             if at < earliest {
@@ -526,6 +540,7 @@ fn logged_message(kind: &str) -> String {
         "solids" => "events.logged_solids",
         "growth" => "events.logged_growth",
         "medicine" => "events.logged_medicine",
+        "vaccination" => "events.logged_vaccination",
         "temperature" => "events.logged_temperature",
         "milestone" => "events.logged_milestone",
         "activity" => "events.logged_activity",
@@ -779,6 +794,7 @@ fn creatable_kind(kind: &str) -> bool {
             | "growth"
             | "medicine"
             | "temperature"
+            | "vaccination"
             | "milestone"
             | "activity"
     )

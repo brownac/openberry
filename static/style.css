@@ -75,6 +75,8 @@
   --kind-growth-light: #9279ee;
   --kind-medicine: #bc5050;
   --kind-medicine-light: #ec7d7d;
+  --kind-vaccination: #2e8b8b;
+  --kind-vaccination-light: #5bbdbd;
   --kind-temperature: #d07a2c;
   --kind-temperature-light: #ec9a52;
   --kind-milestone: #7147ff;
@@ -1204,6 +1206,10 @@ button, input, select, textarea {
 
 .badge-medicine {
   background: var(--kind-medicine);
+}
+
+.badge-vaccination {
+  background: var(--kind-vaccination);
 }
 
 .badge-temperature {
@@ -2843,6 +2849,10 @@ input[type=radio]:focus-visible {
   background: var(--kind-medicine);
 }
 
+.tl-block.tl-vaccination, .tl-dot.tl-vaccination {
+  background: var(--kind-vaccination);
+}
+
 .tl-block.tl-temperature, .tl-dot.tl-temperature {
   background: var(--kind-temperature);
 }
@@ -3300,6 +3310,10 @@ button.tile .tile-plus {
 
 .tile-medicine {
   background: linear-gradient(135deg, var(--kind-medicine), var(--kind-medicine-light));
+}
+
+.tile-vaccination {
+  background: linear-gradient(135deg, var(--kind-vaccination), var(--kind-vaccination-light));
 }
 
 .tile-temperature {
