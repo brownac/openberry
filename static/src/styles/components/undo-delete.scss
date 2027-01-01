@@ -5,7 +5,7 @@
   position: fixed;
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(var(--space-2xs));
+  transform: translate(-50%, var(--space-md));
   z-index: calc(var(--z-toast) + 1);
   display: inline-flex;
   align-items: center;
@@ -18,12 +18,12 @@
   box-shadow: var(--shadow-toast);
   opacity: var(--opacity-hidden);
   pointer-events: none;
-  transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
 }
 
 .undo-delete-bar.is-visible {
   opacity: var(--opacity-visible);
-  transform: translateX(-50%) translateY(0);
+  transform: translate(-50%, 0);
   pointer-events: auto;
 }
 

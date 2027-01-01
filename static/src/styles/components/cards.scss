@@ -313,6 +313,9 @@
 }
 
 @include m.down(m.$phone) {
+  .card {
+    padding: var(--panel-pad);
+  }
   .tip-card {
     padding: var(--panel-pad);
   }
