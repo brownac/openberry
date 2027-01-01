@@ -1302,6 +1302,9 @@ button, input, select, textarea {
   }
 }
 @media (max-width: 560px) {
+  .card {
+    padding: var(--panel-pad);
+  }
   .tip-card {
     padding: var(--panel-pad);
   }
@@ -1514,6 +1517,7 @@ button, input, select, textarea {
   }
   .empty-card {
     margin: var(--space-xl) auto;
+    padding: var(--panel-pad);
   }
 }
 @media (max-width: 440px) {
@@ -2954,7 +2958,7 @@ input[type=radio]:focus-visible {
   position: fixed;
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(var(--space-2xs));
+  transform: translate(-50%, var(--space-md));
   z-index: calc(var(--z-toast) + 1);
   display: inline-flex;
   align-items: center;
@@ -2967,12 +2971,12 @@ input[type=radio]:focus-visible {
   box-shadow: var(--shadow-toast);
   opacity: var(--opacity-hidden);
   pointer-events: none;
-  transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
 }
 
 .undo-delete-bar.is-visible {
   opacity: var(--opacity-visible);
-  transform: translateX(-50%) translateY(0);
+  transform: translate(-50%, 0);
   pointer-events: auto;
 }
 
@@ -4202,9 +4206,9 @@ button.tile .tile-plus {
 
 .export-actions {
   display: flex;
-  align-items: stretch;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .card > .field-hint + .export-actions {
@@ -4224,6 +4228,9 @@ button.tile .tile-plus {
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
 }
 
 .export-details .export-actions .btn {
