@@ -1672,9 +1672,15 @@ pub async fn events_in_range(
     from_ts: i64,
     to_ts: i64,
 ) -> libsql::Result<Vec<Event>> {
+    // Include sleeps that started before the window but still overlap it
+    // (open or ended after from_ts). Callers still apply their own overlap
+    // filtering, but this keeps the DB from dropping long-running sleeps.
     let sql = format!(
         "{EVENT_SELECT} WHERE e.family_id = ?1 AND e.child_id = ?2
-         AND e.started_at >= ?3 AND e.started_at < ?4
+         AND (
+            (e.started_at >= ?3 AND e.started_at < ?4)
+            OR (e.kind = 'sleep' AND e.started_at < ?3 AND (e.ended_at IS NULL OR e.ended_at > ?3))
+         )
          ORDER BY e.started_at ASC, e.id ASC"
     );
     let rows = conn
