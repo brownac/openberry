@@ -2934,6 +2934,39 @@ pub fn build_insight_cards(
         )
     };
 
+    let week_nursing: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.kind == "nursing"
+                && event.started_at >= week_start
+                && event.started_at < week_end
+        })
+        .collect();
+    let (avg_nursing_time_day, avg_nursing_time_day_hint, avg_nursing_session, avg_nursing_session_hint) =
+        if week_nursing.is_empty() {
+            (
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_nursing_sessions"),
+                i18n::tr("domain.text_4"),
+                i18n::tr("domain.no_nursing_sessions"),
+            )
+        } else {
+            let total_minutes: i64 = week_nursing
+                .iter()
+                .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
+                .sum();
+            let per_day_secs = (total_minutes as f64 / days as f64 * 60.0).round() as i64;
+            let avg_session_secs = (total_minutes as f64 / week_nursing.len() as f64 * 60.0).round() as i64;
+            let session_hint = i18n::trn("domain.count_nursing_session_total_minutes", week_nursing.len() as i64)
+                .replace("{minutes}", &total_minutes.to_string());
+            (
+                format_duration_short(per_day_secs),
+                i18n::tr("common.last_7_days"),
+                format_duration_short(avg_session_secs),
+                session_hint,
+            )
+        };
+
     let week_bottles: Vec<&Event> = events
         .iter()
         .filter(|event| {
@@ -3100,6 +3133,18 @@ pub fn build_insight_cards(
             label: i18n::tr("domain.avg_feed_interval"),
             value: avg_feed_interval,
             hint: avg_feed_interval_hint,
+        });
+    }
+    if tracking.nursing {
+        cards.push(InsightCard {
+            label: i18n::tr("domain.nursing_time_day"),
+            value: avg_nursing_time_day,
+            hint: avg_nursing_time_day_hint,
+        });
+        cards.push(InsightCard {
+            label: i18n::tr("domain.avg_nursing_session"),
+            value: avg_nursing_session,
+            hint: avg_nursing_session_hint,
         });
     }
     if tracking.bottle {
@@ -3747,6 +3792,41 @@ mod tests {
         let interval = cards.iter().find(|card| card.label == "Avg diaper interval").unwrap();
         assert_eq!(interval.value, "—");
         assert_eq!(interval.hint, "Need 2+ diaper changes to measure");
+    }
+
+    #[test]
+    fn insight_cards_show_nursing_time_and_avg_session() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let (start, _) = day_bounds(today, 0);
+        let events = vec![
+            Event { id: 1, kind: "nursing".to_string(), started_at: start + 3600, left_minutes: Some(10), right_minutes: Some(5), ..Default::default() },
+            Event { id: 2, kind: "nursing".to_string(), started_at: start + 7200, left_minutes: Some(15), right_minutes: Some(0), ..Default::default() },
+        ];
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let cards = build_insight_cards(&events, today, 0, now, false, &flags, 0);
+        let per_day = cards.iter().find(|card| card.label == "Nursing / day").unwrap();
+        // 30 min total over 7 days = 4.285.. min/day => 4m
+        assert_eq!(per_day.value, "4m");
+        assert_eq!(per_day.hint, "Last 7 days");
+        let avg_session = cards.iter().find(|card| card.label == "Avg nursing session").unwrap();
+        // 30 min / 2 sessions = 15m
+        assert_eq!(avg_session.value, "15m");
+        assert_eq!(avg_session.hint, "2 nursing sessions · 30 min total");
+    }
+
+    #[test]
+    fn insight_cards_nursing_needs_sessions() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let now = parse_local_datetime("2026-12-17T12:00", 0).unwrap();
+        let flags = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let cards = build_insight_cards(&[], today, 0, now, false, &flags, 0);
+        let per_day = cards.iter().find(|card| card.label == "Nursing / day").unwrap();
+        assert_eq!(per_day.value, "—");
+        assert_eq!(per_day.hint, "No nursing sessions");
+        let avg_session = cards.iter().find(|card| card.label == "Avg nursing session").unwrap();
+        assert_eq!(avg_session.value, "—");
+        assert_eq!(avg_session.hint, "No nursing sessions");
     }
 
     #[test]

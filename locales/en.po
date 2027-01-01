@@ -732,6 +732,9 @@ msgstr "Avg bottle"
 msgid "domain.bottle_volume_day"
 msgstr "Bottle volume / day"
 
+msgid "domain.nursing_time_day"
+msgstr "Nursing / day"
+
 msgid "domain.avg_diaper_interval"
 msgstr "Avg diaper interval"
 
@@ -740,6 +743,9 @@ msgstr "Avg feed interval"
 
 msgid "domain.avg_naps_day"
 msgstr "Avg naps / day"
+
+msgid "domain.avg_nursing_session"
+msgstr "Avg nursing session"
 
 msgid "domain.avg_pumping"
 msgstr "Avg pumping"
@@ -781,6 +787,11 @@ msgid "domain.count_bottle_feed_total_total"
 msgid_plural "domain.count_bottle_feed_total_total_plural"
 msgstr[0] "{count} bottle feed · {total} total"
 msgstr[1] "{count} bottle feeds · {total} total"
+
+msgid "domain.count_nursing_session_total_minutes"
+msgid_plural "domain.count_nursing_session_total_minutes_plural"
+msgstr[0] "{count} nursing session · {minutes} min total"
+msgstr[1] "{count} nursing sessions · {minutes} min total"
 
 msgid "domain.count_change_wet_wet_dirty_dirty"
 msgid_plural "domain.count_change_wet_wet_dirty_dirty_plural"
@@ -1054,6 +1065,9 @@ msgstr "night {value}"
 
 msgid "domain.no_bottle_feeds"
 msgstr "No bottle feeds"
+
+msgid "domain.no_nursing_sessions"
+msgstr "No nursing sessions"
 
 msgid "domain.no_change_since_when"
 msgstr "No change since {when}"
