@@ -1517,7 +1517,6 @@ button, input, select, textarea {
   }
   .empty-card {
     margin: var(--space-xl) auto;
-    padding: var(--panel-pad);
   }
 }
 @media (max-width: 440px) {
