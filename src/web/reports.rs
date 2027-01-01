@@ -1286,18 +1286,6 @@ fn resolve_visit_range(
     (start, end, range_days, custom)
 }
 
-fn format_avg(total: f64, days: i64) -> String {
-    if days <= 0 {
-        return "0".to_string();
-    }
-    let avg = total / days as f64;
-    if (avg - avg.round()).abs() < 0.05 {
-        format!("{:.0}", avg)
-    } else {
-        format!("{:.1}", avg)
-    }
-}
-
 pub(crate) async fn build_visit_summary_view(
     conn: &Connection,
     user: &CurrentUser,
@@ -1429,8 +1417,8 @@ pub(crate) async fn build_visit_summary_view(
         String::new()
     };
 
-    let feed_avg = format!("{}/day", format_avg(feed_total as f64, range_days));
-    let diaper_avg = format!("{}/day", format_avg(diaper_total as f64, range_days));
+    let feed_avg = format_avg_per_day(feed_total, range_days);
+    let diaper_avg = format_avg_per_day(diaper_total, range_days);
 
     let bottle_volume = if bottle_ml > 0 { domain::volume_ml_text(bottle_ml, metric) } else { String::new() };
     let pumping_volume = if pumping_ml > 0 { domain::volume_ml_text(pumping_ml, metric) } else { String::new() };
