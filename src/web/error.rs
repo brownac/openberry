@@ -6,6 +6,7 @@ use minijinja::value::Value;
 
 use super::AppState;
 use crate::dev;
+use crate::i18n;
 
 #[derive(Debug)]
 pub(crate) enum AppError {
@@ -40,23 +41,26 @@ impl IntoResponse for AppError {
         let (status, message) = match self {
             AppError::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             AppError::Forbidden(message) => (StatusCode::FORBIDDEN, message),
-            AppError::NotFound => (StatusCode::NOT_FOUND, "That page does not exist.".to_string()),
+            AppError::NotFound => (StatusCode::NOT_FOUND, i18n::tr("common.that_page_does_not_exist")),
             AppError::Internal(detail) => {
                 tracing::error!(detail = %detail, "request failed");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    "Something went wrong. Try again.".to_string(),
+                    i18n::tr("common.something_went_wrong_try_again"),
                 )
             }
         };
         let html = format!(
-            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+            "<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
              <title>{status} · OpenBerry</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head>\
              <body class=\"error-page\"><main class=\"error-card\"><span class=\"brand-mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 32\"><use href=\"/static/icons.svg#i-logo\"></use></svg></span>\
-             <h1>{status}</h1><p>{message}</p><a class=\"btn btn-primary\" href=\"/app\">Back to the app</a></main></body></html>",
+             <h1>{status}</h1><p>{message}</p><a class=\"btn btn-primary\" href=\"/app\">{back}</a></main></body></html>",
+            lang = escape_html(&i18n::locale()),
+            dir = i18n::text_direction(),
             status = status.as_u16(),
-            message = escape_html(&message)
+            message = escape_html(&message),
+            back = escape_html(&i18n::tr("common.back_to_the_app")),
         );
         (status, Html(html)).into_response()
     }

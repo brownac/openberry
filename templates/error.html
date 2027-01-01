@@ -8,10 +8,10 @@
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32"><use href="/static/icons.svg#i-logo"></use></svg>
     </span>
-    <span class="eyebrow">Error {{ code }}</span>
-    <h1>{{ message }}</h1>
-    <p class="page-sub">Go back to the app and try again.</p>
-    <a class="btn btn-primary btn-large" href="/app">Back to the app</a>
+    <span class="eyebrow">{{ t("common.error_code", code=code) }}</span>
+    <h1>{{ t(message) }}</h1>
+    <p class="page-sub">{{ t("common.go_back_to_the_app_and_try_again") }}</p>
+    <a class="btn btn-primary btn-large" href="/app">{{ t("common.back_to_the_app") }}</a>
   </div>
 </main>
 {% endblock %}

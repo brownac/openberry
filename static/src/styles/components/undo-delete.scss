@@ -1,0 +1,71 @@
+@use "../mixins" as m;
+
+/* Undo delete toast/bar (issue #206) */
+.undo-delete-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(var(--space-2xs));
+  z-index: calc(var(--z-toast) + 1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-inverse-surface);
+  color: var(--color-text-inverse);
+  box-shadow: var(--shadow-toast);
+  opacity: var(--opacity-hidden);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+
+.undo-delete-bar.is-visible {
+  opacity: var(--opacity-visible);
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
+.undo-delete-bar .undo-delete-message {
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.undo-delete-bar .undo-delete-btn {
+  color: var(--color-text-inverse);
+  border-color: var(--border-on-dark-strong);
+  white-space: nowrap;
+  min-height: var(--touch-target);
+}
+
+.undo-delete-bar .undo-delete-btn:hover,
+.undo-delete-bar .undo-delete-btn:focus-visible {
+  background: var(--surface-on-dark-soft);
+}
+
+.recent-item.is-delete-pending,
+.log-row.is-delete-pending,
+[data-log-row].is-delete-pending {
+  opacity: var(--opacity-disabled);
+}
+
+@include m.down(m.$tablet) {
+  .undo-delete-bar {
+    bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@include m.down(m.$phone) {
+  .undo-delete-bar {
+    width: calc(100% - var(--space-2xl));
+    max-width: none;
+    justify-content: space-between;
+  }
+}
+
+@include m.reduced-motion {
+  .undo-delete-bar {
+    transition: none;
+  }
+}

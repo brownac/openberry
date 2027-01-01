@@ -1,0 +1,77 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Empty states */
+.empty-hero {
+  max-width: var(--layout-dialog-max);
+  margin: var(--space-xl) auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  text-align: center;
+}
+
+.empty-art {
+  width: var(--art-size);
+  height: var(--art-size);
+}
+
+.empty-art svg {
+  width: 100%;
+  height: 100%;
+}
+
+.empty-hero h1 {
+  margin: 0;
+  font-size: var(--text-3xl);
+  letter-spacing: var(--tracking-tighter);
+}
+
+.empty-hero .page-sub {
+  margin: 0;
+}
+
+.child-form {
+  width: 100%;
+  margin-top: 0;
+  text-align: left;
+}
+
+.empty-card {
+  max-width: var(--layout-dialog-max);
+  margin: var(--space-3xl) auto;
+  padding: var(--card-pad);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  text-align: center;
+}
+
+.empty-card h2 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.empty-card p {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  color: var(--color-text-muted);
+}
+
+@include m.down(m.$phone) {
+  .empty-hero {
+    margin-top: var(--space-sm);
+  }
+  .empty-card {
+    margin: var(--space-xl) auto;
+  }
+}
+
+@include m.down(m.$tiny) {
+  .empty-art {
+    width: var(--art-size-sm);
+    height: var(--art-size-sm);
+  }
+}

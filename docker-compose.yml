@@ -26,6 +26,10 @@ services:
       # TURSO_AUTH_TOKEN: ${TURSO_AUTH_TOKEN:?set TURSO_AUTH_TOKEN}
       COOKIE_SECURE: "${COOKIE_SECURE:-}"
       RUST_LOG: "${RUST_LOG:-info}"
+      # One locale per server. To serve a custom PO file, put <tag>.po in the
+      # mounted /data/locales volume and set both variables:
+      # OPENBERRY_LOCALE: fr
+      # OPENBERRY_LOCALES_DIR: /data/locales
     volumes:
       - openberry-data:/data
     healthcheck:

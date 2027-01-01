@@ -14,6 +14,7 @@ use super::helpers::{
 use super::home::validate_child_profile;
 use super::import::import_job_views;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db;
 use crate::domain::{self, child_views, local_date, tz_offset};
@@ -48,10 +49,20 @@ struct ConnectionView {
 }
 
 #[derive(Clone, Debug, Serialize)]
+struct DayStartOptionView {
+    value: u32,
+    label: String,
+    selected: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct SettingsView {
     members: Vec<MemberView>,
     children: Vec<domain::ChildView>,
     is_metric: bool,
+    day_start_hour: u32,
+    day_start_label: String,
+    day_start_options: Vec<DayStartOptionView>,
     can_manage_family: bool,
     can_write: bool,
     my_role_label: String,
@@ -66,18 +77,27 @@ fn connection_views(grants: Vec<crate::oauth::GrantSummary>, now: i64) -> Vec<Co
     grants
         .into_iter()
         .map(|grant| {
-            let scope_label = match grant.scope.as_str() {
-                "read write" => "Read + write".to_string(),
-                "write" => "Write".to_string(),
-                _ => "Read".to_string(),
-            };
+            let scope_label = i18n::tr(match grant.scope.as_str() {
+                "read write" => "settings.scope_read_write",
+                "write" => "settings.scope_write",
+                _ => "settings.scope_read",
+            });
             let last_used = grant
                 .last_used_at
-                .map(|ts| format!("last used {}", domain::time_ago(ts, now)))
-                .unwrap_or_else(|| "not used yet".to_string());
+                .map(|ts| {
+                    i18n::trf(
+                        "settings.last_used_when",
+                        &[("when", domain::time_ago(ts, now))],
+                    )
+                })
+                .unwrap_or_else(|| i18n::tr("settings.not_used_yet"));
             let days_left = ((grant.refresh_expires_at - now).max(0) + 86399) / 86400;
-            let detail = format!(
-                "{last_used} · access renews silently · disconnects in ~{days_left}d if unused"
+            let detail = i18n::trf(
+                "settings.last_used_access_renews_silently_disconnects_in_days_d_if_unused",
+                &[
+                    ("last_used", last_used),
+                    ("days", days_left.to_string()),
+                ],
             );
             ConnectionView {
                 id: grant.id,
@@ -93,25 +113,36 @@ fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
     db::TRACKABLE_KINDS
         .iter()
         .map(|kind| {
-            let description = match *kind {
-                "sleep" => "Naps, nights and SweetSpot prediction",
-                "nursing" => "Left/right nursing timer",
-                "bottle" => "Bottle feeds",
-                "diaper" => "Wet and dirty changes",
-                "pumping" => "Pumping sessions",
-                "solids" => "Meals and foods",
-                "growth" => "Weight, height and head measurements",
-                "medicine" => "Medicine doses",
-                "temperature" => "Temperature checks",
-                "milestone" => "Milestones",
+            let description = i18n::tr(match *kind {
+                "sleep" => "settings.tracker_sleep_description",
+                "nursing" => "settings.tracker_nursing_description",
+                "bottle" => "settings.tracker_bottle_description",
+                "diaper" => "settings.tracker_diaper_description",
+                "pumping" => "settings.tracker_pumping_description",
+                "solids" => "settings.tracker_solids_description",
+                "growth" => "settings.tracker_growth_description",
+                "medicine" => "settings.tracker_medicine_description",
+                "temperature" => "settings.tracker_temperature_description",
+                "milestone" => "settings.tracker_milestone_description",
                 _ => "",
-            };
+            });
             TrackingOptionView {
                 kind: kind.to_string(),
                 title: tracker_title(kind).to_string(),
                 description: description.to_string(),
                 enabled: user.tracks(kind),
             }
+        })
+        .collect()
+}
+
+fn day_start_option_views(current: u32) -> Vec<DayStartOptionView> {
+    db::DAY_START_HOUR_CHOICES
+        .iter()
+        .map(|&hour| DayStartOptionView {
+            value: hour,
+            label: db::day_start_hour_label(hour).to_string(),
+            selected: hour == current,
         })
         .collect()
 }
@@ -147,6 +178,7 @@ pub(super) async fn render_settings_page(
         selected.as_ref().map(|child| child.id),
         offset,
         now,
+        user.is_metric(),
     );
     let selected_view = selected
         .as_ref()
@@ -162,7 +194,7 @@ pub(super) async fn render_settings_page(
         .map_err(AppError::Internal)?;
     let mcp_url = format!("{}/mcp", crate::oauth::base_url(headers));
     let ctx = context! {
-        title => "Settings",
+        title => "common.settings",
         active_nav => "settings",
         user => Serde(user),
         children => Serde(children.clone()),
@@ -171,6 +203,9 @@ pub(super) async fn render_settings_page(
             members,
             children,
             is_metric: user.is_metric(),
+            day_start_hour: user.day_start_hour(),
+            day_start_label: db::day_start_hour_label(user.day_start_hour()).to_string(),
+            day_start_options: day_start_option_views(user.day_start_hour()),
             can_manage_family: user.is_owner(),
             can_write: user.can_write(),
             my_role_label: user.role_label().to_string(),
@@ -184,6 +219,7 @@ pub(super) async fn render_settings_page(
         import_jobs => Serde(import_jobs),
         import_jobs_active => import_jobs_active,
         today_date => today_date,
+        app_version => crate::version::VERSION,
     };
     let html = maybe_fragment(headers, render(state, "settings.html", ctx)?);
     Ok((status, Html(html)).into_response())
@@ -278,7 +314,7 @@ pub(super) async fn change_password(
     let confirm = form.confirm_password.unwrap_or_default();
     let token = auth::session_token(&headers);
     let result = if new != confirm {
-        Err("New passwords do not match.".to_string())
+        Err(i18n::tr("settings.new_passwords_do_not_match"))
     } else {
         auth::update_password(&state.db, &user, &current, &new, token.as_deref()).await
     };
@@ -308,6 +344,7 @@ pub(super) struct ChildEditForm {
     sleep_goal_night_hours: Option<String>,
     wake_window_override_minutes: Option<String>,
     feed_interval_hours: Option<String>,
+    feed_goal: Option<String>,
     sex: Option<String>,
     avatar_data_url: Option<String>,
     remove_avatar: Option<String>,
@@ -352,6 +389,43 @@ pub(super) async fn update_child(
             };
         }
     };
+    if birth_date != existing.birth_date {
+        let Some(new_birth_date) = domain::parse_date(&birth_date) else {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &i18n::tr("home.enter_a_valid_birth_date"),
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        };
+        let (birth_start, _) = domain::day_bounds(new_birth_date, tz_offset(&headers));
+        match db::earliest_event_started_at(&conn, user.family_id, child_id).await {
+            Ok(Some(earliest_started_at)) if earliest_started_at < birth_start => {
+                return match render_settings_page(
+                    &state,
+                    &user,
+                    &headers,
+                    &i18n::tr("settings.birth_date_cannot_be_after_existing_logs"),
+                    "",
+                    StatusCode::BAD_REQUEST,
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(err) => err.into_response(),
+                };
+            }
+            Ok(_) => {}
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
     // A missing field keeps the saved value; an empty field clears it.
     let day_hours = form.sleep_goal_day_hours.unwrap_or_else(|| {
         existing
@@ -398,6 +472,28 @@ pub(super) async fn update_child(
             .unwrap_or_default()
     });
     let feed_interval_minutes = match domain::parse_feed_interval_hours(&feed_interval_hours) {
+        Ok(value) => value,
+        Err(message) => {
+            return match render_settings_page(
+                &state,
+                &user,
+                &headers,
+                &message,
+                "",
+                StatusCode::BAD_REQUEST,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(err) => err.into_response(),
+            };
+        }
+    };
+    // A missing field keeps the saved value; an empty field clears it.
+    let feed_goal_raw = form
+        .feed_goal
+        .unwrap_or_else(|| domain::feed_goal_input(existing.feed_goal_ml, user.is_metric()));
+    let feed_goal_ml = match domain::parse_feed_goal_input(&feed_goal_raw, user.is_metric()) {
         Ok(value) => value,
         Err(message) => {
             return match render_settings_page(
@@ -487,6 +583,11 @@ pub(super) async fn update_child(
         Err(err) => return AppError::from(err).into_response(),
         Ok(true) => {}
     }
+    match db::update_child_feed_goal(&conn, user.family_id, child_id, feed_goal_ml).await {
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+        Ok(true) => {}
+    }
     if let Some(sex) = sex_change {
         match db::update_child_sex(&conn, user.family_id, child_id, sex.as_deref()).await {
             Ok(true) => {}
@@ -538,6 +639,36 @@ pub(super) async fn delete_child(
         append_header(&mut response, "set-cookie", &clear_child_cookie());
     }
     response
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct DayStartForm {
+    day_start_hour: Option<i64>,
+}
+
+pub(super) async fn update_day_start_hour(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Form(form): Form<DayStartForm>,
+) -> Response {
+    let hour = form.day_start_hour.unwrap_or(0);
+    match auth::update_day_start_hour(&state.db, &user, hour).await {
+        Ok(_) => Redirect::to("/settings").into_response(),
+        Err(message) => match render_settings_page(
+            &state,
+            &user,
+            &headers,
+            &message,
+            "",
+            StatusCode::BAD_REQUEST,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(err) => err.into_response(),
+        },
+    }
 }
 
 #[derive(Deserialize, Default)]

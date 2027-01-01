@@ -1,0 +1,51 @@
+/* ------------------------------------------------------------------ Brand */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-weight: var(--weight-heavy);
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tighter);
+  text-decoration: none;
+  color: var(--color-text-strong);
+}
+
+.brand-center {
+  justify-content: center;
+}
+
+.brand-mark {
+  width: var(--brand-mark-size);
+  height: var(--brand-mark-size);
+  flex: 0 0 var(--brand-mark-size);
+  display: inline-flex;
+}
+
+.brand-mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  flex: 0 0 auto;
+  border-radius: var(--radius-circle);
+  background: var(--color-highlight);
+  color: var(--color-on-highlight);
+  font-weight: var(--weight-heavy);
+  text-decoration: none;
+}
+
+.avatar-small {
+  width: var(--avatar-size-sm);
+  height: var(--avatar-size-sm);
+  font-size: var(--text-sm);
+}
+
+.avatar-link {
+  box-shadow: var(--shadow-avatar-ring);
+}

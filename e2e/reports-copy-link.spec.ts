@@ -21,7 +21,7 @@ test('reports page offers a copyable report link for the selected day', async ({
   await page.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export\?date=2026-05-10/);
 
-  const copyBtn = page.getByRole('button', { name: 'Copy link' });
+  const copyBtn = page.locator('button[data-copy="#report-link"]');
   await expect(copyBtn).toBeVisible();
   await expect(copyBtn).toHaveAttribute('data-copy', '#report-link');
 

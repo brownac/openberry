@@ -1,4 +1,5 @@
 import { showToast } from "./ui";
+import { t } from "./i18n";
 import { clearNavCache } from "./nav";
 import { markSettingsClean, settingsSaveButton } from "./settings";
 import { pushState } from "./state";
@@ -344,18 +345,18 @@ const urlBase64ToUint8Array = (base64String: string): Uint8Array<ArrayBuffer> =>
 }
 
 const pushLabelGuess = (): string => {
-  return (navigator.platform || "This device").replace(/\s+/g, " ").slice(0, 80);
+  return (navigator.platform || t("push.this_device")).replace(/\s+/g, " ").slice(0, 80);
 }
 
 export const refreshPushState = (): Promise<unknown> => {
   if (!pushCard()) return Promise.resolve();
   if (!pushSupported()) {
-    setPushStatus("Web Push is not supported in this browser.");
+    setPushStatus(t("push.web_push_is_not_supported_in_this_browser"));
     return Promise.resolve();
   }
   if (pushIsIOS() && !pushIsStandalone()) {
     setPushStatus(
-      "On iPhone/iPad: use Share → Add to Home Screen, then reopen OpenBerry from the Home Screen icon to enable notifications."
+      t("push.on_iphone_ipad_use_share_add_to_home_screen_then_reopen_openberry_from_c13d18")
     );
     const enableBtn = document.getElementById("push-enable-btn") as HTMLButtonElement | null;
     if (enableBtn) enableBtn.disabled = true;
@@ -368,7 +369,7 @@ export const refreshPushState = (): Promise<unknown> => {
     .then((subscription) => {
       if (!subscription) {
         setPushButtons(false);
-        setPushStatus("Notifications are not enabled on this device yet.");
+        setPushStatus(t("common.notifications_are_not_enabled_on_this_device_yet"));
         return null;
       }
       window.hbPushSubscription = subscription;
@@ -378,7 +379,7 @@ export const refreshPushState = (): Promise<unknown> => {
         if (result.ok) {
           if (!pushState.formDirty) applyPushPrefs(result.json);
           else setPushButtons(true);
-          setPushStatus("Notifications are enabled on this device.");
+          setPushStatus(t("push.notifications_are_enabled_on_this_device"));
           return result.json;
         }
         if (result.status === 404) {
@@ -395,21 +396,21 @@ export const refreshPushState = (): Promise<unknown> => {
             if (created.ok) {
               if (!pushState.formDirty) applyPushPrefs(created.json);
               else setPushButtons(true);
-              setPushStatus("Notifications are enabled on this device.");
+              setPushStatus(t("push.notifications_are_enabled_on_this_device"));
             } else {
               setPushButtons(true);
-              setPushStatus(created.json.error || "Could not register this device.");
+              setPushStatus(created.json.error || t("push.could_not_register_this_device"));
             }
             return created.json;
           });
         }
         setPushButtons(true);
-        setPushStatus(result.json.error || "Could not load notification settings.");
+        setPushStatus(result.json.error || t("push.could_not_load_notification_settings"));
         return null;
       });
     })
     .catch(() => {
-      setPushStatus("Could not check notification status on this device.");
+      setPushStatus(t("push.could_not_check_notification_status_on_this_device"));
     });
 }
 
@@ -487,12 +488,12 @@ const savePushPrefs = (): void => {
   const saveButton = settingsSaveButton();
   if (saveButton && !saveButton.hidden) {
     saveButton.disabled = true;
-    saveButton.textContent = "Saving…";
+    saveButton.textContent = t("push.saving");
   }
   const restoreButton = () => {
     if (saveButton && !saveButton.hidden) {
       saveButton.disabled = false;
-      saveButton.textContent = "Save changes";
+      saveButton.textContent = t("common.save_changes");
     }
   };
   pushRequest("/push/subscriptions/current/preferences", {
@@ -504,28 +505,28 @@ const savePushPrefs = (): void => {
         applyPushPrefs(result.json);
         clearNavCache();
         markSettingsClean();
-        showToast("Notification settings saved.");
+        showToast(t("push.notification_settings_saved"));
       } else {
         restoreButton();
-        showToast(result.json.error || "Enable notifications on this device first.");
+        showToast(result.json.error || t("push.enable_notifications_on_this_device_first"));
       }
     })
     .catch(() => {
       restoreButton();
-      showToast("Could not save notification settings.");
+      showToast(t("push.could_not_save_notification_settings"));
     });
 }
 
 const enablePush = (): void => {
   if (!pushSupported()) {
-    setPushStatus("Web Push is not supported in this browser.");
+    setPushStatus(t("push.web_push_is_not_supported_in_this_browser"));
     return;
   }
   const section = pushCard();
   if (!section) return;
   const publicKey = section.getAttribute("data-vapid-public-key");
   if (!publicKey) {
-    setPushStatus("Web Push is not configured on this server.");
+    setPushStatus(t("push.web_push_is_not_configured_on_this_server"));
     return;
   }
   const vapidKey = publicKey;
@@ -534,7 +535,7 @@ const enablePush = (): void => {
   Notification.requestPermission()
     .then((permission) => {
       if (permission !== "granted") {
-        setPushStatus("Notification permission was not granted.");
+        setPushStatus(t("push.notification_permission_was_not_granted"));
         throw new Error("denied");
       }
       return navigator.serviceWorker.ready;
@@ -559,23 +560,23 @@ const enablePush = (): void => {
       });
     })
     .then((result) => {
-      if (!result.ok) throw new Error(result.json.error || "Could not register this device.");
+      if (!result.ok) throw new Error(result.json.error || t("push.could_not_register_this_device"));
       return pushRequest("/push/subscriptions/current/preferences", {
         method: "POST",
         body: JSON.stringify(prefsBefore)
       });
     })
     .then((result) => {
-      if (!result.ok) throw new Error(result.json.error || "Could not save notification settings.");
+      if (!result.ok) throw new Error(result.json.error || t("push.could_not_save_notification_settings"));
       applyPushPrefs(result.json);
       clearNavCache();
       markSettingsClean();
-      setPushStatus("Notifications are enabled on this device.");
-      showToast("Notifications enabled.");
+      setPushStatus(t("push.notifications_are_enabled_on_this_device"));
+      showToast(t("push.notifications_enabled"));
     })
     .catch((error: any) => {
       if (error && error.message && error.message !== "denied") {
-        setPushStatus(error.message || "Could not enable notifications.");
+        setPushStatus(error.message || t("push.could_not_enable_notifications"));
       }
     });
 }
@@ -620,7 +621,7 @@ document.addEventListener("click", (event) => {
   }
   if (el.closest("#push-clear-btn")) {
     clearPushNotifications().then(() => {
-      showToast("Notifications cleared.");
+      showToast(t("push.notifications_cleared"));
     });
     return;
   }
@@ -632,12 +633,12 @@ document.addEventListener("click", (event) => {
       .then((result) => {
         showToast(
           result.ok
-            ? "Test notification sent."
-            : result.json.error || "Could not send test notification."
+            ? t("push.test_notification_sent")
+            : result.json.error || t("push.could_not_send_test_notification")
         );
       })
       .catch(() => {
-        showToast("Could not send test notification.");
+        showToast(t("push.could_not_send_test_notification"));
       });
     return;
   }
@@ -670,13 +671,13 @@ document.addEventListener("click", (event) => {
     })
       .then((result) => {
         if (result.ok) {
-          showToast("Copied to " + (result.json.updated || 0) + " other device(s).");
+          showToast(t("push.copied_to_count_other_device_s", { count: result.json.updated || 0 }));
         } else {
-          showToast(result.json.error || "Could not copy notification settings.");
+          showToast(result.json.error || t("push.could_not_copy_notification_settings"));
         }
       })
       .catch(() => {
-        showToast("Could not copy notification settings.");
+        showToast(t("push.could_not_copy_notification_settings"));
       });
     return;
   }

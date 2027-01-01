@@ -1,0 +1,81 @@
+@use "../mixins" as m;
+
+/* CSV import and backup review screens */
+
+.import-card .field-hint {
+  margin-top: var(--space-sm);
+}
+
+.review-list {
+  list-style: none;
+  margin: 0 0 var(--space-md);
+  padding: 0;
+}
+
+.review-list:last-child {
+  margin-bottom: 0;
+}
+
+.review-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--row-pad-y) 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-size: var(--text-md);
+  text-transform: capitalize;
+}
+
+.review-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.review-list li:first-child {
+  padding-top: 0;
+}
+
+.review-list li strong {
+  font-weight: var(--weight-bold);
+}
+
+.review-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-subhead {
+  margin-top: var(--space-md);
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
+/* The confirm label includes the count and child name, so let it wrap
+   onto a second line on narrow screens instead of overflowing. */
+.review-actions .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.review-actions-card {
+  margin-top: var(--gap-section);
+}
+
+.review-actions-card .field-hint {
+  margin-top: var(--space-sm);
+}
+
+@include m.down(m.$phone) {
+  .review-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .review-actions .btn {
+    width: 100%;
+  }
+}

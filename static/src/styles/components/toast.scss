@@ -1,0 +1,61 @@
+@use "../mixins" as m;
+
+/* ------------------------------------------------------------------ Toast & banners */
+
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-banner);
+  padding: calc(var(--space-xs) + env(safe-area-inset-top, 0px)) var(--space-md) var(--space-xs);
+  background: var(--color-banner-bg);
+  color: var(--color-text-inverse);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.offline-banner:not([hidden]) ~ .app-shell {
+  min-height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
+}
+
+.offline-banner:not([hidden]) ~ .app-shell .side-nav {
+  top: calc(var(--offline-banner-height) + env(safe-area-inset-top, 0px));
+  height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
+}
+
+.offline-banner:not([hidden]) ~ .auth-shell,
+.offline-banner:not([hidden]) ~ .offline-shell,
+.offline-banner:not([hidden]) ~ .error-shell {
+  min-height: calc(100vh - var(--offline-banner-height) - env(safe-area-inset-top, 0px));
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-toast);
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-pill);
+  background: var(--color-inverse-surface);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  box-shadow: var(--shadow-toast);
+  opacity: var(--opacity-hidden);
+  pointer-events: none;
+  transform: translate(-50%, var(--space-md));
+  transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
+}
+
+.toast.is-visible {
+  opacity: var(--opacity-visible);
+  transform: translate(-50%, 0);
+}
+
+@include m.down(m.$tablet) {
+  .toast {
+    bottom: calc(var(--bottom-nav-clearance) + env(safe-area-inset-bottom, 0px));
+  }
+}

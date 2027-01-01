@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('reports page has copy and download summary actions directly on the day view', async ({ page }) => {
+test('reports page keeps export actions on the export subpage only', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto('/');
@@ -25,9 +25,14 @@ test('reports page has copy and download summary actions directly on the day vie
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Day timeline' })).toBeVisible();
 
-  const copyBtn = page.getByRole('button', { name: 'Copy summary' });
-  await expect(copyBtn).toBeVisible();
-  const downloadLink = page.getByRole('link', { name: 'Download summary' });
+  await expect(page.getByRole('button', { name: 'Share summary' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Download summary' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Export & share' }).click();
+  await expect(page).toHaveURL(/\/reports\/export\?date=/);
+
+  const shareBtn = page.getByRole('button', { name: 'Share summary' });
+  await expect(shareBtn).toBeVisible();
+  const downloadLink = page.locator('a[href^="/reports/summary.txt?date="]', { hasText: 'Download summary (.txt)' });
   await expect(downloadLink).toBeVisible();
   await expect(downloadLink).toHaveAttribute('href', /\/reports\/summary\.txt\?date=/);
 

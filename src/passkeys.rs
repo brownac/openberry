@@ -1,3 +1,4 @@
+use crate::i18n;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use libsql::{params, Connection};
@@ -57,14 +58,14 @@ pub struct AuthenticationState {
 
 fn internal(err: impl std::fmt::Display, context: &str) -> String {
     tracing::error!(error = %err, "{context}");
-    "Something went wrong. Try again.".to_string()
+    i18n::tr("common.something_went_wrong_try_again")
 }
 
 pub fn rp_origin_from_headers(headers: &axum::http::HeaderMap) -> Result<Url, String> {
     let base = crate::oauth::base_url(headers);
     Url::parse(&base).map_err(|err| {
         tracing::error!(error = %err, base = %base, "invalid rp origin");
-        "Could not determine this app's web address.".to_string()
+        i18n::tr("passkeys.could_not_determine_this_app_s_web_address")
     })
 }
 
@@ -73,7 +74,7 @@ pub fn rp_id_from_headers(headers: &axum::http::HeaderMap) -> Result<String, Str
     origin
         .host_str()
         .map(|s| s.to_string())
-        .ok_or_else(|| "Could not determine this app's host name.".to_string())
+        .ok_or_else(|| i18n::tr("passkeys.could_not_determine_this_app_s_host_name"))
 }
 
 pub fn origin_string(headers: &axum::http::HeaderMap) -> Result<String, String> {
@@ -101,7 +102,7 @@ pub fn b64url(bytes: &[u8]) -> String {
 }
 
 pub fn b64url_decode(s: &str) -> Result<Vec<u8>, String> {
-    URL_SAFE_NO_PAD.decode(s).map_err(|_| "Invalid passkey data.".to_string())
+    URL_SAFE_NO_PAD.decode(s).map_err(|_| i18n::tr("passkeys.invalid_passkey_data"))
 }
 
 pub async fn store_challenge(
@@ -144,7 +145,7 @@ pub async fn take_challenge(
         .await
         .map_err(|err| internal(err, "could not load passkey challenge"))?
     else {
-        return Err("That passkey request expired. Try again.".to_string());
+        return Err(i18n::tr("passkeys.that_passkey_request_expired_try_again"));
     };
     let user_id: Option<i64> = row.get(0).map_err(|err| internal(err, "bad challenge row"))?;
     let state_json: String = row.get(1).map_err(|err| internal(err, "bad challenge row"))?;
@@ -153,7 +154,7 @@ pub async fn take_challenge(
         .execute("DELETE FROM passkey_challenges WHERE token = ?1", [token])
         .await;
     if expires_at <= now {
-        return Err("That passkey request expired. Try again.".to_string());
+        return Err(i18n::tr("passkeys.that_passkey_request_expired_try_again"));
     }
     Ok((user_id, state_json))
 }
@@ -186,7 +187,7 @@ pub async fn list_passkeys_for_user(
             created_at_label: format_relative(created_at, now),
             last_used_label: last_used_at
                 .map(|ts| format_relative(ts, now))
-                .unwrap_or_else(|| "Never".to_string()),
+                .unwrap_or_else(|| i18n::tr("passkeys.never")),
         });
     }
     Ok(out)
@@ -195,7 +196,7 @@ pub async fn list_passkeys_for_user(
 fn format_relative(ts: i64, now: i64) -> String {
     let diff = (now - ts).max(0);
     if diff < 60 {
-        "Just now".to_string()
+        i18n::tr("passkeys.just_now")
     } else if diff < 3600 {
         format!("{}m ago", diff / 60)
     } else if diff < 86400 {
@@ -277,7 +278,7 @@ pub async fn insert_passkey(
     .map_err(|err| {
         let text = err.to_string().to_lowercase();
         if text.contains("unique") {
-            "That passkey is already registered.".to_string()
+            i18n::tr("passkeys.that_passkey_is_already_registered")
         } else {
             internal(err, "could not save passkey")
         }
@@ -332,7 +333,7 @@ pub async fn rename_passkey(
 pub fn validate_passkey_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Ok("Passkey".to_string());
+        return Ok(i18n::tr("passkeys.passkey"));
     }
     let name: String = name.chars().take(60).collect();
     Ok(name)
@@ -357,19 +358,19 @@ fn verify_client_data(
     expected_origin: &str,
 ) -> Result<(), String> {
     let cd: ClientData = serde_json::from_slice(client_data_json)
-        .map_err(|_| "Invalid passkey response.".to_string())?;
+        .map_err(|_| i18n::tr("passkeys.invalid_passkey_response"))?;
     if cd.typ != expected_type {
-        return Err("Invalid passkey response.".to_string());
+        return Err(i18n::tr("passkeys.invalid_passkey_response"));
     }
     let challenge = b64url_decode(&cd.challenge)?;
     if challenge != expected_challenge {
-        return Err("Passkey challenge did not match.".to_string());
+        return Err(i18n::tr("passkeys.passkey_challenge_did_not_match"));
     }
     if cd.origin != expected_origin {
-        return Err("Passkey origin did not match this app.".to_string());
+        return Err(i18n::tr("passkeys.passkey_origin_did_not_match_this_app"));
     }
     if cd.cross_origin.unwrap_or(false) {
-        return Err("Cross-origin passkey responses are not allowed.".to_string());
+        return Err(i18n::tr("passkeys.cross_origin_passkey_responses_are_not_allowed"));
     }
     Ok(())
 }
@@ -377,7 +378,7 @@ fn verify_client_data(
 fn parse_auth_data(auth_data: &[u8]) -> Result<(Vec<u8>, u8, u32, &[u8]), String> {
     // rpIdHash(32) + flags(1) + signCount(4) + rest
     if auth_data.len() < 37 {
-        return Err("Invalid passkey data.".to_string());
+        return Err(i18n::tr("passkeys.invalid_passkey_data"));
     }
     let rp_id_hash = auth_data[0..32].to_vec();
     let flags = auth_data[32];
@@ -397,21 +398,21 @@ fn check_rp_and_flags<'a>(
 ) -> Result<(u8, u32, &'a [u8]), String> {
     let (hash, flags, sign_count, rest) = parse_auth_data(auth_data)?;
     if hash != rp_id_hash(expected_rp_id) {
-        return Err("Passkey was not created for this app.".to_string());
+        return Err(i18n::tr("passkeys.passkey_was_not_created_for_this_app"));
     }
     let up = (flags & 0x01) != 0;
     let uv = (flags & 0x04) != 0;
     if !up {
-        return Err("Passkey did not confirm user presence.".to_string());
+        return Err(i18n::tr("passkeys.passkey_did_not_confirm_user_presence"));
     }
     if require_uv && !uv {
-        return Err("Passkey did not confirm user verification.".to_string());
+        return Err(i18n::tr("passkeys.passkey_did_not_confirm_user_verification"));
     }
     Ok((flags, sign_count, rest))
 }
 
 fn read_cbor_bytes(bytes: &[u8]) -> Result<ciborium::value::Value, String> {
-    ciborium::from_reader(bytes).map_err(|_| "Invalid passkey attestation data.".to_string())
+    ciborium::from_reader(bytes).map_err(|_| i18n::tr("passkeys.invalid_passkey_attestation_data"))
 }
 
 fn cbor_map_get<'a>(map: &'a [(ciborium::value::Value, ciborium::value::Value)], key: &str) -> Option<&'a ciborium::value::Value> {
@@ -431,14 +432,14 @@ fn cbor_map_get_int<'a>(map: &'a [(ciborium::value::Value, ciborium::value::Valu
 fn bytes_from_cbor(v: &ciborium::value::Value) -> Result<Vec<u8>, String> {
     match v {
         ciborium::value::Value::Bytes(b) => Ok(b.clone()),
-        _ => Err("Invalid passkey data.".to_string()),
+        _ => Err(i18n::tr("passkeys.invalid_passkey_data")),
     }
 }
 
 fn int_from_cbor(v: &ciborium::value::Value) -> Result<i64, String> {
     match v {
         ciborium::value::Value::Integer(i) => Ok(i128::from(*i) as i64),
-        _ => Err("Invalid passkey data.".to_string()),
+        _ => Err(i18n::tr("passkeys.invalid_passkey_data")),
     }
 }
 
@@ -458,50 +459,50 @@ pub fn verify_registration(
     let att = read_cbor_bytes(attestation_object)?;
     let map = match &att {
         ciborium::value::Value::Map(m) => m,
-        _ => return Err("Invalid passkey attestation data.".to_string()),
+        _ => return Err(i18n::tr("passkeys.invalid_passkey_attestation_data")),
     };
     let auth_data_bytes = bytes_from_cbor(
-        cbor_map_get(map, "authData").ok_or_else(|| "Invalid passkey attestation data.".to_string())?
+        cbor_map_get(map, "authData").ok_or_else(|| i18n::tr("passkeys.invalid_passkey_attestation_data"))?
     )?;
 
     let (flags, sign_count, rest) = check_rp_and_flags(&auth_data_bytes, expected_rp_id, false)?;
     let at = (flags & 0x40) != 0; // attested credential data present
     if !at {
-        return Err("Passkey registration data is missing.".to_string());
+        return Err(i18n::tr("passkeys.passkey_registration_data_is_missing"));
     }
     // attested credential data: aaguid(16) + credIdLen(2) + credId + credentialPublicKey(CBOR)
     if rest.len() < 18 {
-        return Err("Invalid passkey registration data.".to_string());
+        return Err(i18n::tr("passkeys.invalid_passkey_registration_data"));
     }
     let cred_id_len = u16::from_be_bytes(rest[16..18].try_into().unwrap()) as usize;
     if rest.len() < 18 + cred_id_len {
-        return Err("Invalid passkey registration data.".to_string());
+        return Err(i18n::tr("passkeys.invalid_passkey_registration_data"));
     }
     let credential_id = rest[18..18 + cred_id_len].to_vec();
     let pk_bytes = &rest[18 + cred_id_len..];
     let pk_val = read_cbor_bytes(pk_bytes)?;
     let pk_map = match &pk_val {
         ciborium::value::Value::Map(m) => m,
-        _ => return Err("Unsupported passkey public key.".to_string()),
+        _ => return Err(i18n::tr("passkeys.unsupported_passkey_public_key")),
     };
     // COSE key: kty(1)=2 (EC2), alg(3)=-7 (ES256), crv(-1)=1 (P-256), x(-2), y(-3)
-    let kty = int_from_cbor(cbor_map_get_int(pk_map, 1).ok_or_else(|| "Unsupported passkey public key.".to_string())?)?;
-    let alg = int_from_cbor(cbor_map_get_int(pk_map, 3).ok_or_else(|| "Unsupported passkey public key.".to_string())?)?;
-    let crv = int_from_cbor(cbor_map_get_int(pk_map, -1).ok_or_else(|| "Unsupported passkey public key.".to_string())?)?;
+    let kty = int_from_cbor(cbor_map_get_int(pk_map, 1).ok_or_else(|| i18n::tr("passkeys.unsupported_passkey_public_key"))?)?;
+    let alg = int_from_cbor(cbor_map_get_int(pk_map, 3).ok_or_else(|| i18n::tr("passkeys.unsupported_passkey_public_key"))?)?;
+    let crv = int_from_cbor(cbor_map_get_int(pk_map, -1).ok_or_else(|| i18n::tr("passkeys.unsupported_passkey_public_key"))?)?;
     if kty != 2 || alg != -7 || crv != 1 {
-        return Err("This passkey type is not supported. Please use an ES256 (P-256) passkey.".to_string());
+        return Err(i18n::tr("passkeys.this_passkey_type_is_not_supported_please_use_an_es256_p_256_passkey"));
     }
-    let x = bytes_from_cbor(cbor_map_get_int(pk_map, -2).ok_or_else(|| "Unsupported passkey public key.".to_string())?)?;
-    let y = bytes_from_cbor(cbor_map_get_int(pk_map, -3).ok_or_else(|| "Unsupported passkey public key.".to_string())?)?;
+    let x = bytes_from_cbor(cbor_map_get_int(pk_map, -2).ok_or_else(|| i18n::tr("passkeys.unsupported_passkey_public_key"))?)?;
+    let y = bytes_from_cbor(cbor_map_get_int(pk_map, -3).ok_or_else(|| i18n::tr("passkeys.unsupported_passkey_public_key"))?)?;
     if x.len() != 32 || y.len() != 32 {
-        return Err("Unsupported passkey public key.".to_string());
+        return Err(i18n::tr("passkeys.unsupported_passkey_public_key"));
     }
     // Validate it parses as a P-256 key.
     let mut sec1 = Vec::with_capacity(65);
     sec1.push(0x04);
     sec1.extend_from_slice(&x);
     sec1.extend_from_slice(&y);
-    VerifyingKey::from_sec1_bytes(&sec1).map_err(|_| "Unsupported passkey public key.".to_string())?;
+    VerifyingKey::from_sec1_bytes(&sec1).map_err(|_| i18n::tr("passkeys.unsupported_passkey_public_key"))?;
 
     Ok(RegistrationResult {
         credential: StoredCredential {
@@ -536,17 +537,17 @@ pub fn verify_authentication(
     sec1.extend_from_slice(&stored.public_key_x);
     sec1.extend_from_slice(&stored.public_key_y);
     let vk = VerifyingKey::from_sec1_bytes(&sec1)
-        .map_err(|_| "Stored passkey is invalid.".to_string())?;
+        .map_err(|_| i18n::tr("passkeys.stored_passkey_is_invalid"))?;
     let sig = Signature::from_der(signature)
         .or_else(|_| Signature::from_slice(signature))
-        .map_err(|_| "Invalid passkey signature.".to_string())?;
+        .map_err(|_| i18n::tr("passkeys.invalid_passkey_signature"))?;
     vk.verify(&signed, &sig)
-        .map_err(|_| "Passkey signature verification failed.".to_string())?;
+        .map_err(|_| i18n::tr("passkeys.passkey_signature_verification_failed"))?;
 
     // Sign count clone detection: if either is non-zero, new must be greater.
     if stored.sign_count != 0 || sign_count != 0 {
         if sign_count != 0 && sign_count <= stored.sign_count {
-            return Err("This passkey may have been cloned. Sign in with your password and re-register the passkey.".to_string());
+            return Err(i18n::tr("passkeys.this_passkey_may_have_been_cloned_sign_in_with_your_password_and_re_b63d21"));
         }
     }
     Ok(sign_count)

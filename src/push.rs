@@ -2,6 +2,7 @@
 //! durable delayed outbox. A log mutation only enqueues deliveries; a small
 //! worker renders and sends them when they are due.
 
+use crate::i18n;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -800,7 +801,7 @@ pub async fn upsert_subscription(
                 .and_then(|row| row.get::<i64>(0).ok())
                 .unwrap_or(0);
             if count >= 10 {
-                return Err("This account already has 10 notification devices.".into());
+                return Err(i18n::tr("push.this_account_already_has_10_notification_devices").into());
             }
             conn.execute(
                 "INSERT INTO push_subscriptions (user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, tz_offset_minutes, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -1462,8 +1463,11 @@ pub async fn enqueue_import_summary(
 // Rendering
 // ---------------------------------------------------------------------------
 
-fn first_name(name: &str) -> &str {
-    name.split_whitespace().next().unwrap_or("Caregiver")
+fn first_name(name: &str) -> String {
+    name.split_whitespace()
+        .next()
+        .map(str::to_string)
+        .unwrap_or_else(|| i18n::tr("push.caregiver"))
 }
 
 fn action_text(
@@ -1481,106 +1485,109 @@ fn action_text(
                 if details {
                     described.summary
                 } else {
-                    "sleep started".into()
+                    i18n::tr("push.sleep_started")
                 }
             }
             ACTION_FINISHED => {
                 if let Some(end) = snapshot.ended_at {
-                    format!(
-                        "woke up · slept {}",
-                        domain::format_duration_short((end - snapshot.started_at).max(0))
+                    i18n::trf(
+                        "push.woke_up_slept_duration",
+                        &[(
+                            "duration",
+                            domain::format_duration_short((end - snapshot.started_at).max(0)),
+                        )],
                     )
                 } else {
-                    "woke up".into()
+                    i18n::tr("push.woke_up")
                 }
             }
             _ => {
                 if details {
                     described.summary
                 } else {
-                    "sleep logged".into()
+                    i18n::tr("push.sleep_logged")
                 }
             }
         },
         "nursing" => {
             if action == ACTION_STARTED {
-                "nursing started".into()
+                i18n::tr("push.nursing_started")
             } else if details {
                 described.summary
             } else {
-                "nursing logged".into()
+                i18n::tr("push.nursing_logged")
             }
         }
         "bottle" => {
             if details {
                 described.summary
             } else {
-                "bottle logged".into()
+                i18n::tr("push.bottle_logged")
             }
         }
         "diaper" => {
             if details {
                 described.summary
             } else {
-                "diaper changed".into()
+                i18n::tr("push.diaper_changed")
             }
         }
         "pumping" => {
             if details {
                 described.summary
             } else {
-                "pumping logged".into()
+                i18n::tr("push.pumping_logged")
             }
         }
         "solids" => {
             if details && free_text {
                 described.summary
             } else {
-                "meal logged".into()
+                i18n::tr("push.meal_logged")
             }
         }
         "growth" => {
             if details {
                 described.summary
             } else {
-                "growth logged".into()
+                i18n::tr("push.growth_logged")
             }
         }
         "medicine" => {
             if details && free_text {
                 described.summary
             } else {
-                "medicine logged".into()
+                i18n::tr("push.medicine_logged")
             }
         }
         "temperature" => {
             if details {
                 described.summary
             } else {
-                "temperature logged".into()
+                i18n::tr("push.temperature_logged")
             }
         }
         "milestone" => {
             if details && free_text {
                 described.summary
             } else {
-                "new milestone".into()
+                i18n::tr("push.new_milestone")
             }
         }
         "activity" => {
             if details && free_text {
                 described.summary
             } else {
-                "activity logged".into()
+                i18n::tr("push.activity_logged")
             }
         }
         _ => {
             if action == ACTION_UPDATED {
-                "entry updated".into()
+                i18n::tr("push.entry_updated")
             } else if action == ACTION_DELETED {
-                "entry deleted".into()
+                i18n::tr("push.entry_deleted")
             } else {
-                "log updated".into()
+                i18n::tr("push.log_updated")
             }
         }
     }
@@ -1601,13 +1608,13 @@ pub fn render_notification(
     };
 
     if action == ACTION_TEST {
-        return ("OpenBerry".into(), "Test notification from OpenBerry.".into());
+        return ("OpenBerry".into(), i18n::tr("push.test_notification_from_openberry"));
     }
     if snapshot.kind == KIND_REMINDER {
         let body = snapshot.label.clone().unwrap_or_else(|| match action {
-            ACTION_REMINDER_FEED => "Time for a feed.".into(),
-            ACTION_REMINDER_SLEEP => "Wake window is open.".into(),
-            _ => "Reminder from OpenBerry.".into(),
+            ACTION_REMINDER_FEED => i18n::tr("push.time_for_a_feed"),
+            ACTION_REMINDER_SLEEP => i18n::tr("push.wake_window_is_open"),
+            _ => i18n::tr("push.reminder_from_openberry"),
         });
         return (title, body);
     }
@@ -1615,11 +1622,11 @@ pub fn render_notification(
         let count = snapshot.import_count.unwrap_or(0);
         return (
             title,
-            format!("imported {count} entr{} from Huckleberry", if count == 1 { "y" } else { "ies" }),
+            i18n::trn("push.imported_count_entry_from_huckleberry", count, ),
         );
     }
     if subscription.detail_level == "minimal" {
-        return (title, "New OpenBerry update".into());
+        return (title, i18n::tr("push.new_openberry_update"));
     }
 
     let details = subscription.detail_level == "detailed"
@@ -1630,21 +1637,27 @@ pub fn render_notification(
     if matches!(action, ACTION_UPDATED | ACTION_DELETED) && !matches!(snapshot.kind.as_str(), "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth" | "medicine" | "temperature" | "milestone" | "activity") {
         // action_text already handled the generic wording.
     } else if action == ACTION_UPDATED {
-        text = format!("updated: {text}");
+        text = i18n::trf("push.updated_text", &[("text", text)]);
     } else if action == ACTION_DELETED {
-        text = format!("deleted: {text}");
+        text = i18n::trf("push.deleted_text", &[("text", text)]);
     }
 
-    let actor_prefix = if subscription.show_actor_name && !snapshot.actor_name.is_empty() {
+    let actor = if subscription.show_actor_name && !snapshot.actor_name.is_empty() {
         if snapshot.actor_user_id == recipient_user_id {
-            "You ".to_string()
+            Some(i18n::tr("push.you"))
         } else {
-            format!("{} ", first_name(&snapshot.actor_name))
+            Some(first_name(&snapshot.actor_name))
         }
     } else {
-        String::new()
+        None
     };
-    let mut body = format!("{actor_prefix}{}", capitalize(&text));
+    let mut body = match actor {
+        Some(actor) => i18n::trf(
+            "push.actor_text",
+            &[("actor", actor), ("text", capitalize(&text))],
+        ),
+        None => capitalize(&text),
+    };
     let reference = if action == ACTION_FINISHED {
         snapshot.ended_at.unwrap_or(snapshot.started_at)
     } else {
@@ -1655,12 +1668,17 @@ pub fn render_notification(
             started_at: reference,
             ..snapshot.as_event()
         };
-        body.push_str(&format!(
-            " · {}",
-            domain::when_label(&event_at, subscription.tz_offset_minutes, now)
+        body.push_str(&i18n::trf(
+            "push.when",
+            &[
+                ("when", domain::when_label(&event_at, subscription.tz_offset_minutes, now)),
+            ],
         ));
     } else {
-        body.push_str(&format!(" · {}", domain::time_ago(reference, now)));
+        body.push_str(&i18n::trf(
+            "push.when",
+            &[("when", domain::time_ago(reference, now))],
+        ));
     }
     (title, body)
 }
@@ -1976,7 +1994,7 @@ pub fn default_subscription_view() -> PushSubscription {
         endpoint: String::new(),
         p256dh: String::new(),
         auth_secret: String::new(),
-        label: "This device".into(),
+        label: i18n::tr("push.this_device"),
         enabled: true,
         notify_others: true,
         notify_self_other_devices: false,

@@ -16,13 +16,15 @@ use super::helpers::{
 };
 use super::settings::render_settings_page;
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child};
 use crate::domain::{
-    self, age_days, child_views, day_bounds, event_view, events_for_day, filter_tracked_events,
-    format_date_long, format_duration_short, format_local_input, input_temperature_from_c,
-    input_volume_from_ml, local_date, parse_date, sweetspot_with_window, tile_summary,
-    today_summary, today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
+    self, age_days, child_views, day_bounds_with_start, day_window_label, event_view,
+    events_for_day, filter_tracked_events, format_date_long, format_duration_short,
+    format_local_input, input_temperature_from_c, input_volume_from_ml, local_date,
+    logical_local_date, parse_date, sweetspot_with_window, tile_summary, today_summary,
+    today_summary_text, tz_offset, EventView, SweetSpotView, TileView, TodaySummary,
     TrackingFlags,
 };
 
@@ -59,9 +61,13 @@ pub(crate) struct HomeView {
     pub(crate) sleep_start_default: String,
     pub(crate) sleep_end_default: String,
     pub(crate) age_label: String,
+    pub(crate) today_label: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) sweetspot: SweetSpotView,
     pub(crate) sleep_goal_line: String,
+    pub(crate) feed_goal_line: String,
     pub(crate) sleep: SleepTileView,
     pub(crate) nursing: NursingTileView,
     pub(crate) tiles: Vec<TileView>,
@@ -111,8 +117,9 @@ pub(crate) async fn build_home_view(
 ) -> Result<HomeView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
-    let (day_start, day_end) = day_bounds(today, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
+    let (day_start, day_end) = day_bounds_with_start(today, offset, day_start_hour);
 
     let active = db::active_sleep(conn, user.family_id, child.id).await?;
     let recent_sleeps = if tracking.sleep {
@@ -156,19 +163,21 @@ pub(crate) async fn build_home_view(
         let end = sleep.ended_at.unwrap_or(sleep.started_at);
         let awake_for = (now - end).max(0);
         SleepTileView {
-            headline: "Start sleep".to_string(),
-            summary: format!(
-                "Awake for {} · last sleep {}",
-                format_duration_short(awake_for),
-                format_duration_short(end - sleep.started_at)
+            headline: i18n::tr("home.start_sleep"),
+            summary: i18n::trf(
+                "home.awake_for_awake_last_sleep_sleep",
+                &[
+                    ("awake", format_duration_short(awake_for)),
+                    ("sleep", format_duration_short(end - sleep.started_at)),
+                ],
             ),
             timer_started_at: timer_sleep_start,
             timer_started_by: timer_sleep_by,
         }
     } else {
         SleepTileView {
-            headline: "Start sleep".to_string(),
-            summary: "No sleep logged yet".to_string(),
+            headline: i18n::tr("home.start_sleep"),
+            summary: i18n::tr("home.no_sleep_logged_yet"),
             timer_started_at: timer_sleep_start,
             timer_started_by: timer_sleep_by,
         }
@@ -205,15 +214,15 @@ pub(crate) async fn build_home_view(
     let mut solids_last_foods = String::new();
     let mut temperature_last_value = String::new();
     for (kind, title) in [
-        ("bottle", "Bottle"),
-        ("diaper", "Diaper"),
-        ("pumping", "Pumping"),
-        ("solids", "Solids"),
-        ("growth", "Growth"),
-        ("medicine", "Medicine"),
-        ("temperature", "Temperature"),
-        ("milestone", "Milestone"),
-        ("activity", "Activity"),
+        ("bottle", "tracker.bottle"),
+        ("diaper", "tracker.diaper"),
+        ("pumping", "tracker.pumping"),
+        ("solids", "tracker.solids"),
+        ("growth", "tracker.growth"),
+        ("medicine", "tracker.medicine"),
+        ("temperature", "tracker.temperature"),
+        ("milestone", "tracker.milestone"),
+        ("activity", "tracker.activity"),
     ] {
         if !tracking.contains(kind) {
             continue;
@@ -260,7 +269,7 @@ pub(crate) async fn build_home_view(
         }
         tiles.push(TileView {
             kind: kind.to_string(),
-            title: title.to_string(),
+            title: i18n::tr(title),
             summary: tile_summary(kind, latest.as_ref(), now, metric),
         });
     }
@@ -279,26 +288,32 @@ pub(crate) async fn build_home_view(
     );
     let summary = today_summary(&today_events, day_start, day_end, now, metric);
     let sleep_goal_line = if tracking.sleep {
-        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now);
+        let (day_secs, night_secs) = domain::day_night_sleep_secs(&today_events, day_start, now, day_start_hour);
         domain::sleep_goal_line(child, day_secs, night_secs).unwrap_or_default()
     } else {
         String::new()
     };
 
-    // Show today's bottle total on the bottle tile so caregivers can see daily intake at a glance.
+    // Show today's bottle total and goal progress on the bottle tile so caregivers
+    // can see daily intake at a glance.
+    let mut feed_goal_line = String::new();
     if tracking.bottle {
-        let bottle_ml_today: i64 = today_events
-            .iter()
-            .filter(|event| event.kind == "bottle")
-            .filter_map(|event| event.amount_ml)
-            .sum();
-        if bottle_ml_today > 0 {
-            if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
-                if tile.summary != "Tap to log" {
-                    tile.summary = format!(
-                        "{} · {} today",
-                        tile.summary,
-                        domain::volume_ml_text(bottle_ml_today, metric)
+        let bottle_ml_today = domain::bottle_ml_in_range(&today_events, day_start, day_end);
+        feed_goal_line = domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default();
+        if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
+            if tile.summary != i18n::tr("common.tap_to_log") {
+                if !feed_goal_line.is_empty() {
+                    tile.summary = i18n::trf(
+                        "home.summary_detail",
+                        &[("summary", tile.summary.clone()), ("detail", feed_goal_line.clone())],
+                    );
+                } else if bottle_ml_today > 0 {
+                    tile.summary = i18n::trf(
+                        "home.summary_detail_today",
+                        &[
+                            ("summary", tile.summary.clone()),
+                            ("detail", domain::volume_ml_text(bottle_ml_today, metric)),
+                        ],
                     );
                 }
             }
@@ -322,15 +337,21 @@ pub(crate) async fn build_home_view(
                 .count();
             let mut parts: Vec<String> = Vec::new();
             if wet > 0 {
-                parts.push(format!("{wet} wet"));
+                parts.push(i18n::trf("home.count_wet", &[("count", wet.to_string())]));
             }
             if dirty > 0 {
-                parts.push(format!("{dirty} dirty"));
+                parts.push(i18n::trf("home.count_dirty", &[("count", dirty.to_string())]));
             }
             if !parts.is_empty() {
                 if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "diaper") {
-                    if tile.summary != "Tap to log" {
-                        tile.summary = format!("{} · {} today", tile.summary, parts.join(", "));
+                    if tile.summary != i18n::tr("common.tap_to_log") {
+                        tile.summary = i18n::trf(
+                            "home.summary_detail_today",
+                            &[
+                                ("summary", tile.summary.clone()),
+                                ("detail", parts.join(", ")),
+                            ],
+                        );
                     }
                 }
             }
@@ -344,13 +365,12 @@ pub(crate) async fn build_home_view(
         .count();
     if activity_count_today > 0 {
         if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "activity") {
-            if tile.summary != "Tap to log" {
-                let label = if activity_count_today == 1 {
-                    "1 activity today".to_string()
-                } else {
-                    format!("{activity_count_today} activities today")
-                };
-                tile.summary = format!("{} · {}", tile.summary, label);
+            if tile.summary != i18n::tr("common.tap_to_log") {
+                let label = i18n::trn("home.1_activity_today", activity_count_today as i64, );
+                tile.summary = i18n::trf(
+                    "home.summary_detail",
+                    &[("summary", tile.summary.clone()), ("detail", label)],
+                );
             }
         }
     }
@@ -364,11 +384,16 @@ pub(crate) async fn build_home_view(
             .filter(|event| event.started_at >= day_start && event.started_at < day_end)
             .map(|event| event.left_minutes.unwrap_or(0) + event.right_minutes.unwrap_or(0))
             .sum();
-        if nursing_minutes_today > 0 && nursing_tile.summary != "Tap to log" {
-            nursing_tile.summary = format!(
-                "{} · {} today",
-                nursing_tile.summary,
-                format_duration_short(nursing_minutes_today * 60)
+        if nursing_minutes_today > 0 && nursing_tile.summary != i18n::tr("common.tap_to_log") {
+            nursing_tile.summary = i18n::trf(
+                "home.summary_detail_today",
+                &[
+                    ("summary", nursing_tile.summary.clone()),
+                    (
+                        "detail",
+                        format_duration_short(nursing_minutes_today * 60),
+                    ),
+                ],
             );
         }
     }
@@ -397,8 +422,14 @@ pub(crate) async fn build_home_view(
             };
             if !today_total.is_empty() {
                 if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "pumping") {
-                    if tile.summary != "Tap to log" {
-                        tile.summary = format!("{} · {} today", tile.summary, today_total);
+                    if tile.summary != i18n::tr("common.tap_to_log") {
+                        tile.summary = i18n::trf(
+                            "home.summary_detail_today",
+                            &[
+                                ("summary", tile.summary.clone()),
+                                ("detail", today_total.clone()),
+                            ],
+                        );
                     }
                 }
             }
@@ -413,13 +444,12 @@ pub(crate) async fn build_home_view(
             .count();
         if solids_count_today > 0 {
             if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "solids") {
-                if tile.summary != "Tap to log" {
-                    let label = if solids_count_today == 1 {
-                        "1 meal today".to_string()
-                    } else {
-                        format!("{solids_count_today} meals today")
-                    };
-                    tile.summary = format!("{} · {}", tile.summary, label);
+                if tile.summary != i18n::tr("common.tap_to_log") {
+                    let label = i18n::trn("home.1_meal_today", solids_count_today as i64, );
+                    tile.summary = i18n::trf(
+                        "home.summary_detail",
+                        &[("summary", tile.summary.clone()), ("detail", label)],
+                    );
                 }
             }
         }
@@ -433,13 +463,12 @@ pub(crate) async fn build_home_view(
             .count();
         if medicine_count_today > 0 {
             if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "medicine") {
-                if tile.summary != "Tap to log" {
-                    let label = if medicine_count_today == 1 {
-                        "1 dose today".to_string()
-                    } else {
-                        format!("{medicine_count_today} doses today")
-                    };
-                    tile.summary = format!("{} · {}", tile.summary, label);
+                if tile.summary != i18n::tr("common.tap_to_log") {
+                    let label = i18n::trn("home.1_dose_today", medicine_count_today as i64, );
+                    tile.summary = i18n::trf(
+                        "home.summary_detail",
+                        &[("summary", tile.summary.clone()), ("detail", label)],
+                    );
                 }
             }
         }
@@ -453,13 +482,12 @@ pub(crate) async fn build_home_view(
             .count();
         if temp_count_today > 0 {
             if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "temperature") {
-                if tile.summary != "Tap to log" {
-                    let label = if temp_count_today == 1 {
-                        "1 reading today".to_string()
-                    } else {
-                        format!("{temp_count_today} readings today")
-                    };
-                    tile.summary = format!("{} · {}", tile.summary, label);
+                if tile.summary != i18n::tr("common.tap_to_log") {
+                    let label = i18n::trn("home.1_reading_today", temp_count_today as i64, );
+                    tile.summary = i18n::trf(
+                        "home.summary_detail",
+                        &[("summary", tile.summary.clone()), ("detail", label)],
+                    );
                 }
             }
         }
@@ -500,11 +528,14 @@ pub(crate) async fn build_home_view(
         && child.feed_interval_minutes.unwrap_or(0) > 0
     {
         let interval_minutes = child.feed_interval_minutes.unwrap_or(0);
-        let last_nursing_at = latest_nursing
-            .as_ref()
-            .map(|event| event.ended_at.unwrap_or(event.started_at));
-        // Bottle latest may not have been fetched above when bottle tracking is off.
-        let last_bottle_at = if last_bottle_at.is_some() || !tracking.bottle {
+        let last_nursing_at = if tracking.nursing {
+            latest_nursing
+                .as_ref()
+                .map(|event| event.ended_at.unwrap_or(event.started_at))
+        } else {
+            None
+        };
+        let last_bottle_at = if tracking.bottle {
             if last_bottle_at.is_some() {
                 last_bottle_at
             } else {
@@ -513,14 +544,15 @@ pub(crate) async fn build_home_view(
                     .map(|event| event.started_at)
             }
         } else {
-            last_bottle_at
+            None
         };
         let last_feed_at = [last_nursing_at, last_bottle_at].into_iter().flatten().max();
-        if active_nursing.is_some() {
+        let nursing_active = tracking.nursing && active_nursing.is_some();
+        if nursing_active {
             (
-                format!(
-                    "Feeding now · next due {} after this feed",
-                    format_duration_short(interval_minutes * 60)
+                i18n::trf(
+                    "home.feeding_now_next_due_when_after_this_feed",
+                    &[("when", format_duration_short(interval_minutes * 60))],
                 ),
                 false,
             )
@@ -528,34 +560,36 @@ pub(crate) async fn build_home_view(
             let due_at = last_feed_at + interval_minutes * 60;
             if now >= due_at {
                 let overdue = domain::time_ago(due_at, now);
-                let line = if overdue == "just now" {
-                    "Feed due now".to_string()
+                let line = if overdue == i18n::tr("common.just_now") {
+                    i18n::tr("home.feed_due_now")
                 } else {
-                    format!("Feed due {overdue}")
+                    i18n::trf("home.feed_due_overdue", &[("overdue", overdue)])
                 };
                 (line, true)
             } else {
                 (
-                    format!("Next feed around {}", domain::format_time(due_at, offset)),
+                    i18n::trf(
+                        "home.next_feed_around_when",
+                        &[("when", domain::format_time(due_at, offset))],
+                    ),
                     false,
                 )
             }
         } else {
-            ("Next feed reminder on · log a feed to start".to_string(), false)
+            (i18n::tr("home.next_feed_reminder_on_log_a_feed_to_start"), false)
         }
     } else {
         (String::new(), false)
     };
 
-    let mut today_summary_text = today_summary_text(
+    let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
         &summary,
         &tracking,
+        if tracking.sleep { sleep_goal_line.as_str() } else { "" },
+        if tracking.bottle { feed_goal_line.as_str() } else { "" },
     );
-    if tracking.sleep && !sleep_goal_line.is_empty() {
-        today_summary_text.push_str(&format!("\n🌙 Goal: {}", sleep_goal_line));
-    }
 
     Ok(HomeView {
         child_id: child.id,
@@ -565,9 +599,12 @@ pub(crate) async fn build_home_view(
         sleep_start_default: format_local_input(now - 3600, offset),
         sleep_end_default: format_local_input(now, offset),
         age_label: domain::age_label(&child.birth_date, today),
+        today_label: format_date_long(today),
+        day_window_label: day_window_label(day_start_hour),
         tracking,
         sweetspot: sweetspot_view,
         sleep_goal_line,
+        feed_goal_line,
         sleep: sleep_tile,
         nursing: nursing_tile,
         tiles,
@@ -601,7 +638,7 @@ async fn render_home_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -611,7 +648,7 @@ async fn render_home_page(
     };
     let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
     let ctx = context! {
-        title => "Today",
+        title => "common.today",
         active_nav => "home",
         user => Serde(user),
         children => Serde(views),
@@ -676,16 +713,16 @@ pub(crate) fn validate_child_profile(
 ) -> Result<(String, String), String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
-        return Err("Enter your child's name.".to_string());
+        return Err(i18n::tr("home.enter_your_child_s_name"));
     }
     if name.chars().count() > 40 {
-        return Err("Name must be 40 characters or fewer.".to_string());
+        return Err(i18n::tr("home.name_must_be_40_characters_or_fewer"));
     }
     match parse_date(birth_raw) {
-        None => Err("Enter a valid birth date.".to_string()),
-        Some(date) if date > today => Err("Birth date cannot be in the future.".to_string()),
+        None => Err(i18n::tr("home.enter_a_valid_birth_date")),
+        Some(date) if date > today => Err(i18n::tr("home.birth_date_cannot_be_in_the_future")),
         Some(date) if date < NaiveDate::from_ymd_opt(1990, 1, 1).unwrap() => {
-            Err("Enter a valid birth date.".to_string())
+            Err(i18n::tr("home.enter_a_valid_birth_date"))
         }
         Some(date) => Ok((name, date.format("%Y-%m-%d").to_string())),
     }

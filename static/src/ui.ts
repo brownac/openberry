@@ -1,4 +1,5 @@
 import { pad } from "./util";
+import { t } from "./i18n";
 
 // ---------------------------------------------------------------- PWA setup
 if ("serviceWorker" in navigator) {
@@ -38,7 +39,7 @@ window.hbToast = showToast;
 document.body.addEventListener("hxToast", (event) => {
   const detail = (event as CustomEvent).detail;
   const value = detail && typeof detail === "object" ? detail.value : detail;
-  showToast(value || "Saved.");
+  showToast(value || t("events.logged_default"));
 });
 
 document.body.addEventListener("hxCloseDialogs", () => {
@@ -70,10 +71,10 @@ document.addEventListener(
 );
 
 document.body.addEventListener("htmx:responseError", () => {
-  showToast("Something went wrong. Try again.");
+  showToast(t("common.something_went_wrong_try_again"));
 });
 document.body.addEventListener("htmx:sendError", () => {
-  showToast("You're offline. Reconnect and try again.");
+  showToast(t("ui.you_re_offline_reconnect_and_try_again"));
 });
 document.body.addEventListener("htmx:beforeRequest", (event) => {
   const detail = (event as CustomEvent).detail;
@@ -101,7 +102,7 @@ document.addEventListener("input", (event) => {
     input.setCustomValidity("");
   } else {
     input.setCustomValidity(
-      input.getAttribute("inputmode") === "numeric" ? "Enter a whole number." : "Enter a number."
+      input.getAttribute("inputmode") === "numeric" ? t("ui.enter_a_whole_number") : t("ui.enter_a_number")
     );
   }
 });
@@ -193,6 +194,18 @@ document.body.addEventListener("htmx:afterRequest", (event) => {
   }
 });
 
+// Forms carrying data-confirm ask before submitting. The message is already
+// translated on the server so it matches the family's locale.
+document.addEventListener("submit", (event) => {
+  const form = event.target instanceof HTMLFormElement ? event.target : null;
+  const message = form?.getAttribute("data-confirm");
+  if (!message) return;
+  if (!window.confirm(message)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+
 document.addEventListener("click", (event) => {
   const el = event.target instanceof Element ? event.target : null;
   if (!el) return;
@@ -257,16 +270,11 @@ document.addEventListener("click", (event) => {
       ? (((source as HTMLTextAreaElement).value || source.textContent || "").trim())
       : "";
     if (text) {
-      const title = shareBtn.getAttribute("data-share-title") || "OpenBerry summary";
+      const title = shareBtn.getAttribute("data-share-title") || t("ui.openberry_summary");
       const originPath = shareBtn.getAttribute("data-share-url-origin") || "";
       const url = originPath ? `${window.location.origin}${originPath}` : window.location.href;
       const fallbackCopyShare = (): void => {
-        const copyBtn = sel ? document.querySelector<HTMLElement>(`[data-copy="${sel}"]`) : null;
-        if (copyBtn) {
-          copyBtn.click();
-          return;
-        }
-        const message = "Summary copied.";
+        const message = shareBtn.getAttribute("data-share-message") || t("common.summary_copied");
         const notify = (): void => { showToast(message); };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(notify).catch(() => {
@@ -297,7 +305,7 @@ document.addEventListener("click", (event) => {
       const text = originPath
         ? `${window.location.origin}${originPath}`
         : (source.getAttribute("data-copy-text") || source.textContent || "").trim();
-      const message = copy.getAttribute("data-copy-message") || "Copied.";
+      const message = copy.getAttribute("data-copy-message") || t("ui.copied");
       const notify = () => {
         showToast(message);
       };
@@ -320,10 +328,18 @@ const fallbackCopy = (text: string, done: () => void): void => {
   area.style.opacity = "0";
   document.body.appendChild(area);
   area.select();
+  let copied = false;
   try {
-    if (document.execCommand("copy")) done();
-  } catch (error) {}
+    copied = document.execCommand("copy");
+  } catch (error) {
+    copied = false;
+  }
   document.body.removeChild(area);
+  if (copied) {
+    done();
+  } else {
+    showToast(t("ui.couldn_t_copy_please_copy_manually"));
+  }
 }
 
 // Close a dialog when the backdrop is clicked.
@@ -408,7 +424,7 @@ window.addEventListener("appinstalled", () => {
   document.querySelectorAll<HTMLElement>("#install-btn").forEach((button) => {
     button.hidden = true;
   });
-  showToast("OpenBerry installed.");
+  showToast(t("ui.openberry_installed"));
 });
 document.addEventListener("click", (event) => {
   const el = event.target instanceof Element ? event.target : null;

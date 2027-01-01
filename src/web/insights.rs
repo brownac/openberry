@@ -1,7 +1,7 @@
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     Extension,
 };
 use chrono::Duration;
@@ -10,14 +10,16 @@ use minijinja::{context, value::Serde};
 use serde::Serialize;
 
 use super::error::{render, AppError};
-use super::helpers::{maybe_fragment, pick_selected_child};
+use super::helpers::{maybe_fragment, pick_selected_child, set_header};
 use super::AppState;
+use crate::i18n;
 use crate::auth::{self, CurrentUser};
 use crate::db::{self, Child, Event};
 use crate::domain::{
-    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds, event_view,
-    filter_tracked_events, format_local_input, growth_summary_for_child, guidance_for_age, local_date,
-    tz_offset, DayBar, EventView, GrowthSummary, Guidance, InsightCard, TrackingFlags,
+    self, age_days, build_insight_cards, build_week_bars, child_views, day_bounds_with_start,
+    day_window_label, event_view, filter_tracked_events, format_local_input, growth_summary_for_child,
+    guidance_for_age, local_date, logical_local_date, tz_offset, DayBar, EventView, GrowthSummary,
+    Guidance, InsightCard, TrackingFlags,
 };
 
 fn build_insights_summary_text(
@@ -27,17 +29,40 @@ fn build_insights_summary_text(
     sleep_enabled: bool,
     week_sleep_total: &str,
     week_sleep_avg: &str,
+    sleep_goal_line: &str,
 ) -> String {
     let mut lines = Vec::new();
-    lines.push(format!("👶 {child_name} — Last 7 days ({age_label})"));
+    lines.push(i18n::trf(
+        "insights.child_last_7_days_age",
+        &[("child", child_name.to_string()), ("age", age_label.to_string())],
+    ));
     for card in cards {
-        lines.push(format!("• {}: {} ({})", card.label, card.value, card.hint));
+        lines.push(i18n::trf(
+            "insights.label_value_hint",
+            &[
+                ("label", card.label.clone()),
+                ("value", card.value.clone()),
+                ("hint", card.hint.clone()),
+            ],
+        ));
     }
     if sleep_enabled && !week_sleep_total.is_empty() {
-        lines.push(format!("😴 Sleep week: {week_sleep_total} total · {week_sleep_avg} avg/day"));
+        lines.push(i18n::trf(
+            "insights.sleep_week_total_total_avg_avg_day",
+            &[
+                ("total", week_sleep_total.to_string()),
+                ("avg", week_sleep_avg.to_string()),
+            ],
+        ));
+    }
+    if sleep_enabled && !sleep_goal_line.is_empty() {
+        lines.push(i18n::trf(
+            "insights.sleep_goal_7_day_avg_goal",
+            &[("goal", sleep_goal_line.to_string())],
+        ));
     }
     if lines.len() == 1 {
-        lines.push("No tracked insights yet.".to_string());
+        lines.push(i18n::tr("insights.no_tracked_insights_yet"));
     }
     lines.join("\n")
 }
@@ -45,6 +70,8 @@ fn build_insights_summary_text(
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct InsightsView {
     pub(crate) age_label: String,
+    /// Non-empty when the family uses a non-midnight day boundary (e.g. "4:00 AM – 4:00 AM").
+    pub(crate) day_window_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) cards: Vec<InsightCard>,
     pub(crate) week: Vec<DayBar>,
@@ -67,10 +94,11 @@ pub(crate) async fn build_insights_view(
 ) -> Result<InsightsView, AppError> {
     let metric = user.is_metric();
     let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
-    let today = local_date(now, offset);
+    let day_start_hour = user.day_start_hour();
+    let today = logical_local_date(now, offset, day_start_hour);
     let start_date = today - Duration::days(6);
-    let (week_start, _) = day_bounds(start_date, offset);
-    let (_, week_end) = day_bounds(today, offset);
+    let (week_start, _) = day_bounds_with_start(start_date, offset, day_start_hour);
+    let (_, week_end) = day_bounds_with_start(today, offset, day_start_hour);
     let raw_events = db::events_in_range(
         conn,
         user.family_id,
@@ -95,7 +123,7 @@ pub(crate) async fn build_insights_view(
         &tracking,
     );
     let cards =
-        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking);
+        build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking, day_start_hour);
     let sleep_events: Vec<Event> = raw_events
         .into_iter()
         .filter(|event| {
@@ -107,7 +135,7 @@ pub(crate) async fn build_insights_view(
         })
         .collect();
     let week = if tracking.sleep {
-        build_week_bars(&sleep_events, today, 7, offset, now, None)
+        build_week_bars(&sleep_events, today, 7, offset, now, None, day_start_hour)
     } else {
         Vec::new()
     };
@@ -115,7 +143,7 @@ pub(crate) async fn build_insights_view(
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = start_date + Duration::days(index);
-                let (start, end) = day_bounds(date, offset);
+                let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
                 domain::sleep_secs_in_range(&sleep_events, start, end, now)
             })
             .sum();
@@ -163,6 +191,24 @@ pub(crate) async fn build_insights_view(
         .map(|event| event_view(event, offset, now, metric, Some(&child.birth_date), None))
         .collect();
 
+    let sleep_goal_line = if tracking.sleep
+        && (child.sleep_goal_day_minutes.is_some() || child.sleep_goal_night_minutes.is_some())
+    {
+        let mut day_total = 0i64;
+        let mut night_total = 0i64;
+        for index in 0..7 {
+            let date = start_date + Duration::days(index);
+            let (ds, de) = day_bounds_with_start(date, offset, day_start_hour);
+            let cap = now.min(de);
+            let (d, n) = domain::day_night_sleep_secs(&sleep_events, ds, cap, day_start_hour);
+            day_total += d;
+            night_total += n;
+        }
+        domain::sleep_goal_line(child, day_total / 7, night_total / 7).unwrap_or_default()
+    } else {
+        String::new()
+    };
+
     let age_label = domain::age_label(&child.birth_date, today);
     let summary_text = build_insights_summary_text(
         &child.name,
@@ -171,10 +217,12 @@ pub(crate) async fn build_insights_view(
         tracking.sleep,
         &week_sleep_total,
         &week_sleep_avg,
+        &sleep_goal_line,
     );
 
     Ok(InsightsView {
         age_label,
+        day_window_label: day_window_label(day_start_hour),
         tracking,
         cards,
         week,
@@ -212,7 +260,7 @@ pub(super) async fn render_insights_page(
     let conn = state.db.conn()?;
     let children = db::list_children(&conn, user.family_id).await?;
     let selected = pick_selected_child(&children, headers);
-    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now);
+    let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
@@ -221,7 +269,7 @@ pub(super) async fn render_insights_page(
         None => None,
     };
     let ctx = context! {
-        title => "Insights",
+        title => "common.insights",
         active_nav => "insights",
         user => Serde(user),
         children => Serde(views),
@@ -233,4 +281,113 @@ pub(super) async fn render_insights_page(
     };
     let html = maybe_fragment(headers, render(state, "insights.html", ctx)?);
     Ok((status, Html(html)).into_response())
+}
+
+pub(super) async fn export_insights_summary_txt(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_insights_summary_txt(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_insights_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_children(&conn, user.family_id).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let slug: String = {
+        let cleaned: String = child
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let cleaned = cleaned
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if cleaned.is_empty() {
+            "openberry".to_string()
+        } else {
+            format!("openberry-{cleaned}")
+        }
+    };
+    let filename = format!("{slug}-insights-7-days.txt");
+    let mut response = (StatusCode::OK, insights.summary_text).into_response();
+    set_header(&mut response, "content-type", "text/plain; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!("attachment; filename=\"{filename}\""),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(label: &str, value: &str, hint: &str) -> InsightCard {
+        InsightCard {
+            label: label.to_string(),
+            value: value.to_string(),
+            hint: hint.to_string(),
+        }
+    }
+
+    #[test]
+    fn insights_summary_includes_sleep_goal_context_when_set() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            true,
+            "14h",
+            "2h",
+            "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
+        );
+        assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
+        assert!(text.contains(
+            "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
+        ));
+
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "");
+        assert!(!no_goal.contains("Sleep goal"));
+    }
+
+    #[test]
+    fn insights_summary_omits_sleep_goal_when_sleep_disabled() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            false,
+            "",
+            "",
+            "Day sleep 2h of 3h goal",
+        );
+        assert!(!text.contains("Sleep goal"));
+        assert!(!text.contains("Sleep week"));
+    }
 }

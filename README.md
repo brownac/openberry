@@ -9,7 +9,7 @@ It is a responsive, installable baby tracker: log sleep, nursing, bottles, diape
 ## Stack
 
 - **Server:** Rust with [axum](https://github.com/tokio-rs/axum) 0.8
-- **Frontend:** server-rendered HTML with [minijinja](https://github.com/mitsuhiko/minijinja) templates and [htmx](https://htmx.org) 2 for partial updates
+- **Frontend:** server-rendered HTML with [minijinja](https://github.com/mitsuhiko/minijinja) templates and [htmx](https://htmx.org) 2 for partial updates; component and page styles live in SCSS files under `static/src/styles/`
 - **Database:** [Turso/libSQL](https://github.com/tursodatabase/libsql) through the `libsql` crate. Uses an embedded SQLite file by default and the same SQL against a remote Turso database when `TURSO_DATABASE_URL` is set
 - **PWA:** web app manifest, service worker, offline fallback page, install prompt, generated PNG icons, optional Web Push notifications
 - **Auth:** Argon2id password hashes and opaque session cookies (`HttpOnly`, `SameSite=Lax`, 30 days)
@@ -25,7 +25,7 @@ In release builds, templates, CSS, JavaScript, htmx and icons are compiled into 
 - **Quick log dialogs:** bottle (amount and milk type), diaper (wet/dirty/both), pumping (amount and duration), solids, growth (weight/height/head), medicine, temperature, milestones.
 - **SweetSpot-style prediction:** blends age-based wake windows with the child's recent logged wake windows. Shows a countdown, sleepy-window time, active-sleep progress ring and expected wake time.
 - **Home dashboard:** prediction card, colourful log tiles with the latest value, today's totals, recent logs, delete actions.
-- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. **Copy summary** copies a plain-text day summary (and you can download it as a `.txt` file), **Share summary** uses the device share sheet when available (with a copy fallback), **Copy link** copies a direct link to the selected day, **Print day** opens a print-friendly view of the report, and **Export** downloads the selected day's logs or all of the selected child's logs as CSV or JSON.
+- **Reports:** day totals, 24-hour timeline with sleep/feeds/diapers/other lanes, 7-day sleep bars with weekly sleep total and average, and a log list for the selected day with delete and a search box that filters the day's logs by note, foods, medicine or caregiver. The **Export & share** sub-page (`/reports/export`) is the single place for export and share actions: **Share summary** shares a plain-text day summary through the device share sheet when available (and copies it when not; you can also download it as a `.txt` file), **Copy link** copies a direct link to the selected day, **Print day** opens a print-friendly view of the report, **Share insights** shares or copies the last 7 days, the pediatrician visit summary opens from there, and **Download** exports the selected day's logs, a preset window (last 7/14/30/90 days), a custom date range, or all of the selected child's logs as CSV or JSON. Today, Reports, Insights and Settings link to this sub-page instead of repeating these buttons.
 - **Insights:** weekly averages, 7-day sleep rhythm, age-based sleep/feeding/play guidance, latest growth measurements with the change since the previous record, and milestones list and add form.
 - **Notifications hub:** a separate page with recent notifications, this-device controls (enable, send test, clear notifications, turn off), per-device Web Push rules, and the list of your notification devices.
 - **Settings:** tabbed sections for Family (family name, invite code with copy button, caregiver list, add and edit children), Tracking (imperial/metric units, what to track, CSV import), Apps (connected AI apps, PWA install instructions), and Account (name, change password, sign out, delete account). Changing your password signs out your other devices. Deleting your account asks for your password; if you are the last caregiver, it also deletes your family, children and logs.
@@ -70,6 +70,13 @@ Or with the included Compose file (SQLite on a named volume, restarts automatica
 ```bash
 docker compose up -d --build
 docker compose logs -f    # then open http://localhost:3000
+```
+
+A prebuilt image from the release workflow is also published to the GitHub container registry (replace the version with a tag from the Releases page; `latest` also works):
+
+```bash
+docker pull ghcr.io/brownac/openberry:latest
+docker run -d --name openberry -p 3000:8080 -v openberry-data:/data ghcr.io/brownac/openberry:latest
 ```
 
 The image listens on port 8080 (`PORT=8080`; override with `-e PORT=3000 -p 3000:3000` or `-e BIND_ADDR=0.0.0.0:3000`), runs as a non-root user, and stores its local database at `/data/openberry.db`. The container exposes a health check at `/healthz` that verifies database connectivity (returns `503` when the database is unavailable).
@@ -119,6 +126,19 @@ make clean     # remove target/ and local database files
 | `VAPID_SUBJECT` | — | Web Push contact claim: a real `mailto:` email or `https://` URL. Required for push; Apple rejects localhost. |
 | `RUST_LOG` | `info` | Tracing filter |
 | `DEV_RELOAD` | off | `1` = read templates/static from disk and watch for changes (development only) |
+| `OPENBERRY_LOCALE` | `en` | Language tag for this server (for example `fr` or `fr-CA`). Whole UI, push notifications, text summaries and CSV headers use it |
+| `OPENBERRY_LOCALES_DIR` | `DATA_DIR/locales` | Directory scanned for external `<tag>.po` files at startup; overrides embedded files with the same locale without a rebuild |
+
+### Translations
+
+OpenBerry uses standard gettext PO files with stable message keys. English (`locales/en.po`) stores the English text in `msgstr` and uses keys such as `reports.count_feed_avg` in `msgid`; those keys are also the default fallback catalogue. One locale is selected per server; there is no per-user language picker.
+
+Every user-visible string must be translatable. Do not hard-code display text in templates, Rust or client TypeScript. Add a stable key to `locales/en.po` with the English text in `msgstr`, and call `t()`/`tn()` in templates and client code or `i18n::tr`/`trf`/`trn`/`trnf` in Rust. This covers labels, buttons, messages, notifications, summaries, CSV headers, manifest text and offline states. Non-UI values stay in English: JSON keys, backup data, import-format headers, route paths, database values, internal logs and MCP/API contracts.
+
+- **Forkers:** copy `locales/en.po` to `locales/<locale>.po`, keep the `msgid` keys unchanged, translate the `msgstr` values (and fill all `msgstr[n]` plural forms), keep the `Plural-Forms` header and the `{placeholders}` unchanged, then rebuild. All `locales/*.po` files are embedded into the binary at build time.
+- **Self-hosters:** put `<locale>.po` in `OPENBERRY_LOCALES_DIR` (default `DATA_DIR/locales`, where `DATA_DIR` defaults to `./data`) and set `OPENBERRY_LOCALE=<locale>`; restart the server, no rebuild needed. With Docker/Compose, place the file in the mounted `/data/locales` directory and set `OPENBERRY_LOCALE` and `OPENBERRY_LOCALES_DIR=/data/locales`.
+- Resolution tries the exact tag (`fr-CA`), then the base language (`fr`), then English. Missing entries fall back to English. A malformed PO file for the selected locale, or an unknown selected locale, stops startup. Entries marked `fuzzy` are ignored.
+- PO messages must be UTF-8 and contain plain text; use sentence strings with named placeholders such as `{name}` and `{count}`, not HTML. JSON keys, backup data, import-format headers, route paths, database values, internal logs and MCP/API contracts stay in English.
 
 ## MCP / AI assistants
 
@@ -231,13 +251,21 @@ Notes:
   docker run --rm -v openberry-data:/data -v "$PWD":/backup alpine cp /data/openberry.db /backup/openberry-backup.db
   ```
 
+- **Scheduled local JSON backups (optional):** for self-hosted deployments, set `OPENBERRY_BACKUP_DIR` to a writable directory (ideally a mounted volume). OpenBerry will periodically write a timestamped full-family backup JSON file per family (`openberry-backup-family-<id>-<timestamp>.json`). Configure with:
+  - `OPENBERRY_BACKUP_DIR` — enables scheduled backups
+  - `OPENBERRY_BACKUP_INTERVAL_HOURS` — run interval in hours (default: `24`); `OPENBERRY_BACKUP_INTERVAL_MINUTES` overrides this when set
+  - `OPENBERRY_BACKUP_RETENTION` — number of backup files to keep per family (default: `7`)
+
+  These files contain family data (names, logs, photos) — treat them like the database. This is a local-only first slice (no external upload/encryption); for off-machine copies, sync the backup directory with your own tooling.
+
 - **Turso:** use Turso's backup/export tooling (`turso db export --help`), or rely on Turso point-in-time recovery for your plan.
 
 ### Updating
 
 ```bash
 git pull
-docker compose up -d --build      # Docker/Compose installs
+docker compose up -d --build      # Docker/Compose installs built from source
+# or: docker pull ghcr.io/brownac/openberry:latest   # prebuilt image (then restart)
 # or: make build && systemctl restart openberry   # cargo/binary installs
 ```
 
@@ -245,7 +273,7 @@ The schema migrates in place on boot (`CREATE TABLE IF NOT EXISTS` plus additive
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`; the bundle is committed, so the server build needs no Node.js.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `make dev` for hot reload, `make test` / `make check` before submitting, and verify `static/app.js`, `static/style.css`, `static/sw.js` and the manifest parse cleanly (commands in CONTRIBUTING.md). The browser script lives in `static/src/*.ts` and is bundled into `static/app.js` with `npm run build:js`. Styles live in `static/src/styles/**/*.scss` and compile into `static/style.css` with `npm run build:css`. Both bundles are committed, so the server build needs no Node.js.
 
 ### Headless browser tests
 
@@ -263,36 +291,27 @@ Tests live in `e2e/` and run headless by default. To watch a run, use
 `npx playwright test --headed`; for the interactive runner, use
 `npx playwright test --ui`.
 
-### Suggested CI (optional)
+### CI and releases
 
-OpenBerry ships without CI configuration; add your own if you want it. A minimal GitHub Actions workflow (`.github/workflows/ci.yml`) that runs the same checks:
+Two GitHub Actions workflows are included:
 
-```yaml
-name: CI
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test
-      - run: cargo check
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npm run check:js
-      - run: npm run build:js && git diff --exit-code static/app.js
-      - run: node --check static/app.js && node --check static/sw.js
-      - run: node -e "JSON.parse(require('fs').readFileSync('static/manifest.webmanifest','utf8'))"
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t openberry .
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `cargo test`, `cargo check`, the frontend checks from [CONTRIBUTING.md](CONTRIBUTING.md), and `docker build`. It uses no secrets, so it works unchanged on forks.
+- **Release** (`.github/workflows/release.yml`) runs when you push a tag that starts with `v` (for example `v2026.12.30-1605Z`). It checks that the tag matches the version in `Cargo.toml`, builds the Docker image and pushes it to `ghcr.io/<owner>/<repo>` (the GitHub container registry) with two tags: the version and `latest`. It then creates a GitHub release with auto-generated notes. It uses only the built-in `GITHUB_TOKEN`, so a fork that pushes its own tag publishes to its own registry name with no setup and no secrets.
+
+#### Versioning
+
+Versions are UTC timestamps: `YYYY.MM.DD-HHMMZ`, for example `2026.12.30-1605Z`. The `Z` marks UTC; it also keeps the time part valid for Cargo when it has a leading zero. The version lives in `Cargo.toml` and is a normal commit, not an automatic bump. To make a release:
+
+```bash
+make version                  # prints the timestamp to put in Cargo.toml
+git commit -am "Release <version>"
+git tag "v<version>"
+git push --follow-tags
 ```
 
-Equivalent GitLab CI / host-native pipelines just need those same commands (plus `docker build` if you ship the image anywhere).
+The binary appends the short commit as build metadata when it is known: `2026.12.30-1605Z+gf409c04`. That is what **Settings → Version**, `/healthz` and MCP show. Local builds get the commit from `git`; Docker builds get it from the `GIT_SHA` build argument in the release workflow. Without git or that argument (a source tarball), only the Cargo.toml version is shown.
+
+Forks do not need to change any of this. They can keep the upstream version, or bump and tag releases under their own registry name. The old CircleCI config (`.circleci/config.yml`) still deploys `main` to Vercel and is independent of these workflows.
 
 ## PWA behavior
 
@@ -326,9 +345,9 @@ src/
   mcp/tools.rs  MCP tool definitions and implementations
   dev.rs        DEV_RELOAD file watcher
 templates/      minijinja HTML templates (compiled into the binary)
-static/src/     TypeScript sources for the browser script
-static/         CSS, bundled app.js, htmx, SVG sprite, manifest, service worker, icons
-package.json    frontend dev tools (esbuild, TypeScript) and scripts
+static/src/     TypeScript sources and SCSS styles
+static/         Compiled CSS, bundled app.js, htmx, SVG sprite, manifest, service worker, icons
+package.json    frontend dev tools (esbuild, Sass, TypeScript) and scripts
 tsconfig.json   TypeScript configuration
 docker-compose.yml  local Docker hosting (SQLite volume)
 ```

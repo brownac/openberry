@@ -32,5 +32,5 @@ test('reports shows weekly per-day averages for feeds and diapers', async ({ pag
   await page.goto('/reports');
   const weekCard = page.locator('.week-card');
   await expect(weekCard).toContainText('1 feed (0.1/day)');
-  await expect(weekCard).toContainText('1 diaper (0.1/day)');
+  await expect(weekCard).toContainText('1 diaper (0.1/day · 1 wet · 0 dirty)');
 });

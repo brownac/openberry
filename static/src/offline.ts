@@ -1,4 +1,5 @@
 import { showToast } from "./ui";
+import { locale, t, tn } from "./i18n";
 
 // ---------------------------------------------------------------- Offline action queue
 // Creating a log while offline saves the form in localStorage. When the
@@ -46,23 +47,23 @@ const cleanupTimers = new Map<string, number>();
 let syncing = false;
 
 const KIND_LABELS: Record<string, string> = {
-  sleep: "Sleep",
-  nursing: "Nursing",
-  bottle: "Bottle",
-  diaper: "Diaper",
-  pumping: "Pumping",
-  solids: "Solids",
-  growth: "Growth",
-  medicine: "Medicine",
-  temperature: "Temperature",
-  milestone: "Milestone",
-  activity: "Activity",
+  sleep: "tracker.sleep",
+  nursing: "tracker.nursing",
+  bottle: "tracker.bottle",
+  diaper: "tracker.diaper",
+  pumping: "tracker.pumping",
+  solids: "tracker.solids",
+  growth: "tracker.growth",
+  medicine: "tracker.medicine",
+  temperature: "tracker.temperature",
+  milestone: "tracker.milestone",
+  activity: "tracker.activity",
 };
 
 const actionVerb = (action: QueueAction): string => {
-  if (action === "update") return "Edit";
-  if (action === "delete") return "Delete";
-  return "Log";
+  if (action === "update") return t("offline.edit");
+  if (action === "delete") return t("offline.delete");
+  return t("common.log");
 };
 
 const newClientKey = (): string => {
@@ -103,7 +104,7 @@ const loadQueue = (): QueuedLog[] => {
       const label =
         typeof rec.label === "string" && rec.label
           ? rec.label
-          : KIND_LABELS[kind] || "Log entry";
+          : t(KIND_LABELS[kind] || "offline.log_entry");
       const eventId =
         typeof rec.eventId === "number" && Number.isFinite(rec.eventId)
           ? rec.eventId
@@ -148,25 +149,26 @@ const scheduleSyncedCleanup = (id: string): void => {
 };
 
 const displayLabel = (item: QueuedLog): string => {
-  const base = item.label || KIND_LABELS[item.kind] || "Log entry";
+  const base = item.label || t(KIND_LABELS[item.kind] || "offline.log_entry");
   if (item.action === "create") return base;
-  return `${actionVerb(item.action)} ${base.toLowerCase()}`;
+  const label = locale.toLowerCase().startsWith("en") ? base.toLowerCase() : base;
+  return t("offline.verb_label", { verb: actionVerb(item.action), label });
 };
 
 const statusText = (item: QueuedLog): string => {
   if (item.status === "pending") {
-    if (item.action === "delete") return "Delete waiting to sync";
-    if (item.action === "update") return "Edit waiting to sync";
-    return "Waiting to sync";
+    if (item.action === "delete") return t("offline.delete_waiting_to_sync");
+    if (item.action === "update") return t("offline.edit_waiting_to_sync");
+    return t("offline.waiting_to_sync");
   }
   if (item.status === "synced") {
-    if (item.action === "delete") return "Deleted";
-    if (item.action === "update") return "Edit synced";
-    return "Synced";
+    if (item.action === "delete") return t("push.action_deleted");
+    if (item.action === "update") return t("offline.edit_synced");
+    return t("offline.synced");
   }
-  if (item.action === "delete") return "Delete failed";
-  if (item.action === "update") return "Edit failed";
-  return "Failed to sync";
+  if (item.action === "delete") return t("offline.delete_failed");
+  if (item.action === "update") return t("offline.edit_failed");
+  return t("offline.failed_to_sync");
 };
 
 const renderQueue = (): void => {
@@ -184,8 +186,10 @@ const renderQueue = (): void => {
   const heading = document.createElement("div");
   heading.className = "offline-queue-head";
   const pending = items.filter((item) => item.status === "pending").length;
-  const pendingLabel = pending === 1 ? "1 change waiting to sync" : `${pending} changes waiting to sync`;
-  heading.textContent = pending ? `Offline changes · ${pendingLabel}` : "Offline changes";
+  const pendingLabel = tn("offline.1_change_waiting_to_sync", pending);
+  heading.textContent = pending
+    ? t("offline.offline_changes_pending", { pending: pendingLabel })
+    : t("offline.offline_changes");
   container.appendChild(heading);
   items.forEach((item) => {
     if (item.status === "synced") scheduleSyncedCleanup(item.id);
@@ -210,14 +214,14 @@ const renderQueue = (): void => {
         retry.type = "button";
         retry.className = "btn btn-ghost btn-small";
         retry.setAttribute("data-queue-retry", item.id);
-        retry.textContent = "Retry";
+        retry.textContent = t("offline.retry");
         actions.appendChild(retry);
       }
       const discard = document.createElement("button");
       discard.type = "button";
       discard.className = "btn btn-ghost btn-small";
       discard.setAttribute("data-queue-discard", item.id);
-      discard.textContent = "Discard";
+      discard.textContent = t("common.discard");
       actions.appendChild(discard);
       row.appendChild(actions);
     }
@@ -246,10 +250,10 @@ const kindFromEventRow = (eventId: number): string => {
 
 const labelFromEventRow = (eventId: number): string => {
   const row = rowForEvent(eventId);
-  if (!row) return "Log entry";
+  if (!row) return t("offline.log_entry");
   const strong = row.querySelector("strong");
   const text = strong?.textContent?.trim();
-  return text || "Log entry";
+  return text || t("offline.log_entry");
 };
 
 const rowForEvent = (eventId: number): HTMLElement | null => {
@@ -291,13 +295,13 @@ const syncRowStates = (): void => {
       row.querySelectorAll<HTMLElement>(".log-actions button, .log-actions a, .log-actions input").forEach((el) => {
         el.setAttribute("disabled", "true");
       });
-      addRowMarker(row, "Delete waiting to sync");
+      addRowMarker(row, t("offline.delete_waiting_to_sync"));
     } else if (item.action === "update") {
       // Don't override a delete marker.
       if (row.getAttribute("data-offline-pending") === "delete") return;
       row.setAttribute("data-offline-pending", "update");
       row.classList.add("is-offline-pending");
-      addRowMarker(row, "Edit waiting to sync");
+      addRowMarker(row, t("offline.edit_waiting_to_sync"));
     }
   });
 };
@@ -359,17 +363,17 @@ const logFormFor = (elt: EventTarget | null): { form: HTMLFormElement; info: Cla
 };
 
 const submissionLabel = (form: HTMLFormElement, info: ClassifiedForm, kind: string): string => {
-  if (info.action === "create") return KIND_LABELS[kind] || "Log entry";
+  if (info.action === "create") return t(KIND_LABELS[kind] || "offline.log_entry");
   if (info.eventId) {
     const fromRow = labelFromEventRow(info.eventId);
-    if (fromRow && fromRow !== "Log entry") return fromRow;
+    if (fromRow && fromRow !== t("offline.log_entry")) return fromRow;
   }
   if (info.action === "update") {
     const heading = form.querySelector<HTMLElement>("#edit-event-title");
     const text = heading?.textContent?.replace(/^Edit\s+/i, "").trim();
     if (text) return text.charAt(0).toUpperCase() + text.slice(1);
   }
-  return KIND_LABELS[kind] || "Log entry";
+  return t(KIND_LABELS[kind] || "offline.log_entry");
 };
 
 const enqueueSubmission = (submission: PendingSubmission): void => {
@@ -475,7 +479,7 @@ const optimisticApply = (submission: PendingSubmission): void => {
       row.querySelectorAll<HTMLElement>(".log-actions button, .log-actions a, .log-actions input").forEach((el) => {
         el.setAttribute("disabled", "true");
       });
-      addRowMarker(row, "Delete waiting to sync");
+      addRowMarker(row, t("offline.delete_waiting_to_sync"));
     }
   }
   if (submission.action === "update" && submission.eventId) {
@@ -483,7 +487,7 @@ const optimisticApply = (submission: PendingSubmission): void => {
     if (row) {
       row.classList.add("is-offline-pending");
       row.setAttribute("data-offline-pending", "update");
-      addRowMarker(row, "Edit waiting to sync");
+      addRowMarker(row, t("offline.edit_waiting_to_sync"));
     }
   }
 };
@@ -501,12 +505,12 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
   optimisticApply(submission);
   if (info.action === "create") {
     closeLogDialog(form);
-    showToast("Saved offline. It will sync when you reconnect.");
+    showToast(t("offline.saved_offline_it_will_sync_when_you_reconnect"));
   } else if (info.action === "update") {
     closeEditDialog();
-    showToast("Edit saved offline. It will sync when you reconnect.");
+    showToast(t("offline.edit_saved_offline_it_will_sync_when_you_reconnect"));
   } else {
-    showToast("Delete saved offline. It will sync when you reconnect.");
+    showToast(t("offline.delete_saved_offline_it_will_sync_when_you_reconnect"));
   }
 });
 
@@ -522,12 +526,12 @@ document.body.addEventListener("htmx:sendError", (event) => {
   optimisticApply(submission);
   if (info.action === "create") {
     closeLogDialog(form);
-    showToast("Connection lost. Saved offline and will sync later.");
+    showToast(t("offline.connection_lost_saved_offline_and_will_sync_later"));
   } else if (info.action === "update") {
     closeEditDialog();
-    showToast("Connection lost. Edit saved offline and will sync later.");
+    showToast(t("offline.connection_lost_edit_saved_offline_and_will_sync_later"));
   } else {
-    showToast("Connection lost. Delete saved offline and will sync later.");
+    showToast(t("offline.connection_lost_delete_saved_offline_and_will_sync_later"));
   }
 });
 
@@ -547,7 +551,7 @@ const errorFromResponse = (text: string): string => {
       return slot.textContent.trim();
     }
   } catch (error) {}
-  return "The server rejected this change.";
+  return t("offline.the_server_rejected_this_change");
 };
 
 const syncQueue = async (includeFailed = false): Promise<void> => {
@@ -604,7 +608,7 @@ const syncQueue = async (includeFailed = false): Promise<void> => {
         } else {
           // Edit 404: the log was removed elsewhere.
           current.status = "failed";
-          current.error = "This log no longer exists. Discard this edit.";
+          current.error = t("offline.this_log_no_longer_exists_discard_this_edit");
         }
       } else if (response.status < 500) {
         current.status = "failed";
@@ -625,9 +629,7 @@ const syncQueue = async (includeFailed = false): Promise<void> => {
   renderQueue();
   if (syncedCount > 0) {
     showToast(
-      syncedCount === 1
-        ? "Offline change synced."
-        : `${syncedCount} offline changes synced.`
+      tn("offline.offline_change_synced", syncedCount)
     );
     const path = window.location.pathname;
     const safeToReload =
@@ -670,13 +672,13 @@ document.addEventListener("submit", (event) => {
     url: info.url,
     body,
     kind,
-    label: info.eventId ? labelFromEventRow(info.eventId) : (KIND_LABELS[kind] || "Log entry"),
+    label: info.eventId ? labelFromEventRow(info.eventId) : t(KIND_LABELS[kind] || "offline.log_entry"),
     eventId: info.eventId,
   };
   enqueueSubmission(submission);
   optimisticApply(submission);
   if (info.action === "delete") {
-    showToast("Delete saved offline. It will sync when you reconnect.");
+    showToast(t("offline.delete_saved_offline_it_will_sync_when_you_reconnect"));
     // For the plain insights delete form, send the user back to insights context.
     const row = info.eventId ? rowForEvent(info.eventId) : null;
     if (row) {
@@ -687,7 +689,7 @@ document.addEventListener("submit", (event) => {
       window.location.assign(next);
     }
   } else {
-    showToast("Edit saved offline. It will sync when you reconnect.");
+    showToast(t("offline.edit_saved_offline_it_will_sync_when_you_reconnect"));
   }
 });
 

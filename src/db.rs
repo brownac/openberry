@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS families (
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
     tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
+    day_start_hour INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
 
@@ -50,6 +52,7 @@ CREATE TABLE IF NOT EXISTS children (
     sex TEXT,
     avatar_data_url TEXT,
     feed_interval_minutes INTEGER,
+    feed_goal_ml INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -358,7 +361,7 @@ pub fn format_tracked_kinds(kinds: &[String]) -> Result<String, String> {
     for kind in kinds {
         let kind = kind.trim();
         if !kind.is_empty() && !TRACKABLE_KINDS.contains(&kind) {
-            return Err(format!("Unknown tracker: {kind}."));
+            return Err(i18n::trf("common.unknown_tracker_kind", &[("kind", kind.to_string())]));
         }
     }
     let cleaned: Vec<String> = kinds
@@ -383,6 +386,68 @@ pub async fn get_family_tracked_kinds(
         Some(row) => Ok(parse_tracked_kinds(row.get::<String>(0)?.as_str())),
         None => Ok(default_tracked_kinds()),
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct FamilyBackupRow {
+    pub id: i64,
+    pub name: String,
+    pub units: String,
+    pub tracked_kinds: Vec<String>,
+}
+
+pub async fn list_families_for_backup(conn: &Connection) -> libsql::Result<Vec<FamilyBackupRow>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, name, units, tracked_kinds FROM families ORDER BY id",
+            (),
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let tracked_raw: String = row.get(3)?;
+        out.push(FamilyBackupRow {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            units: row.get(2)?,
+            tracked_kinds: parse_tracked_kinds(&tracked_raw),
+        });
+    }
+    Ok(out)
+}
+
+/// Allowed report-day boundary hours (local clock). 0 = midnight (default).
+pub const DAY_START_HOUR_CHOICES: &[u32] = &[0, 1, 2, 3, 4, 5, 6];
+
+pub fn normalize_day_start_hour(raw: i64) -> u32 {
+    let raw = raw.clamp(0, 23) as u32;
+    if DAY_START_HOUR_CHOICES.contains(&raw) { raw } else { 0 }
+}
+
+pub fn day_start_hour_label(hour: u32) -> &'static str {
+    match hour {
+        1 => "1:00 AM",
+        2 => "2:00 AM",
+        3 => "3:00 AM",
+        4 => "4:00 AM",
+        5 => "5:00 AM",
+        6 => "6:00 AM",
+        _ => "12:00 AM (midnight)",
+    }
+}
+
+pub async fn set_family_day_start_hour(
+    conn: &Connection,
+    family_id: i64,
+    hour: u32,
+) -> libsql::Result<()> {
+    let hour = normalize_day_start_hour(hour as i64) as i64;
+    conn.execute(
+        "UPDATE families SET day_start_hour = ?1 WHERE id = ?2",
+        params![hour, family_id],
+    )
+    .await?;
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -465,9 +530,10 @@ impl Db {
         conn.execute_batch(SCHEMA)
             .await
             .map_err(|err| format!("could not apply database schema: {err}"))?;
-        // Families created before tracked_kinds existed gain the column
-        // with every tracker on.
+        // Families created before tracked_kinds/day_start_hour existed gain the
+        // columns with defaults (all trackers on, midnight day boundary).
         let mut has_tracked_kinds = false;
+        let mut has_day_start_hour = false;
         let mut columns = conn
             .query("PRAGMA table_info(families)", ())
             .await
@@ -481,6 +547,9 @@ impl Db {
             if name == "tracked_kinds" {
                 has_tracked_kinds = true;
             }
+            if name == "day_start_hour" {
+                has_day_start_hour = true;
+            }
         }
         if !has_tracked_kinds {
             conn.execute_batch(&format!(
@@ -488,6 +557,13 @@ impl Db {
             ))
             .await
             .map_err(|err| format!("could not add tracked_kinds column: {err}"))?;
+        }
+        if !has_day_start_hour {
+            conn.execute_batch(
+                "ALTER TABLE families ADD COLUMN day_start_hour INTEGER NOT NULL DEFAULT 0"
+            )
+            .await
+            .map_err(|err| format!("could not add day_start_hour column: {err}"))?;
         }
         // Caregivers created before roles existed become family owners, so
         // nobody loses access when roles are introduced.
@@ -551,6 +627,7 @@ impl Db {
             "sleep_goal_day_minutes",
             "sleep_goal_night_minutes",
             "wake_window_override_minutes",
+            "feed_goal_ml",
         ] {
             if !child_columns.iter().any(|name| name == column) {
                 conn.execute_batch(&format!(
@@ -757,6 +834,8 @@ pub struct Child {
     /// Minutes between feeds for the optional next-feed reminder. NULL/0 = off.
     /// Nursing and bottle events count as feeds; solids do not.
     pub feed_interval_minutes: Option<i64>,
+    /// Optional daily bottle volume goal in ml (canonical). NULL = no goal.
+    pub feed_goal_ml: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -859,7 +938,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url, feed_interval_minutes
+    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -874,6 +953,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         sex: row.get(7)?,
         avatar_data_url: row.get(8)?,
         feed_interval_minutes: row.get(9)?,
+        feed_goal_ml: row.get(10)?,
     })
 }
 
@@ -901,6 +981,23 @@ pub async fn get_child(
     let mut rows = conn.query(&sql, [child_id, family_id]).await?;
     match rows.next().await? {
         Some(row) => Ok(Some(child_from_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn earliest_event_started_at(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+) -> libsql::Result<Option<i64>> {
+    let mut rows = conn
+        .query(
+            "SELECT MIN(started_at) FROM events WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(row.get::<Option<i64>>(0)?),
         None => Ok(None),
     }
 }
@@ -1005,6 +1102,22 @@ pub async fn update_child_feed_interval(
             "UPDATE children SET feed_interval_minutes = ?1
              WHERE id = ?2 AND family_id = ?3",
             params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_feed_goal(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    feed_goal_ml: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET feed_goal_ml = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![feed_goal_ml, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
@@ -2017,6 +2130,13 @@ pub async fn delete_event(
     family_id: i64,
     event_id: i64,
 ) -> libsql::Result<bool> {
+    // Remove attachment rows first so event deletion works even when foreign
+    // key enforcement is enabled (event_attachments.event_id references events).
+    conn.execute(
+        "DELETE FROM event_attachments WHERE family_id = ?1 AND event_id = ?2",
+        params![family_id, event_id],
+    )
+    .await?;
     let changed = conn
         .execute(
             "DELETE FROM events WHERE id = ?1 AND family_id = ?2",
@@ -2241,6 +2361,111 @@ mod tests {
         );
         assert_eq!(format_tracked_kinds(&[]).unwrap(), "");
         assert!(format_tracked_kinds(&["nonsense".to_string()]).is_err());
+    }
+
+    #[tokio::test]
+    async fn delete_event_removes_photo_attachment_row() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts() + 1
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (100, 1, 10, 'milestone', ?1, 1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO event_attachments (family_id, event_id, kind, stored_name, content_type, size_bytes, created_at) VALUES (1, 100, 'photo', 'p.jpg', 'image/jpeg', 3, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let deleted = delete_event(&conn, 1, 100).await.unwrap();
+        assert!(deleted);
+
+        let mut rows = conn
+            .query("SELECT COUNT(*) FROM event_attachments WHERE event_id = 100", ())
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().unwrap();
+        let count: i64 = row.get(0).unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn earliest_event_started_at_returns_min_or_none() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-birth.db",
+            std::process::id(),
+            crate::auth::now_ts() + 2
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(earliest_event_started_at(&conn, 1, 10).await.unwrap(), None);
+
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (100, 1, 10, 'sleep', ?1, 1, ?1)",
+            [now + 3600],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (101, 1, 10, 'diaper', ?1, 1, ?1)",
+            [now + 60],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            earliest_event_started_at(&conn, 1, 10).await.unwrap(),
+            Some(now + 60)
+        );
     }
 
     #[tokio::test]
@@ -2683,4 +2908,3 @@ mod tests {
         assert_eq!(count, 0);
     }
 }
-
