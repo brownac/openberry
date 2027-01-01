@@ -5,11 +5,13 @@
   position: fixed;
   left: 50%;
   bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
-  transform: translate(-50%, var(--space-md));  z-index: calc(var(--z-toast) + 1);
+  transform: translate(-50%, var(--space-md));
+  z-index: calc(var(--z-toast) + 1);
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
-  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));  padding: var(--space-xs) var(--space-md);
+  max-width: min(var(--layout-dialog-max), calc(100% - var(--space-2xl)));
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-md);
   background: var(--color-inverse-surface);
   color: var(--color-text-inverse);
@@ -56,7 +58,8 @@
 
 @include m.down(m.$phone) {
   .undo-delete-bar {
-    width: calc(100% - var(--space-2xl));    max-width: none;
+    width: calc(100% - var(--space-2xl));
+    max-width: none;
     justify-content: space-between;
   }
 }

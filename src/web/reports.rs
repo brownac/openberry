@@ -788,7 +788,8 @@ enum ExportWindow {
 fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
     let raw = days_raw?.trim();
     let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
-    if matches!(n, 7 | 14 | 30 | 90 | 365) {        Some(n)
+    if matches!(n, 7 | 14 | 30 | 90 | 365) {
+        Some(n)
     } else {
         None
     }
@@ -823,7 +824,8 @@ fn resolve_export_window(
         // silently exporting the full history.
         return ExportWindow::Day(today);
     }
-    let has_days = days_raw.is_some();    if let Some(days) = resolve_export_days(days_raw) {
+    let has_days = days_raw.is_some();
+    if let Some(days) = resolve_export_days(days_raw) {
         let start = today - Duration::days(days - 1);
         return ExportWindow::LastDays { start, end: today, days };
     }
@@ -1446,7 +1448,8 @@ pub(crate) async fn build_visit_summary_view(
     let sleep_total = if sleep_total_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_total_secs) };
     let sleep_avg_secs = if range_days > 0 { sleep_total_secs / range_days } else { 0 };
     let sleep_avg = if sleep_avg_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_avg_secs) };
-    let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, range_display_now);    let sleep_longest = if sleep_longest_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_longest_secs) };
+    let sleep_longest_secs = domain::longest_sleep_secs_in_range(&tracked, range_start_ts, range_end_ts, range_display_now);
+    let sleep_longest = if sleep_longest_secs <= 0 { i18n::tr("domain.0m") } else { domain::format_duration_short(sleep_longest_secs) };
     let sleep_goal_line = if tracking.sleep {
         domain::sleep_goal_targets_line(child).unwrap_or_default()
     } else {
@@ -2272,7 +2275,8 @@ mod tests {
                 assert_eq!(d, NaiveDate::from_ymd_opt(2026, 12, 20).unwrap())
             }
             other => panic!("expected valid date to win over invalid days, got {:?}", other),
-        }    }
+        }
+    }
 
     #[test]
     fn resolve_export_window_supports_custom_date_range() {
@@ -2738,7 +2742,8 @@ mod tests {
             "0m",
             0,
             "",
-            &[],            0,
+            &[],
+            0,
             "0/day",
             0,
             "",
