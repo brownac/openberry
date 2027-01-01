@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS families (
     name TEXT NOT NULL,
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
-    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
+    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,vaccination,milestone,activity',
     day_start_hour INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
@@ -332,12 +332,13 @@ pub const TRACKABLE_KINDS: &[&str] = &[
     "growth",
     "medicine",
     "temperature",
+    "vaccination",
     "milestone",
     "activity",
 ];
 
 pub const DEFAULT_TRACKED_KINDS: &str =
-    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity";
+    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,vaccination,milestone,activity";
 
 pub fn default_tracked_kinds() -> Vec<String> {
     parse_tracked_kinds(DEFAULT_TRACKED_KINDS)

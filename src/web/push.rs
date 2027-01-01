@@ -250,7 +250,7 @@ async fn render_notifications_page(
             );
             let icon_kind = match item.kind.as_str() {
                 "sleep" | "nursing" | "bottle" | "diaper" | "pumping" | "solids" | "growth"
-                | "medicine" | "temperature" | "milestone" | "activity" => item.kind.clone(),
+                | "medicine" | "vaccination" | "temperature" | "milestone" | "activity" => item.kind.clone(),
                 _ => "bell".to_string(),
             };
             NotificationItemView {

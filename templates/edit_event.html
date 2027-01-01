@@ -99,6 +99,12 @@
   </div>
   <label>{{ t("common.dose") }} <input type="text" name="dose" value="{{ edit.dose }}" maxlength="80" placeholder="{{ t("common.e_g_1_drop_or_2_5_ml") }}"></label>
 
+  {% elif edit.kind == 'vaccination' %}
+  <div class="field-row">
+    <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>
+    <label>{{ t("home.vaccine_name") }} <input type="text" name="label" value="{{ edit.label }}" required maxlength="80"></label>
+  </div>
+
   {% elif edit.kind == 'temperature' %}
   <div class="field-row">
     <label>{{ t("common.time") }} <input type="datetime-local" name="at" value="{{ edit.at }}" required></label>

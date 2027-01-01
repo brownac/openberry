@@ -55,6 +55,7 @@ const KIND_LABELS: Record<string, string> = {
   solids: "tracker.solids",
   growth: "tracker.growth",
   medicine: "tracker.medicine",
+  vaccination: "tracker.vaccination",
   temperature: "tracker.temperature",
   milestone: "tracker.milestone",
   activity: "tracker.activity",

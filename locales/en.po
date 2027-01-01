@@ -2832,6 +2832,9 @@ msgstr "meal logged"
 msgid "push.medicine_logged"
 msgstr "medicine logged"
 
+msgid "push.vaccination_logged"
+msgstr "vaccination logged"
+
 msgid "push.missing_device_id"
 msgstr "Missing device ID."
 
@@ -4274,3 +4277,66 @@ msgstr "{count} bottle"
 
 msgid "reports_visit.count_nursing"
 msgstr "{count} nursing"
+
+msgid "common.vaccinations_value_hint"
+msgstr "💉 Vaccinations: {value} ({hint})"
+
+msgid "domain.count_vaccination"
+msgid_plural "domain.count_vaccination_plural"
+msgstr[0] "1 vaccination"
+msgstr[1] "{count} vaccinations"
+
+msgid "domain.no_vaccinations_yet"
+msgstr "no vaccinations yet"
+
+msgid "domain.vaccinations_last_ago"
+msgstr "{vaccinations} · last {ago}"
+
+msgid "domain.vaccinations_names_last_ago"
+msgstr "{vaccinations}: {names} · last {ago}"
+
+msgid "events.enter_the_vaccination_name"
+msgstr "Enter the vaccine name."
+
+msgid "events.logged_vaccination"
+msgstr "Vaccination logged."
+
+msgid "events.vaccination_name"
+msgstr "Vaccine name"
+
+msgid "home.1_vaccination_today"
+msgid_plural "home.1_vaccination_today_plural"
+msgstr[0] "1 vaccination today"
+msgstr[1] "{count} vaccinations today"
+
+msgid "home.log_vaccination"
+msgstr "Log vaccination"
+
+msgid "home.save_vaccination"
+msgstr "Save vaccination"
+
+msgid "home.vaccination_note_placeholder"
+msgstr "Optional (lot number, site, etc.)"
+
+msgid "home.vaccine_name"
+msgstr "Vaccine name"
+
+msgid "home.vaccine_name_placeholder"
+msgstr "e.g. DTaP, MMR"
+
+msgid "reports.count_vaccination_avg"
+msgid_plural "reports.count_vaccination_avg_plural"
+msgstr[0] "{count} vaccination ({avg})"
+msgstr[1] "{count} vaccinations ({avg})"
+
+msgid "reports.vaccinations_count_names"
+msgstr "Vaccinations: {count}{names}"
+
+msgid "reports_visit.vaccinations_logged"
+msgstr "vaccinations logged"
+
+msgid "settings.tracker_vaccination_description"
+msgstr "Log vaccinations with name, date, and notes."
+
+msgid "tracker.vaccination"
+msgstr "Vaccination"

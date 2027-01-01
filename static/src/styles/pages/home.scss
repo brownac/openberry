@@ -222,6 +222,10 @@ button.tile .tile-plus {
   background: linear-gradient(135deg, var(--kind-medicine), var(--kind-medicine-light));
 }
 
+.tile-vaccination {
+  background: linear-gradient(135deg, var(--kind-vaccination), var(--kind-vaccination-light));
+}
+
 .tile-temperature {
   background: linear-gradient(135deg, var(--kind-temperature), var(--kind-temperature-light));
 }

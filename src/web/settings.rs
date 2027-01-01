@@ -123,6 +123,7 @@ fn tracking_option_views(user: &CurrentUser) -> Vec<TrackingOptionView> {
                 "growth" => "settings.tracker_growth_description",
                 "medicine" => "settings.tracker_medicine_description",
                 "temperature" => "settings.tracker_temperature_description",
+                "vaccination" => "settings.tracker_vaccination_description",
                 "milestone" => "settings.tracker_milestone_description",
                 _ => "",
             });
