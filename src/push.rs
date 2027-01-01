@@ -1260,6 +1260,21 @@ async fn enqueue_context_conn(conn: &Connection, context: &NotificationContext) 
         if !subscription.wants_child(context.child_id) {
             continue;
         }
+        // Restricted caregivers only receive notifications for children they
+        // can access, even when their device filter is empty (all children).
+        if context.source != SOURCE_TEST
+            && context.child_id > 0
+            && !db::user_id_can_access_child(
+                conn,
+                context.family_id,
+                subscription.user_id,
+                context.child_id,
+            )
+            .await
+            .map_err(|err| err.to_string())?
+        {
+            continue;
+        }
         if !recipient_allowed(subscription, context, origin_subscription_id) {
             continue;
         }

@@ -636,7 +636,7 @@ async fn render_home_page(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children, headers);
     let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
@@ -768,6 +768,27 @@ pub(super) async fn create_child(
     };
     match db::create_child(&conn, user.family_id, &name, &birth_date, auth::now_ts()).await {
         Ok(child_id) => {
+            // A restricted caregiver must be able to see the child they created.
+            if let Ok(true) =
+                db::child_access_is_restricted(&conn, user.family_id, user.id).await
+            {
+                if !user.is_owner() {
+                    let mut grants = db::list_child_access_grants(&conn, user.family_id, user.id)
+                        .await
+                        .unwrap_or_default();
+                    if !grants.contains(&child_id) {
+                        grants.push(child_id);
+                    }
+                    let _ = db::set_child_access(
+                        &conn,
+                        user.family_id,
+                        user.id,
+                        &grants,
+                        auth::now_ts(),
+                    )
+                    .await;
+                }
+            }
             let location = if wants_settings { "/settings" } else { "/app" };
             redirect_with_cookie(location, &child_cookie(child_id))
         }
@@ -793,7 +814,7 @@ pub(super) async fn select_child(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    match db::get_child(&conn, user.family_id, child_id).await {
+    match db::get_accessible_child(&conn, user.family_id, user.id, &user.role, child_id).await {
         Ok(Some(_)) => {
             let target = current_path(&headers);
             if is_htmx(&headers) {

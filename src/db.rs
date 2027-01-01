@@ -316,6 +316,16 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS child_access (
+    family_id INTEGER NOT NULL REFERENCES families(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    child_id INTEGER NOT NULL REFERENCES children(id),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, child_id)
+);
+CREATE INDEX IF NOT EXISTS idx_child_access_family_user ON child_access(family_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_child_access_child ON child_access(child_id);
 "#;
 
 /// Every log kind a family can choose to track. Stored on the family as a
@@ -985,6 +995,160 @@ pub async fn get_child(
     }
 }
 
+/// Returns true when a caregiver has explicit per-child access rows.
+/// No rows means unrestricted access (backward compatible default).
+pub async fn child_access_is_restricted(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+) -> libsql::Result<bool> {
+    let mut rows = conn
+        .query(
+            "SELECT 1 FROM child_access WHERE family_id = ?1 AND user_id = ?2 LIMIT 1",
+            params![family_id, user_id],
+        )
+        .await?;
+    Ok(rows.next().await?.is_some())
+}
+
+pub async fn list_child_access_grants(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+) -> libsql::Result<Vec<i64>> {
+    let mut rows = conn
+        .query(
+            "SELECT child_id FROM child_access WHERE family_id = ?1 AND user_id = ?2 ORDER BY child_id ASC",
+            params![family_id, user_id],
+        )
+        .await?;
+    let mut ids = Vec::new();
+    while let Some(row) = rows.next().await? {
+        ids.push(row.get::<i64>(0)?);
+    }
+    Ok(ids)
+}
+
+fn role_is_owner(role: &str) -> bool {
+    role == "owner"
+}
+
+/// Lists children visible to a user. Owners and users with no explicit
+/// access rows see all family children (backward compatible).
+pub async fn list_accessible_children(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    role: &str,
+) -> libsql::Result<Vec<Child>> {
+    if role_is_owner(role) || !child_access_is_restricted(conn, family_id, user_id).await? {
+        return list_children(conn, family_id).await;
+    }
+    let sql = format!(
+        "{CHILD_SELECT}
+         WHERE family_id = ?1
+           AND id IN (SELECT child_id FROM child_access WHERE family_id = ?1 AND user_id = ?2)
+         ORDER BY created_at ASC, id ASC"
+    );
+    let mut rows = conn.query(&sql, params![family_id, user_id]).await?;
+    let mut children = Vec::new();
+    while let Some(row) = rows.next().await? {
+        children.push(child_from_row(&row)?);
+    }
+    Ok(children)
+}
+
+pub async fn user_can_access_child(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    role: &str,
+    child_id: i64,
+) -> libsql::Result<bool> {
+    if role_is_owner(role) {
+        // Owner must still belong to family/child family; caller checks family via get_child when needed.
+        return Ok(get_child(conn, family_id, child_id).await?.is_some());
+    }
+    if !child_access_is_restricted(conn, family_id, user_id).await? {
+        return Ok(get_child(conn, family_id, child_id).await?.is_some());
+    }
+    let mut rows = conn
+        .query(
+            "SELECT 1
+             FROM child_access ca
+             JOIN children c ON c.id = ca.child_id AND c.family_id = ca.family_id
+             WHERE ca.family_id = ?1 AND ca.user_id = ?2 AND ca.child_id = ?3
+             LIMIT 1",
+            params![family_id, user_id, child_id],
+        )
+        .await?;
+    Ok(rows.next().await?.is_some())
+}
+
+/// Checks per-child access when the caller has not loaded the user's role.
+pub async fn user_id_can_access_child(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    child_id: i64,
+) -> libsql::Result<bool> {
+    let role = member_role_for_family(conn, family_id, user_id)
+        .await?
+        .unwrap_or_default();
+    user_can_access_child(conn, family_id, user_id, &role, child_id).await
+}
+
+pub async fn get_accessible_child(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    role: &str,
+    child_id: i64,
+) -> libsql::Result<Option<Child>> {
+    if !user_can_access_child(conn, family_id, user_id, role, child_id).await? {
+        return Ok(None);
+    }
+    get_child(conn, family_id, child_id).await
+}
+
+/// Replaces a caregiver's per-child access grants. An empty `child_ids`
+/// list removes restrictions (meaning access to all children).
+pub async fn set_child_access(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+    child_ids: &[i64],
+    created_at: i64,
+) -> libsql::Result<()> {
+    conn.execute(
+        "DELETE FROM child_access WHERE family_id = ?1 AND user_id = ?2",
+        params![family_id, user_id],
+    )
+    .await?;
+    for child_id in child_ids {
+        conn.execute(
+            "INSERT OR IGNORE INTO child_access (family_id, user_id, child_id, created_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![family_id, user_id, child_id, created_at],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn clear_child_access_for_user(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+) -> libsql::Result<()> {
+    conn.execute(
+        "DELETE FROM child_access WHERE family_id = ?1 AND user_id = ?2",
+        params![family_id, user_id],
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn earliest_event_started_at(
     conn: &Connection,
     family_id: i64,
@@ -1167,6 +1331,11 @@ pub async fn delete_child(
             params![family_id, child_id],
         )
         .await?;
+        conn.execute(
+            "DELETE FROM child_access WHERE family_id = ?1 AND child_id = ?2",
+            params![family_id, child_id],
+        )
+        .await?;
 
         // Remove the deleted child from any push subscription child filters.
         let mut rows = conn
@@ -1217,6 +1386,23 @@ pub async fn delete_child(
             let _ = conn.execute("ROLLBACK", ()).await;
             Err(err)
         }
+    }
+}
+
+pub async fn member_role_for_family(
+    conn: &Connection,
+    family_id: i64,
+    user_id: i64,
+) -> libsql::Result<Option<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT role FROM users WHERE family_id = ?1 AND id = ?2 LIMIT 1",
+            params![family_id, user_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(row.get::<String>(0)?)),
+        None => Ok(None),
     }
 }
 
@@ -2864,6 +3050,72 @@ mod tests {
             .unwrap();
         let count: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn child_access_limits_visible_and_accessible_children() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}-child-access.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            params![DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, role, created_at) VALUES (1, 1, 'Owner', 'o@example.com', 'x', 'owner', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, role, created_at) VALUES (2, 1, 'Caregiver', 'c@example.com', 'x', 'editor', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (11, 1, 'B', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        // No grants: unrestricted (backward compatible).
+        assert!(!child_access_is_restricted(&conn, 1, 2).await.unwrap());
+        assert_eq!(list_accessible_children(&conn, 1, 2, "editor").await.unwrap().len(), 2);
+        assert!(user_can_access_child(&conn, 1, 2, "editor", 11).await.unwrap());
+
+        // Restrict to child 10 only.
+        set_child_access(&conn, 1, 2, &[10], now).await.unwrap();
+        assert!(child_access_is_restricted(&conn, 1, 2).await.unwrap());
+        let visible = list_accessible_children(&conn, 1, 2, "editor").await.unwrap();
+        assert_eq!(visible.iter().map(|c| c.id).collect::<Vec<_>>(), vec![10]);
+        assert!(get_accessible_child(&conn, 1, 2, "editor", 10).await.unwrap().is_some());
+        assert!(get_accessible_child(&conn, 1, 2, "editor", 11).await.unwrap().is_none());
+        assert!(!user_can_access_child(&conn, 1, 2, "editor", 11).await.unwrap());
+        assert!(!user_id_can_access_child(&conn, 1, 2, 11).await.unwrap());
+        // Owners always see every child.
+        assert_eq!(list_accessible_children(&conn, 1, 1, "owner").await.unwrap().len(), 2);
+        assert!(user_can_access_child(&conn, 1, 1, "owner", 11).await.unwrap());
+
+        // Clearing grants restores unrestricted access.
+        clear_child_access_for_user(&conn, 1, 2).await.unwrap();
+        assert!(!child_access_is_restricted(&conn, 1, 2).await.unwrap());
+        assert_eq!(list_accessible_children(&conn, 1, 2, "editor").await.unwrap().len(), 2);
     }
 
     #[tokio::test]

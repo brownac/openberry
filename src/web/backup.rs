@@ -40,6 +40,15 @@ pub(super) async fn export_backup(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
+    // Full-family backup includes all children. Restricted caregivers must not
+    // receive data for children they don't have access to.
+    let restricted = match db::child_access_is_restricted(&conn, user.family_id, user.id).await {
+        Ok(v) => v,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    if restricted && !user.is_owner() {
+        return AppError::Forbidden(i18n::tr("backup.full_family_backup_not_available_for_restricted_access")).into_response();
+    }
     let snapshot = match backup::build_snapshot(&conn, &user).await {
         Ok(snapshot) => snapshot,
         Err(message) => return AppError::Internal(message).into_response(),
@@ -109,7 +118,7 @@ async fn render_review(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
-    let children_raw = db::list_children(&conn, user.family_id).await?;
+    let children_raw = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children_raw, headers);
     let views = child_views(
         &children_raw,
@@ -213,6 +222,14 @@ pub(super) async fn restore_backup(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
+    // Restoring replaces all family data, so restricted caregivers cannot do it.
+    let restricted = match db::child_access_is_restricted(&conn, user.family_id, user.id).await {
+        Ok(v) => v,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    if restricted && !user.is_owner() {
+        return AppError::Forbidden(i18n::tr("backup.full_family_backup_not_available_for_restricted_access")).into_response();
+    }
     let token = form.token.unwrap_or_default();
     let snapshot_json = match backup::load_preview(&conn, &token, user.family_id, user.id, now).await {
         Ok(Some(snapshot)) => snapshot,

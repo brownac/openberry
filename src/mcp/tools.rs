@@ -931,12 +931,12 @@ async fn resolve_child(
     args: &Args<'_>,
 ) -> Result<Child, String> {
     if let Some(child_id) = args.integer("child_id")? {
-        return db::get_child(conn, user.family_id, child_id)
+        return db::get_accessible_child(conn, user.family_id, user.id, &user.role, child_id)
             .await
             .map_err(|_| "database error".to_string())?
             .ok_or_else(|| format!("Child {child_id} not found in this family."));
     }
-    let children = db::list_children(conn, user.family_id)
+    let children = db::list_accessible_children(conn, user.family_id, user.id, &user.role)
         .await
         .map_err(|_| "database error".to_string())?;
     match children.len() {
@@ -1349,7 +1349,7 @@ pub async fn call_tool(
 
         // --- children ----------------------------------------------------
         "list_children" => {
-            let children = db::list_children(&conn, user.family_id)
+            let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role)
                 .await
                 .map_err(|_| "database error".to_string())?;
             let text = if children.is_empty() {
@@ -1413,7 +1413,7 @@ pub async fn call_tool(
             let child_id = db::create_child(&conn, user.family_id, &name, &birth_raw, now)
                 .await
                 .map_err(|_| "database error".to_string())?;
-            let child = db::get_child(&conn, user.family_id, child_id)
+            let child = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, child_id)
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| "Could not load the new child.".to_string())?;
@@ -1465,7 +1465,7 @@ pub async fn call_tool(
             if !changed {
                 return Err(format!("Child {} not found.", child.id));
             }
-            let updated = db::get_child(&conn, user.family_id, child.id)
+            let updated = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, child.id)
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| format!("Child {} not found.", child.id))?;
@@ -1687,6 +1687,11 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| format!("Log entry {event_id} not found."))?;
+            match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, event.child_id).await {
+                Ok(true) => {}
+                Ok(false) => return Err(format!("Log entry {event_id} not found.")),
+                Err(_) => return Err("database error".to_string()),
+            }
             if event.kind != "activity" && !user.tracks(&event.kind) {
                 return Err(tracker_off(&event.kind));
             }
@@ -1772,7 +1777,7 @@ pub async fn call_tool(
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| format!("Log entry {event_id} not found."))?;
-            let child = db::get_child(&conn, user.family_id, existing.child_id)
+            let child = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, existing.child_id)
                 .await
                 .map_err(|_| "database error".to_string())?
                 .ok_or_else(|| "That child profile no longer exists.".to_string())?;
@@ -1868,11 +1873,14 @@ pub async fn call_tool(
                     .await
                     .map_err(|_| "database error".to_string())?;
                 let existing_child = match &existing {
-                    Some(event) => db::get_child(&conn, user.family_id, event.child_id)
+                    Some(event) => db::get_accessible_child(&conn, user.family_id, user.id, &user.role, event.child_id)
                         .await
                         .map_err(|_| "database error".to_string())?,
                     None => None,
                 };
+                if existing.is_some() && existing_child.is_none() {
+                    return Err(format!("Log entry {eid} not found."));
+                }
                 let deleted = db::delete_event(&conn, user.family_id, eid)
                     .await
                     .map_err(|_| "database error".to_string())?;
@@ -1902,7 +1910,7 @@ pub async fn call_tool(
                 let child_id = child_id.unwrap();
 
                 // Verify the child belongs to this family
-                let child = db::get_child(&conn, user.family_id, child_id)
+                let child = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, child_id)
                     .await
                     .map_err(|_| "database error".to_string())?
                     .ok_or_else(|| format!("Child {child_id} not found in this family."))?;
@@ -1934,7 +1942,7 @@ pub async fn call_tool(
 
                 // Enqueue DELETE notifications for each deleted event
                 for event in &matching_events {
-                    if let Some(c) = db::get_child(&conn, user.family_id, event.child_id)
+                    if let Some(c) = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, event.child_id)
                         .await
                         .map_err(|_| "database error".to_string())?
                     {
@@ -2251,7 +2259,7 @@ pub async fn call_tool(
                     let _ = push::cancel_pending_for_kind(&conn, user.family_id, kind, &reason).await;
                 }
                 if sleep_off || nursing_off {
-                    if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                    if let Ok(children) = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
                         for child in &children {
                             if sleep_off {
                                 if let Ok(Some(active)) =

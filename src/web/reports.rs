@@ -682,7 +682,7 @@ async fn render_reports_page(
         .filter(|date| *date <= today)
         .unwrap_or(today);
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children, headers);
     let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
@@ -741,7 +741,7 @@ async fn render_reports_export_page(
         .filter(|date| *date <= today)
         .unwrap_or(today);
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children, headers);
     let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
@@ -909,7 +909,7 @@ async fn render_export_csv(
     let offset = tz_offset(headers);
     let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
@@ -1075,7 +1075,7 @@ async fn render_export_json(
     let offset = tz_offset(headers);
     let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
@@ -1167,7 +1167,7 @@ async fn render_export_summary_txt(
         .unwrap_or(today);
 
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
@@ -1909,7 +1909,7 @@ async fn render_export_visit_summary_txt(
     );
 
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };
@@ -1990,7 +1990,7 @@ async fn visit_range_events(
     );
 
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(None);
     };
@@ -2125,7 +2125,7 @@ async fn render_reports_visit_page(
     );
 
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children, headers);
     let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected

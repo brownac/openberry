@@ -4274,3 +4274,51 @@ msgstr "{count} bottle"
 
 msgid "reports_visit.count_nursing"
 msgstr "{count} nursing"
+
+msgid "settings.child_access"
+msgstr "Child access"
+
+msgid "settings.child_access_all_children"
+msgstr "All children"
+
+msgid "settings.child_access_all_children_owner"
+msgstr "All children (owner)"
+
+msgid "settings.child_access_all_children_option"
+msgstr "All children"
+
+msgid "settings.child_access_for_name"
+msgstr "Child access for {name}"
+
+msgid "settings.child_access_hint"
+msgstr "Choose which children this caregiver can see and log. If you select specific children, new children will not be shared automatically."
+
+msgid "settings.child_access_no_children"
+msgstr "No children selected"
+
+msgid "settings.child_access_selected_children_option"
+msgstr "Only selected children"
+
+msgid "settings.child_access_updated"
+msgstr "Child access updated."
+
+msgid "settings.only_a_family_owner_can_manage_child_access"
+msgstr "Only a family owner can manage child access."
+
+msgid "settings.owners_always_have_access_to_all_children"
+msgstr "Owners always have access to all children."
+
+msgid "settings.save_child_access"
+msgstr "Save child access"
+
+msgid "settings.select_at_least_one_child_or_all_children"
+msgstr "Select at least one child, or choose All children."
+
+msgid "settings.unknown_child_selected"
+msgstr "An unknown child was selected."
+
+msgid "settings.you_cannot_change_your_own_child_access"
+msgstr "You cannot change your own child access."
+
+msgid "backup.full_family_backup_not_available_for_restricted_access"
+msgstr "Full family backup is not available for accounts with restricted child access."

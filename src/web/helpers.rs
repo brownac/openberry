@@ -165,7 +165,7 @@ pub(super) async fn current_child_for(
     user: &CurrentUser,
     headers: &HeaderMap,
 ) -> Result<Option<Child>, AppError> {
-    let children = db::list_children(conn, user.family_id).await?;
+    let children = db::list_accessible_children(conn, user.family_id, user.id, &user.role).await?;
     Ok(pick_selected_child(&children, headers))
 }
 
