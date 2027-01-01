@@ -101,6 +101,13 @@
       <small>{% if visit.medicine_names %}{{ visit.medicine_names }}{% else %}{{ t("reports_visit.doses_logged") }}{% endif %}</small>
     </div>
     {% endif %}
+    {% if visit.tracking.vaccination %}
+    <div class="summary-card">
+      <span class="today-label">{{ t("tracker.vaccination") }}</span>
+      <strong>{{ visit.vaccination_total }}</strong>
+      <small>{% if visit.vaccination_names %}{{ visit.vaccination_names }}{% else %}{{ t("reports_visit.vaccinations_logged") }}{% endif %}</small>
+    </div>
+    {% endif %}
     {% if visit.tracking.temperature %}
     <div class="summary-card">
       <span class="today-label">{{ t("tracker.temperature") }}</span>
@@ -143,6 +150,7 @@
           {% if visit.tracking.pumping %}<th scope="col">{{ t("tracker.pumping") }}</th>{% endif %}
           {% if visit.tracking.solids %}<th scope="col">{{ t("tracker.solids") }}</th>{% endif %}
           {% if visit.tracking.medicine %}<th scope="col">{{ t("tracker.medicine") }}</th>{% endif %}
+          {% if visit.tracking.vaccination %}<th scope="col">{{ t("tracker.vaccination") }}</th>{% endif %}
           {% if visit.tracking.temperature %}<th scope="col">{{ t("common.temp") }}</th>{% endif %}
         </tr>
       </thead>
@@ -156,6 +164,7 @@
           {% if visit.tracking.pumping %}<td data-label="{{ t("tracker.pumping") }}">{{ day.pumping }}</td>{% endif %}
           {% if visit.tracking.solids %}<td data-label="{{ t("tracker.solids") }}">{{ day.solids }}</td>{% endif %}
           {% if visit.tracking.medicine %}<td data-label="{{ t("tracker.medicine") }}">{{ day.medicines }}</td>{% endif %}
+          {% if visit.tracking.vaccination %}<td data-label="{{ t("tracker.vaccination") }}">{{ day.vaccinations }}</td>{% endif %}
           {% if visit.tracking.temperature %}<td data-label="{{ t("common.temp") }}">{{ day.temperature }}</td>{% endif %}
         </tr>
         {% endfor %}

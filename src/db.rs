@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS families (
     name TEXT NOT NULL,
     invite_code TEXT NOT NULL UNIQUE,
     units TEXT NOT NULL DEFAULT 'imperial',
-    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity',
+    tracked_kinds TEXT NOT NULL DEFAULT 'sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,vaccination,milestone,activity',
     day_start_hour INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS children (
     avatar_data_url TEXT,
     feed_interval_minutes INTEGER,
     feed_goal_ml INTEGER,
+    medicine_interval_minutes INTEGER,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_children_family ON children(family_id);
@@ -158,6 +159,8 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     quiet_end_minutes INTEGER,
     quiet_mode TEXT NOT NULL DEFAULT 'defer',
     tz_offset_minutes INTEGER NOT NULL DEFAULT 0,
+    daily_recap_enabled INTEGER NOT NULL DEFAULT 0,
+    daily_recap_time_minutes INTEGER NOT NULL DEFAULT 1140,
     created_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL,
     UNIQUE(user_id, device_id)
@@ -342,12 +345,13 @@ pub const TRACKABLE_KINDS: &[&str] = &[
     "growth",
     "medicine",
     "temperature",
+    "vaccination",
     "milestone",
     "activity",
 ];
 
 pub const DEFAULT_TRACKED_KINDS: &str =
-    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,milestone,activity";
+    "sleep,nursing,bottle,diaper,pumping,solids,growth,medicine,temperature,vaccination,milestone,activity";
 
 pub fn default_tracked_kinds() -> Vec<String> {
     parse_tracked_kinds(DEFAULT_TRACKED_KINDS)
@@ -395,6 +399,22 @@ pub async fn get_family_tracked_kinds(
     match rows.next().await? {
         Some(row) => Ok(parse_tracked_kinds(row.get::<String>(0)?.as_str())),
         None => Ok(default_tracked_kinds()),
+    }
+}
+
+pub async fn get_family_day_start_hour(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<u32> {
+    let mut rows = conn
+        .query(
+            "SELECT day_start_hour FROM families WHERE id = ?1 LIMIT 1",
+            [family_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(normalize_day_start_hour(row.get::<i64>(0).unwrap_or(0))),
+        None => Ok(0),
     }
 }
 
@@ -683,6 +703,14 @@ impl Db {
             .await
             .map_err(|err| format!("could not migrate feeding reminder settings: {err}"))?;
         }
+        if !child_columns
+            .iter()
+            .any(|name| name == "medicine_interval_minutes")
+        {
+            conn.execute_batch("ALTER TABLE children ADD COLUMN medicine_interval_minutes INTEGER")
+                .await
+                .map_err(|err| format!("could not add medicine_interval_minutes column: {err}"))?;
+        }
         // Offline queue idempotency: a client-supplied key per logged event.
         let mut event_columns: Vec<String> = Vec::new();
         let mut columns = conn
@@ -770,6 +798,42 @@ impl Db {
             .await
             .map_err(|err| format!("could not migrate push time display: {err}"))?;
         }
+        // Per-device daily recap notification (opt-in).
+        let mut push_sub_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(push_subscriptions)", ())
+            .await
+            .map_err(|err| format!("could not inspect push_subscriptions table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect push_subscriptions table: {err}"))?
+        {
+            push_sub_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !push_sub_columns.iter().any(|name| name == "daily_recap_enabled") {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN daily_recap_enabled INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| {
+                format!("could not add push_subscriptions.daily_recap_enabled column: {err}")
+            })?;
+        }
+        if !push_sub_columns
+            .iter()
+            .any(|name| name == "daily_recap_time_minutes")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN daily_recap_time_minutes INTEGER NOT NULL DEFAULT 1140",
+            )
+            .await
+            .map_err(|err| {
+                format!(
+                    "could not add push_subscriptions.daily_recap_time_minutes column: {err}"
+                )
+            })?;
+        }
         Ok(())
     }
 }
@@ -846,6 +910,8 @@ pub struct Child {
     pub feed_interval_minutes: Option<i64>,
     /// Optional daily bottle volume goal in ml (canonical). NULL = no goal.
     pub feed_goal_ml: Option<i64>,
+    /// Minutes between medicine doses for the optional next-dose reminder. NULL/0 = off.
+    pub medicine_interval_minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -948,7 +1014,7 @@ async fn collect_events(mut rows: libsql::Rows) -> libsql::Result<Vec<Event>> {
 
 const CHILD_SELECT: &str = "SELECT id, family_id, name, birth_date,
     sleep_goal_day_minutes, sleep_goal_night_minutes, wake_window_override_minutes,
-    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml
+    sex, avatar_data_url, feed_interval_minutes, feed_goal_ml, medicine_interval_minutes
     FROM children";
 
 fn child_from_row(row: &Row) -> libsql::Result<Child> {
@@ -964,6 +1030,7 @@ fn child_from_row(row: &Row) -> libsql::Result<Child> {
         avatar_data_url: row.get(8)?,
         feed_interval_minutes: row.get(9)?,
         feed_goal_ml: row.get(10)?,
+        medicine_interval_minutes: row.get(11)?,
     })
 }
 
@@ -1266,6 +1333,22 @@ pub async fn update_child_feed_interval(
             "UPDATE children SET feed_interval_minutes = ?1
              WHERE id = ?2 AND family_id = ?3",
             params![feed_interval_minutes, child_id, family_id],
+        )
+        .await?;
+    Ok(changed > 0)
+}
+
+pub async fn update_child_medicine_interval(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    medicine_interval_minutes: Option<i64>,
+) -> libsql::Result<bool> {
+    let changed = conn
+        .execute(
+            "UPDATE children SET medicine_interval_minutes = ?1
+             WHERE id = ?2 AND family_id = ?3",
+            params![medicine_interval_minutes, child_id, family_id],
         )
         .await?;
     Ok(changed > 0)
@@ -1778,6 +1861,29 @@ pub async fn recent_sleeps(
     );
     let rows = conn
         .query(&sql, params![family_id, child_id, since_ts])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn list_events_overlapping_day(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT}
+         WHERE e.family_id = ?1 AND e.child_id = ?2
+           AND (
+             (e.started_at >= ?3 AND e.started_at < ?4)
+             OR (e.kind = 'sleep' AND e.started_at < ?4 AND COALESCE(e.ended_at, ?5) > ?3)
+           )
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, day_start, day_end, now])
         .await?;
     collect_events(rows).await
 }

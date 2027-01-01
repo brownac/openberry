@@ -22,6 +22,23 @@ use crate::domain::{
     Guidance, InsightCard, TrackingFlags,
 };
 
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct WeekComparisonItem {
+    pub(crate) label: String,
+    pub(crate) value: String,
+    pub(crate) direction: String,
+}
+
+fn direction_for_delta(delta: i64) -> String {
+    if delta > 0 {
+        "up".to_string()
+    } else if delta < 0 {
+        "down".to_string()
+    } else {
+        "flat".to_string()
+    }
+}
+
 fn build_insights_summary_text(
     child_name: &str,
     age_label: &str,
@@ -30,6 +47,7 @@ fn build_insights_summary_text(
     week_sleep_total: &str,
     week_sleep_avg: &str,
     sleep_goal_line: &str,
+    comparison: &[WeekComparisonItem],
 ) -> String {
     let mut lines = Vec::new();
     lines.push(i18n::trf(
@@ -61,6 +79,16 @@ fn build_insights_summary_text(
             &[("goal", sleep_goal_line.to_string())],
         ));
     }
+    if !comparison.is_empty() {
+        let parts: Vec<String> = comparison
+            .iter()
+            .map(|item| format!("{} {}", item.label, item.value))
+            .collect();
+        lines.push(i18n::trf(
+            "insights.vs_previous_7_days_comparison",
+            &[("comparison", parts.join(" · "))],
+        ));
+    }
     if lines.len() == 1 {
         lines.push(i18n::tr("insights.no_tracked_insights_yet"));
     }
@@ -77,6 +105,7 @@ pub(crate) struct InsightsView {
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
+    pub(crate) week_comparison: Vec<WeekComparisonItem>,
     pub(crate) guidance: Guidance,
     pub(crate) milestones: Vec<EventView>,
     pub(crate) growth: GrowthSummary,
@@ -124,29 +153,29 @@ pub(crate) async fn build_insights_view(
     );
     let cards =
         build_insight_cards(&events_for_cards, today, offset, now, metric, &tracking, day_start_hour);
-    let sleep_events: Vec<Event> = raw_events
-        .into_iter()
+    let all_sleep_events: Vec<Event> = raw_events
+        .iter()
+        .filter(|event| event.kind == "sleep")
+        .cloned()
+        .collect();
+    let sleep_events: Vec<Event> = all_sleep_events
+        .iter()
         .filter(|event| {
-            if event.kind != "sleep" || event.started_at >= week_end {
+            if event.started_at >= week_end {
                 return false;
             }
             let end = event.ended_at.unwrap_or(now);
             end > week_start
         })
+        .cloned()
         .collect();
     let week = if tracking.sleep {
         build_week_bars(&sleep_events, today, 7, offset, now, None, day_start_hour)
     } else {
         Vec::new()
     };
-    let (week_sleep_total, week_sleep_avg) = if tracking.sleep {
-        let total_secs: i64 = (0..7)
-            .map(|index| {
-                let date = start_date + Duration::days(index);
-                let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
-                domain::sleep_secs_in_range(&sleep_events, start, end, now)
-            })
-            .sum();
+    let (week_sleep_total, week_sleep_avg, week_sleep_total_secs) = if tracking.sleep {
+        let total_secs = domain::sleep_total_secs_for_week(&sleep_events, start_date, offset, now, day_start_hour);
         let total = if total_secs <= 0 {
             "0m".to_string()
         } else {
@@ -158,10 +187,84 @@ pub(crate) async fn build_insights_view(
         } else {
             domain::format_duration_short(avg_secs)
         };
-        (total, avg)
+        (total, avg, total_secs)
     } else {
-        (String::new(), String::new())
+        (String::new(), String::new(), 0i64)
     };
+
+    // Week-over-week comparison (current 7 days vs previous 7 days).
+    let prev_start_date = start_date - Duration::days(7);
+    let (prev_week_start, _) = day_bounds_with_start(prev_start_date, offset, day_start_hour);
+    let prev_week_end = week_start; // exclusive, same as start of current window
+    let mut week_comparison: Vec<WeekComparisonItem> = Vec::new();
+    if tracking.sleep {
+        let prev_sleep_total_secs =
+            domain::sleep_total_secs_for_week(&all_sleep_events, prev_start_date, offset, now, day_start_hour);
+        let prev_has_sleep = all_sleep_events.iter().any(|event| {
+            let end = event.ended_at.unwrap_or(now);
+            event.started_at < prev_week_end && end > prev_week_start
+        });
+        if prev_has_sleep {
+            let delta = (week_sleep_total_secs / 7) - (prev_sleep_total_secs / 7);
+            week_comparison.push(WeekComparisonItem {
+                label: i18n::tr("insights.comparison_sleep_avg_day"),
+                value: domain::format_signed_duration_short(delta),
+                direction: direction_for_delta(delta),
+            });
+        }
+    }
+    if tracking.feeds {
+        let cur_feeds = raw_events
+            .iter()
+            .filter(|event| {
+                (event.kind == "nursing" || event.kind == "bottle")
+                    && event.started_at >= week_start
+                    && event.started_at < week_end.max(now + 300)
+            })
+            .count() as i64;
+        let prev_feeds = raw_events
+            .iter()
+            .filter(|event| {
+                (event.kind == "nursing" || event.kind == "bottle")
+                    && event.started_at >= prev_week_start
+                    && event.started_at < prev_week_end
+            })
+            .count() as i64;
+        if prev_feeds > 0 {
+            let delta = cur_feeds - prev_feeds;
+            week_comparison.push(WeekComparisonItem {
+                label: i18n::tr("insights.comparison_feeds"),
+                value: domain::format_signed_count(delta),
+                direction: direction_for_delta(delta),
+            });
+        }
+    }
+    if tracking.diaper {
+        let cur_diapers = raw_events
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end.max(now + 300)
+            })
+            .count() as i64;
+        let prev_diapers = raw_events
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= prev_week_start
+                    && event.started_at < prev_week_end
+            })
+            .count() as i64;
+        if prev_diapers > 0 {
+            let delta = cur_diapers - prev_diapers;
+            week_comparison.push(WeekComparisonItem {
+                label: i18n::tr("insights.comparison_diapers"),
+                value: domain::format_signed_count(delta),
+                direction: direction_for_delta(delta),
+            });
+        }
+    }
     let age_days_value = age_days(&child.birth_date, today);
     let guidance = guidance_for_age(age_days_value);
     let milestone_events = if tracking.milestone {
@@ -218,6 +321,7 @@ pub(crate) async fn build_insights_view(
         &week_sleep_total,
         &week_sleep_avg,
         &sleep_goal_line,
+        &week_comparison,
     );
 
     Ok(InsightsView {
@@ -228,6 +332,7 @@ pub(crate) async fn build_insights_view(
         week,
         week_sleep_total,
         week_sleep_avg,
+        week_comparison,
         guidance,
         milestones,
         growth,
@@ -365,13 +470,14 @@ mod tests {
             "14h",
             "2h",
             "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
+            &[],
         );
         assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
         assert!(text.contains(
             "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
         ));
 
-        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "");
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "", &[]);
         assert!(!no_goal.contains("Sleep goal"));
     }
 
@@ -386,8 +492,29 @@ mod tests {
             "",
             "",
             "Day sleep 2h of 3h goal",
+            &[],
         );
         assert!(!text.contains("Sleep goal"));
         assert!(!text.contains("Sleep week"));
+    }
+
+    #[test]
+    fn insights_summary_includes_week_over_week_comparison_when_present() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let comparison = vec![
+            WeekComparisonItem { label: "Sleep avg/day".to_string(), value: "+30m".to_string(), direction: "up".to_string() },
+            WeekComparisonItem { label: "Feeds".to_string(), value: "-2".to_string(), direction: "down".to_string() },
+        ];
+        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "", &comparison);
+        assert!(text.contains("Sleep avg/day +30m"));
+        assert!(text.contains("Feeds -2"));
+        assert!(text.contains("Vs previous 7 days"));
+    }
+
+    #[test]
+    fn comparison_direction_tracks_sign() {
+        assert_eq!(direction_for_delta(10), "up");
+        assert_eq!(direction_for_delta(-1), "down");
+        assert_eq!(direction_for_delta(0), "flat");
     }
 }

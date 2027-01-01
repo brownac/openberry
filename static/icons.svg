@@ -70,6 +70,15 @@
     <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
     <path d="m8.5 8.5 7 7"/>
   </symbol>
+  <symbol id="i-vaccination" viewBox="0 0 24 24">
+    <path d="m18 2 4 4"/>
+    <path d="m17 7 3-3"/>
+    <path d="M19 5 9.5 14.5"/>
+    <path d="m7 12 5 5"/>
+    <path d="m8.5 13.5-4 4"/>
+    <path d="m3 21 3-3"/>
+    <path d="m5.5 16.5 2 2"/>
+  </symbol>
   <symbol id="i-temperature" viewBox="0 0 24 24">
     <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>
   </symbol>

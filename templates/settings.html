@@ -131,6 +131,7 @@
             <small>{{ t("settings.age_born_date", age=child.age_label, date=child.birth_date) }}</small>
             <small class="sleep-plan-status" data-sleep-plan-status>{{ child.sleep_plan.status_label }}</small>
             <small class="sleep-plan-status">{{ child.feed_interval_label }}</small>
+            <small class="sleep-plan-status">{{ child.medicine_interval_label }}</small>
             <small class="sleep-plan-status">{{ child.feed_goal_label }}</small>
             {% if settings.can_manage_family %}
             <details class="child-edit-details">
@@ -165,6 +166,20 @@
                   </select>
                 </label>
                 <p class="field-hint">{{ t("settings.shows_next_feed_around_on_home_and_sends_a_one_time_push_reminder_ae54ac") }}</p>
+                <label>{{ t("settings.next_medicine_reminder") }}
+                  <select name="medicine_interval_hours">
+                    <option value="" {% if not child.medicine_interval_hours %}selected{% endif %}>{{ t("common.off") }}</option>
+                    <option value="4" {% if child.medicine_interval_hours == "4" %}selected{% endif %}>{{ t("settings.every_4_hours") }}</option>
+                    <option value="6" {% if child.medicine_interval_hours == "6" %}selected{% endif %}>{{ t("settings.every_6_hours") }}</option>
+                    <option value="8" {% if child.medicine_interval_hours == "8" %}selected{% endif %}>{{ t("settings.every_8_hours") }}</option>
+                    <option value="12" {% if child.medicine_interval_hours == "12" %}selected{% endif %}>{{ t("settings.every_12_hours") }}</option>
+                    <option value="24" {% if child.medicine_interval_hours == "24" %}selected{% endif %}>{{ t("settings.every_24_hours") }}</option>
+                    {% if child.medicine_interval_hours and child.medicine_interval_hours != "4" and child.medicine_interval_hours != "6" and child.medicine_interval_hours != "8" and child.medicine_interval_hours != "12" and child.medicine_interval_hours != "24" %}
+                    <option value="{{ child.medicine_interval_hours }}" selected>{{ t("settings.every_hours_hours_custom", hours=child.medicine_interval_hours) }}</option>
+                    {% endif %}
+                  </select>
+                </label>
+                <p class="field-hint">{{ t("settings.next_medicine_reminder_hint") }}</p>
                 <label>{{ t("settings.daily_bottle_goal_unit_optional", unit=("ml" if settings.is_metric else "oz")) }}
                   <input type="number" name="feed_goal" value="{{ child.feed_goal_input }}" min="0" step="{{ '1' if settings.is_metric else '0.1' }}" inputmode="decimal" placeholder="{{ t("settings.none") }}">
                 </label>

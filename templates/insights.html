@@ -24,6 +24,9 @@
   {% endfor %}
 </section>
 {% endif %}
+{% if insights.week_comparison %}
+<p class="field-hint comparison-line">{{ t("insights.vs_previous_7_days") }}: {% for item in insights.week_comparison %}<span class="comparison-item">{{ item.label }} <strong class="delta-{{ item.direction }}">{{ item.value }}</strong></span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
 
 <div class="insights-grid">
   {% if insights.tracking.sleep %}

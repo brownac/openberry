@@ -185,6 +185,41 @@ async fn last_feed(
     }
 }
 
+#[derive(Debug)]
+struct LastMedicine {
+    event_id: i64,
+    at: i64,
+}
+
+async fn last_medicine(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    now: i64,
+) -> Result<Option<LastMedicine>, String> {
+    let mut rows = conn
+        .query(
+            "SELECT id, started_at FROM events
+             WHERE family_id = ?1 AND child_id = ?2
+               AND kind = 'medicine' AND started_at <= ?3
+             ORDER BY started_at DESC, id DESC LIMIT 1",
+            params![family_id, child_id, now],
+        )
+        .await
+        .map_err(|err| format!("database: {err}"))?;
+    match rows.next().await.map_err(|err| format!("database: {err}"))? {
+        Some(row) => {
+            let event_id: i64 = row.get(0).map_err(|err| format!("database: {err}"))?;
+            let started_at: i64 = row.get(1).map_err(|err| format!("database: {err}"))?;
+            Ok(Some(LastMedicine {
+                event_id,
+                at: started_at,
+            }))
+        }
+        None => Ok(None),
+    }
+}
+
 async fn check_family(
     conn: &Connection,
     family_id: i64,
@@ -196,6 +231,7 @@ async fn check_family(
         .map_err(|err| format!("database: {err}"))?;
     let tracks_feeding = tracked.iter().any(|kind| kind == "bottle" || kind == "nursing");
     let tracks_sleep = tracked.iter().any(|kind| kind == "sleep");
+    let tracks_medicine = tracked.iter().any(|kind| kind == "medicine");
     let offset = family_tz_offset(conn, family_id).await;
     let children = db::list_children(conn, family_id)
         .await
@@ -251,6 +287,45 @@ async fn check_family(
                                 Err(err) => {
                                     tracing::warn!(error = %err, child = child.id, "feeding reminder failed")
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Per-child next-dose medicine reminder (opt-in). Reminder aid only,
+        // not medical advice.
+        if tracks_medicine {
+            if let Some(med_interval_minutes) = child.medicine_interval_minutes.filter(|m| *m > 0) {
+                let interval_seconds = med_interval_minutes * 60;
+                if let Some(last) = last_medicine(conn, family_id, child.id, now).await? {
+                    let elapsed = now - last.at;
+                    if elapsed >= interval_seconds {
+                        let message = i18n::trf(
+                            "reminders.it_s_been_elapsed_since_the_last_medicine_dose",
+                            &[("elapsed", elapsed_label(elapsed))],
+                        );
+                        let dedupe = format!(
+                            "remind-medicine-{}-{}-{}",
+                            child.id, last.event_id, med_interval_minutes
+                        );
+                        match push::enqueue_reminder(
+                            conn,
+                            family_id,
+                            child.id,
+                            &child.name,
+                            push::ACTION_REMINDER_MEDICINE,
+                            &message,
+                            &dedupe,
+                            now,
+                            settings.delay_minutes,
+                        )
+                        .await
+                        {
+                            Ok(count) => enqueued += count,
+                            Err(err) => {
+                                tracing::warn!(error = %err, child = child.id, "medicine reminder failed")
                             }
                         }
                     }
@@ -342,6 +417,22 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
     let mut rows = conn
         .query(
             "SELECT DISTINCT family_id FROM children WHERE feed_interval_minutes > 0",
+            (),
+        )
+        .await
+        .map_err(|err| format!("database: {err}"))?;
+    while let Some(row) = rows.next().await.map_err(|err| format!("database: {err}"))? {
+        let family_id: i64 = row.get(0).map_err(|err| format!("database: {err}"))?;
+        settings_map
+            .entry(family_id)
+            .or_insert_with(ReminderSettings::default);
+    }
+    drop(rows);
+
+    // Families with per-child medicine reminders configured.
+    let mut rows = conn
+        .query(
+            "SELECT DISTINCT family_id FROM children WHERE medicine_interval_minutes > 0",
             (),
         )
         .await
@@ -487,5 +578,71 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(check_due_reminders(&db, now + 60).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn medicine_reminder_is_queued_once_when_due() {
+        let path = format!(
+            "file:/tmp/openberry-reminders-med-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+        let birth = domain::local_date(now, 0) - chrono::Duration::days(10);
+        let birth_date = birth.format("%Y-%m-%d").to_string();
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'c1', 'imperial', 'sleep,nursing,bottle,medicine', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, medicine_interval_minutes, created_at) VALUES (10, 1, 'Berry', ?1, ?2, ?3)",
+            params![birth_date.as_str(), 480i64, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, created_at, last_seen_at) VALUES (5, 1, 1, 'device-1', 'https://example.com/push', 'x', 'y', 'Phone', ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        // Last dose 9 hours ago, interval 8 hours => due.
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, label, dose, created_by, created_at) VALUES (1, 10, 'medicine', ?1, 'Tylenol', '5ml', 1, ?2)",
+            params![now - 9 * 3600, now],
+        )
+        .await
+        .unwrap();
+
+        let first = check_due_reminders(&db, now).await.unwrap();
+        assert_eq!(first, 1);
+        let second = check_due_reminders(&db, now).await.unwrap();
+        assert_eq!(second, 0, "dedupe should prevent repeat reminder for same dose");
+
+        let mut rows = conn
+            .query(
+                "SELECT kind, action, snapshot_json FROM push_deliveries WHERE family_id = 1",
+                (),
+            )
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().unwrap();
+        let kind: String = row.get(0).unwrap();
+        let action: String = row.get(1).unwrap();
+        let snapshot: String = row.get(2).unwrap();
+        assert_eq!(kind, "reminder");
+        assert_eq!(action, "medicine");
+        assert!(snapshot.contains("since the last medicine dose"));
+        assert!(snapshot.contains("Reminder aid, not medical advice"));
     }
 }

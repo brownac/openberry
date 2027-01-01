@@ -57,6 +57,8 @@ pub struct BackupChild {
     #[serde(default)]
     pub feed_goal_ml: Option<i64>,
     #[serde(default)]
+    pub medicine_interval_minutes: Option<i64>,
+    #[serde(default)]
     pub events: Vec<BackupEvent>,
 }
 
@@ -198,6 +200,7 @@ pub async fn build_snapshot_for_family(
             sex: child.sex.clone(),
             avatar_data_url: child.avatar_data_url.clone(),
             feed_goal_ml: child.feed_goal_ml,
+            medicine_interval_minutes: child.medicine_interval_minutes,
             events: backup_events,
         });
     }
@@ -433,6 +436,9 @@ pub async fn restore_snapshot(
             db::update_child_feed_goal(conn, family_id, child_id, child.feed_goal_ml)
                 .await
                 .map_err(|err| format!("database: {err}"))?;
+            db::update_child_medicine_interval(conn, family_id, child_id, child.medicine_interval_minutes)
+                .await
+                .map_err(|err| format!("database: {err}"))?;
             if let Some(sex) = child.sex.as_deref() {
                 let normalized = crate::domain::parse_child_sex(sex)
                     .map_err(|message| message.to_string())?
@@ -626,6 +632,7 @@ mod tests {
                 sex: Some("female".to_string()),
                 avatar_data_url: None,
                 feed_goal_ml: None,
+            medicine_interval_minutes: None,
                 events: vec![BackupEvent {
                     kind: "bottle".to_string(),
                     started_at: 1_700_000_100,
