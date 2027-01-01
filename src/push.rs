@@ -24,6 +24,7 @@ pub const KIND_REMINDER: &str = "reminder";
 pub const ACTION_REMINDER_FEED: &str = "feed";
 pub const ACTION_REMINDER_SLEEP: &str = "sleep";
 pub const ACTION_REMINDER_MEDICINE: &str = "medicine";
+pub const ACTION_DAILY_RECAP: &str = "daily_recap";
 
 pub const ACTION_STARTED: &str = "started";
 pub const ACTION_FINISHED: &str = "finished";
@@ -221,6 +222,8 @@ pub struct PushSubscription {
     pub quiet_end_minutes: Option<i64>,
     pub quiet_mode: String,
     pub tz_offset_minutes: i32,
+    pub daily_recap_enabled: bool,
+    pub daily_recap_time_minutes: i64,
     pub created_at: i64,
     pub last_seen_at: i64,
     #[serde(default)]
@@ -248,6 +251,8 @@ impl PushSubscription {
             quiet_end_minutes: self.quiet_end_minutes,
             quiet_mode: self.quiet_mode.clone(),
             tz_offset_minutes: self.tz_offset_minutes,
+            daily_recap_enabled: self.daily_recap_enabled,
+            daily_recap_time_minutes: self.daily_recap_time_minutes,
         }
     }
 
@@ -282,6 +287,8 @@ pub struct PushPreferences {
     pub quiet_end_minutes: Option<i64>,
     pub quiet_mode: String,
     pub tz_offset_minutes: i32,
+    pub daily_recap_enabled: bool,
+    pub daily_recap_time_minutes: i64,
 }
 
 impl Default for PushPreferences {
@@ -305,6 +312,8 @@ impl Default for PushPreferences {
             quiet_end_minutes: None,
             quiet_mode: "defer".into(),
             tz_offset_minutes: 0,
+            daily_recap_enabled: false,
+            daily_recap_time_minutes: 19 * 60,
         }
     }
 }
@@ -346,6 +355,8 @@ pub struct EventSnapshot {
     pub head_mm: Option<i64>,
     pub temperature_c: Option<f64>,
     pub import_count: Option<i64>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 impl EventSnapshot {
@@ -371,6 +382,7 @@ impl EventSnapshot {
             head_mm: event.head_mm,
             temperature_c: event.temperature_c,
             import_count: None,
+            url: None,
         }
     }
 
@@ -465,7 +477,7 @@ pub struct PushDelivery {
 // Database access
 // ---------------------------------------------------------------------------
 
-const SUBSCRIPTION_SELECT: &str = "SELECT id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, enabled, notify_others, notify_self_other_devices, notify_origin_device, notify_external_self, notify_import_summary, child_ids, detail_level, show_child_name, show_actor_name, show_details, show_free_text, time_style, badge_mode, badge_count, quiet_start_minutes, quiet_end_minutes, quiet_mode, tz_offset_minutes, created_at, last_seen_at FROM push_subscriptions";
+const SUBSCRIPTION_SELECT: &str = "SELECT id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, enabled, notify_others, notify_self_other_devices, notify_origin_device, notify_external_self, notify_import_summary, child_ids, detail_level, show_child_name, show_actor_name, show_details, show_free_text, time_style, badge_mode, badge_count, quiet_start_minutes, quiet_end_minutes, quiet_mode, tz_offset_minutes, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at FROM push_subscriptions";
 
 fn bool_from(row: &libsql::Row, index: usize) -> bool {
     let index = i32::try_from(index).unwrap_or(i32::MAX);
@@ -514,8 +526,10 @@ fn subscription_from_row(row: &libsql::Row) -> libsql::Result<PushSubscription> 
         quiet_end_minutes: row.get(24)?,
         quiet_mode: row.get(25)?,
         tz_offset_minutes: row.get::<i64>(26).unwrap_or(0) as i32,
-        created_at: row.get(27)?,
-        last_seen_at: row.get(28)?,
+        daily_recap_enabled: bool_from(row, 27),
+        daily_recap_time_minutes: row.get::<i64>(28).unwrap_or(19 * 60),
+        created_at: row.get(29)?,
+        last_seen_at: row.get(30)?,
         rules: Vec::new(),
     })
 }
@@ -838,9 +852,9 @@ async fn update_preferences_columns(
     reset_badge: bool,
 ) -> libsql::Result<u64> {
     let sql = if reset_badge {
-        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, badge_count = 0, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18 WHERE id = ?19"
+        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, badge_count = 0, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20 WHERE id = ?21"
     } else {
-        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18 WHERE id = ?19"
+        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20 WHERE id = ?21"
     };
     conn.execute(
         sql,
@@ -863,6 +877,8 @@ async fn update_preferences_columns(
             prefs.quiet_end_minutes,
             prefs.quiet_mode.as_str(),
             prefs.tz_offset_minutes,
+            prefs.daily_recap_enabled as i64,
+            prefs.daily_recap_time_minutes,
             subscription_id
         ],
     )
@@ -1360,6 +1376,53 @@ pub async fn enqueue_reminder(
     enqueue_context_conn(conn, &context).await
 }
 
+pub async fn enqueue_daily_recap_for_subscription(
+    conn: &Connection,
+    subscription: &PushSubscription,
+    family_id: i64,
+    child_id: i64,
+    child_name: &str,
+    message: &str,
+    local_date: &str,
+    occurred_at: i64,
+) -> Result<bool, String> {
+    if !subscription.enabled || !subscription.daily_recap_enabled {
+        return Ok(false);
+    }
+    if !subscription.wants_child(child_id) {
+        return Ok(false);
+    }
+    let context = NotificationContext {
+        family_id,
+        child_id,
+        actor_user_id: 0,
+        kind: KIND_REMINDER.to_string(),
+        action: ACTION_DAILY_RECAP.to_string(),
+        source: SOURCE_REMINDER.to_string(),
+        origin_device_id: None,
+        snapshot: EventSnapshot {
+            event_id: None,
+            child_id,
+            child_name: child_name.to_string(),
+            actor_user_id: 0,
+            actor_name: String::new(),
+            kind: KIND_REMINDER.to_string(),
+            started_at: occurred_at,
+            label: Some(message.to_string()),
+            url: Some(format!("/reports?date={local_date}")),
+            ..Default::default()
+        },
+        occurred_at,
+        dedupe_seed: Some(format!("recap-{child_id}-{local_date}")),
+        delay_minutes: 0,
+    };
+    let Some(deliver_at) = quiet_adjust(occurred_at, subscription) else {
+        return Ok(false);
+    };
+    let key = dedupe_key(subscription.id, &context);
+    insert_delivery(conn, subscription.id, &context, deliver_at, &key).await
+}
+
 pub async fn enqueue_test(db: &Db, subscription: &PushSubscription) -> Result<i64, String> {
     let now = auth::now_ts();
     let snapshot = EventSnapshot {
@@ -1842,15 +1905,20 @@ async fn process_delivery(
         metric,
         now,
     );
+    let url = delivery
+        .snapshot
+        .url
+        .clone()
+        .unwrap_or_else(|| "/app".to_string());
     let payload = serde_json::json!({
         "title": title,
         "body": body,
         "tag": format!("openberry-{}-{}-{}", delivery.child_id, delivery.kind, delivery.action),
         "renotify": true,
         "badge_count": badge_count,
-        "url": "/app",
+        "url": url,
         "data": {
-            "url": "/app",
+            "url": url,
             "child_id": delivery.child_id,
             "event_id": delivery.event_id,
             "kind": delivery.kind,
@@ -1971,6 +2039,190 @@ pub async fn flush_due_now(db: &Db, config: &PushConfig) -> Result<(), String> {
     Ok(())
 }
 
+fn build_daily_recap_message(
+    tracking: &domain::TrackingFlags,
+    events: &[db::Event],
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if tracking.sleep {
+        let sleep_secs = domain::sleep_secs_in_range(events, day_start, day_end, now);
+        let sleep_count = events
+            .iter()
+            .filter(|e| {
+                if e.kind != "sleep" {
+                    return false;
+                }
+                let end = e.ended_at.unwrap_or(now).min(day_end);
+                let start = e.started_at.max(day_start);
+                end > start
+            })
+            .count();
+        if sleep_count > 0 {
+            parts.push(i18n::trf(
+                "reminders.recap_sleep",
+                &[
+                    ("duration", domain::format_duration_short(sleep_secs)),
+                    ("count", sleep_count.to_string()),
+                ],
+            ));
+        }
+    }
+    if tracking.feeds {
+        let feed_count = events
+            .iter()
+            .filter(|e| {
+                (e.kind == "bottle" || e.kind == "nursing")
+                    && e.started_at >= day_start
+                    && e.started_at < day_end
+            })
+            .count();
+        if feed_count > 0 {
+            parts.push(i18n::trf(
+                "reminders.recap_feeds",
+                &[("count", feed_count.to_string())],
+            ));
+        }
+    }
+    if tracking.diaper {
+        let diaper_count = events
+            .iter()
+            .filter(|e| {
+                e.kind == "diaper" && e.started_at >= day_start && e.started_at < day_end
+            })
+            .count();
+        if diaper_count > 0 {
+            parts.push(i18n::trf(
+                "reminders.recap_diapers",
+                &[("count", diaper_count.to_string())],
+            ));
+        }
+    }
+    if tracking.pumping {
+        let pumping_count = events
+            .iter()
+            .filter(|e| {
+                e.kind == "pumping" && e.started_at >= day_start && e.started_at < day_end
+            })
+            .count();
+        if pumping_count > 0 {
+            parts.push(i18n::trf(
+                "reminders.recap_pumping",
+                &[("count", pumping_count.to_string())],
+            ));
+        }
+    }
+    if tracking.solids {
+        let solids_count = events
+            .iter()
+            .filter(|e| {
+                e.kind == "solids" && e.started_at >= day_start && e.started_at < day_end
+            })
+            .count();
+        if solids_count > 0 {
+            parts.push(i18n::trf(
+                "reminders.recap_solids",
+                &[("count", solids_count.to_string())],
+            ));
+        }
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    i18n::trf(
+        "reminders.daily_recap_body",
+        &[(
+            "summary",
+            parts.join(&i18n::tr("common.separator_comma_space")),
+        )],
+    )
+}
+
+pub async fn check_due_daily_recaps(db: &Db, now: i64) -> Result<usize, String> {
+    let conn = db.conn().map_err(|err| err.to_string())?;
+    let sql = format!(
+        "{SUBSCRIPTION_SELECT} WHERE daily_recap_enabled = 1 AND enabled = 1 ORDER BY family_id, id"
+    );
+    let mut rows = conn.query(&sql, ()).await.map_err(|err| err.to_string())?;
+    let mut subscriptions = Vec::new();
+    while let Some(row) = rows.next().await.map_err(|err| err.to_string())? {
+        subscriptions.push(subscription_from_row(&row).map_err(|err| err.to_string())?);
+    }
+    drop(rows);
+
+    let mut enqueued = 0;
+    for subscription in subscriptions {
+        let offset = subscription.tz_offset_minutes;
+        let local = domain::local_dt(now, offset);
+        let local_minutes = local.format("%H").to_string().parse::<i64>().unwrap_or(0) * 60
+            + local.format("%M").to_string().parse::<i64>().unwrap_or(0);
+        let target_minutes = subscription.daily_recap_time_minutes.clamp(0, 23 * 60 + 59);
+        if local_minutes < target_minutes {
+            continue;
+        }
+
+        let day_start_hour = db::get_family_day_start_hour(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        let day = domain::logical_local_date(now, offset, day_start_hour);
+        let (day_start, day_end) = domain::day_bounds_with_start(day, offset, day_start_hour);
+        let local_date = day.format("%Y-%m-%d").to_string();
+
+        let tracked = db::get_family_tracked_kinds(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        let tracking = domain::TrackingFlags::from_kinds(&tracked);
+
+        let children = db::list_children(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        for child in children {
+            if !subscription.wants_child(child.id) {
+                continue;
+            }
+            let events = db::list_events_overlapping_day(
+                &conn,
+                subscription.family_id,
+                child.id,
+                day_start,
+                day_end,
+                now,
+            )
+            .await
+            .map_err(|err| err.to_string())?;
+            let day_events = domain::events_for_day(&events, day_start, day_end, now);
+            if day_events.is_empty() {
+                continue;
+            }
+            let message = build_daily_recap_message(&tracking, &events, day_start, day_end, now);
+            if message.is_empty() {
+                continue;
+            }
+            match enqueue_daily_recap_for_subscription(
+                &conn,
+                &subscription,
+                subscription.family_id,
+                child.id,
+                &child.name,
+                &message,
+                &local_date,
+                now,
+            )
+            .await
+            {
+                Ok(true) => enqueued += 1,
+                Ok(false) => {}
+                Err(err) => {
+                    tracing::warn!(error = %err, child = child.id, "daily recap enqueue failed")
+                }
+            }
+        }
+    }
+    Ok(enqueued)
+}
+
 pub fn spawn_worker(db: Db, config: Arc<PushConfig>) {
     tokio::spawn(async move {
         if let Ok(conn) = db.conn() {
@@ -1981,7 +2233,15 @@ pub fn spawn_worker(db: Db, config: Arc<PushConfig>) {
                 )
                 .await;
         }
+        let mut last_recap_check = 0i64;
         loop {
+            let now = auth::now_ts();
+            if now - last_recap_check >= 60 {
+                last_recap_check = now;
+                if let Err(err) = check_due_daily_recaps(&db, now).await {
+                    tracing::warn!(error = %err, "daily recap check failed");
+                }
+            }
             match run_worker_once(&db, &config).await {
                 Ok(false) => tokio::time::sleep(Duration::from_secs(1)).await,
                 Ok(true) => {}
@@ -2023,6 +2283,8 @@ pub fn default_subscription_view() -> PushSubscription {
         quiet_end_minutes: None,
         quiet_mode: "defer".into(),
         tz_offset_minutes: 0,
+        daily_recap_enabled: false,
+        daily_recap_time_minutes: 19 * 60,
         created_at: 0,
         last_seen_at: 0,
         rules: default_rules(),
@@ -2234,5 +2496,77 @@ mod tests {
         assert_eq!(rules.len(), rule_kinds().len() * RULE_ACTIONS.len());
         assert!(rules.iter().any(|rule| rule.kind == "sleep" && rule.action == ACTION_STARTED && rule.enabled));
         assert!(rules.iter().any(|rule| rule.kind == "diaper" && rule.action == ACTION_CREATED && !rule.enabled));
+    }
+
+    #[tokio::test]
+    async fn daily_recap_sends_once_per_child_day_and_skips_before_time() {
+        let path = format!(
+            "file:/tmp/openberry-push-test-{}-{}-recap.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = crate::db::Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        // 2023-11-14T22:13:20Z: after the 19:00 recap time.
+        let now = 1_700_000_000i64;
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            libsql::params![crate::db::DEFAULT_TRACKED_KINDS, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        for (id, name) in [(10i64, "Ava"), (11i64, "Bo")] {
+            conn.execute(
+                "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (?1, 1, ?2, '2025-01-01', ?3)",
+                libsql::params![id, name, now],
+            )
+            .await
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, amount_ml, created_by, created_at) VALUES (1, 10, 'bottle', ?1, 120, 1, ?1)",
+            [now - 3600],
+        )
+        .await
+        .unwrap();
+        // Device 1: recap due at 19:00. Device 2: recap at 23:59 (not due yet).
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at) VALUES (1, 1, 1, 'dev1', 'https://example.test/sub1', 'p', 'a', '', 1, 1140, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at) VALUES (2, 1, 1, 'dev2', 'https://example.test/sub2', 'p', 'a', '', 1, 1439, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let first = check_due_daily_recaps(&db, now).await.unwrap();
+        assert_eq!(first, 1, "only the due device for the child with logs gets a recap");
+        let second = check_due_daily_recaps(&db, now + 60).await.unwrap();
+        assert_eq!(second, 0, "dedupe prevents repeats for the same child and day");
+
+        let mut rows = conn
+            .query(
+                "SELECT subscription_id, child_id, action, snapshot_json FROM push_deliveries WHERE action = ?1",
+                [ACTION_DAILY_RECAP],
+            )
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().expect("recap delivery");
+        assert_eq!(row.get::<i64>(0).unwrap(), 1);
+        assert_eq!(row.get::<i64>(1).unwrap(), 10);
+        let snapshot: String = row.get(3).unwrap();
+        assert!(snapshot.contains("Today:"), "{snapshot}");
+        assert!(snapshot.contains("/reports?date="), "{snapshot}");
+        assert!(rows.next().await.unwrap().is_none());
     }
 }

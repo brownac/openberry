@@ -159,6 +159,8 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     quiet_end_minutes INTEGER,
     quiet_mode TEXT NOT NULL DEFAULT 'defer',
     tz_offset_minutes INTEGER NOT NULL DEFAULT 0,
+    daily_recap_enabled INTEGER NOT NULL DEFAULT 0,
+    daily_recap_time_minutes INTEGER NOT NULL DEFAULT 1140,
     created_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL,
     UNIQUE(user_id, device_id)
@@ -387,6 +389,22 @@ pub async fn get_family_tracked_kinds(
     match rows.next().await? {
         Some(row) => Ok(parse_tracked_kinds(row.get::<String>(0)?.as_str())),
         None => Ok(default_tracked_kinds()),
+    }
+}
+
+pub async fn get_family_day_start_hour(
+    conn: &Connection,
+    family_id: i64,
+) -> libsql::Result<u32> {
+    let mut rows = conn
+        .query(
+            "SELECT day_start_hour FROM families WHERE id = ?1 LIMIT 1",
+            [family_id],
+        )
+        .await?;
+    match rows.next().await? {
+        Some(row) => Ok(normalize_day_start_hour(row.get::<i64>(0).unwrap_or(0))),
+        None => Ok(0),
     }
 }
 
@@ -769,6 +787,42 @@ impl Db {
             )
             .await
             .map_err(|err| format!("could not migrate push time display: {err}"))?;
+        }
+        // Per-device daily recap notification (opt-in).
+        let mut push_sub_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(push_subscriptions)", ())
+            .await
+            .map_err(|err| format!("could not inspect push_subscriptions table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect push_subscriptions table: {err}"))?
+        {
+            push_sub_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !push_sub_columns.iter().any(|name| name == "daily_recap_enabled") {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN daily_recap_enabled INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| {
+                format!("could not add push_subscriptions.daily_recap_enabled column: {err}")
+            })?;
+        }
+        if !push_sub_columns
+            .iter()
+            .any(|name| name == "daily_recap_time_minutes")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN daily_recap_time_minutes INTEGER NOT NULL DEFAULT 1140",
+            )
+            .await
+            .map_err(|err| {
+                format!(
+                    "could not add push_subscriptions.daily_recap_time_minutes column: {err}"
+                )
+            })?;
         }
         Ok(())
     }
@@ -1621,6 +1675,29 @@ pub async fn recent_sleeps(
     );
     let rows = conn
         .query(&sql, params![family_id, child_id, since_ts])
+        .await?;
+    collect_events(rows).await
+}
+
+pub async fn list_events_overlapping_day(
+    conn: &Connection,
+    family_id: i64,
+    child_id: i64,
+    day_start: i64,
+    day_end: i64,
+    now: i64,
+) -> libsql::Result<Vec<Event>> {
+    let sql = format!(
+        "{EVENT_SELECT}
+         WHERE e.family_id = ?1 AND e.child_id = ?2
+           AND (
+             (e.started_at >= ?3 AND e.started_at < ?4)
+             OR (e.kind = 'sleep' AND e.started_at < ?4 AND COALESCE(e.ended_at, ?5) > ?3)
+           )
+         ORDER BY e.started_at ASC, e.id ASC"
+    );
+    let rows = conn
+        .query(&sql, params![family_id, child_id, day_start, day_end, now])
         .await?;
     collect_events(rows).await
 }
