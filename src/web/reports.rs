@@ -314,7 +314,10 @@ pub(crate) async fn build_reports_view(
     );
     // The Other lane is shown when it has content (e.g. imported activities)
     // even if no "other" tracker is enabled, so keep the legend in sync.
-    if lanes.iter().any(|lane| lane.name == "Other") {
+    if lanes
+        .iter()
+        .any(|lane| lane.name == i18n::tr("common.other"))
+    {
         tracking.other = true;
     }
 
@@ -2651,5 +2654,88 @@ mod tests {
             0,
         );
         assert!(!no_goal.contains("Sleep goal:"));
+    }
+    #[tokio::test]
+    async fn other_lane_marks_tracking_other_when_activity_events_exist() {
+        let path = format!(
+            "file:/tmp/openberry-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts() + 99
+        );
+        let db = crate::db::Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'code', 'imperial', ?1, ?2)",
+            libsql::params!["sleep,nursing,bottle,diaper", now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (10, 1, 'A', '2025-01-01', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        // An imported activity is outside the enabled tracker set but should
+        // still show in the "Other" lane and legend.
+        conn.execute(
+            "INSERT INTO events (id, family_id, child_id, kind, started_at, created_by, created_at) VALUES (100, 1, 10, 'activity', ?1, 1, ?1)",
+            [now - 3600],
+        )
+        .await
+        .unwrap();
+
+        let user = crate::auth::CurrentUser {
+            id: 1,
+            family_id: 1,
+            name: "U".to_string(),
+            email: "u@example.com".to_string(),
+            role: "owner".to_string(),
+            family_name: "F".to_string(),
+            invite_code: "code".to_string(),
+            units: "imperial".to_string(),
+            tracked_kinds: vec![
+                "sleep".into(),
+                "nursing".into(),
+                "bottle".into(),
+                "diaper".into(),
+            ],
+            day_start_hour: 0,
+            initial: "U".to_string(),
+        };
+        let child = crate::db::Child {
+            id: 10,
+            family_id: 1,
+            name: "A".to_string(),
+            birth_date: "2025-01-01".to_string(),
+            sleep_goal_day_minutes: None,
+            sleep_goal_night_minutes: None,
+            wake_window_override_minutes: None,
+            sex: None,
+            avatar_data_url: None,
+            feed_interval_minutes: None,
+            feed_goal_ml: None,
+        };
+        let date = chrono::DateTime::<chrono::Utc>::from_timestamp(now, 0)
+            .unwrap()
+            .date_naive();
+        let view = super::build_reports_view(&conn, &user, &child, date, 0, now)
+            .await
+            .expect("build reports view");
+        assert!(
+            view.tracking.other,
+            "Other legend should be enabled when activity events are present"
+        );
+        assert!(view
+            .lanes
+            .iter()
+            .any(|lane| lane.name == crate::i18n::tr("common.other")));
     }
 }
