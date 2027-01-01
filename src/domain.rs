@@ -212,6 +212,43 @@ pub fn format_minutes_short(minutes: i64) -> String {
     format_duration_short(minutes * 60)
 }
 
+/// Formats a signed whole-second delta as a compact duration (e.g. `+45m`, `-1h 10m`).
+/// Zero returns the localized `0m`.
+pub fn format_signed_duration_short(delta_seconds: i64) -> String {
+    if delta_seconds == 0 {
+        return i18n::tr("domain.0m");
+    }
+    let sign = if delta_seconds > 0 { "+" } else { "-" };
+    format!("{sign}{}", format_duration_short(delta_seconds.abs()))
+}
+
+/// Formats a signed integer delta (e.g. `+3`, `-2`, `0`).
+pub fn format_signed_count(delta: i64) -> String {
+    if delta > 0 {
+        format!("+{delta}")
+    } else {
+        delta.to_string()
+    }
+}
+
+/// Total logged sleep seconds across a 7-day window starting at `start_date`.
+pub fn sleep_total_secs_for_week(
+    sleep_events: &[Event],
+    start_date: chrono::NaiveDate,
+    offset: i32,
+    now: i64,
+    day_start_hour: u32,
+) -> i64 {
+    (0..7)
+        .map(|index| {
+            let date = start_date + chrono::Duration::days(index);
+            let (start, end) = day_bounds_with_start(date, offset, day_start_hour);
+            sleep_secs_in_range(sleep_events, start, end, now)
+        })
+        .sum()
+}
+
+
 pub fn time_ago(ts: i64, now: i64) -> String {
     let diff = (now - ts).max(0);
     if diff < 45 {
@@ -4655,6 +4692,55 @@ mod tests {
 
         assert_eq!(day1.len(), 1, "nursing should appear on the day it started");
         assert!(day2.is_empty(), "nursing should not be duplicated onto the next day");
+    }
+
+    #[test]
+    fn format_signed_duration_short_formats_deltas() {
+        assert_eq!(format_signed_duration_short(0), "0m");
+        assert_eq!(format_signed_duration_short(45 * 60), "+45m");
+        assert_eq!(format_signed_duration_short(-45 * 60), "-45m");
+        assert_eq!(format_signed_duration_short(90 * 60), "+1h 30m");
+        assert_eq!(format_signed_duration_short(-3600), "-1h");
+    }
+
+    #[test]
+    fn format_signed_count_formats_deltas() {
+        assert_eq!(format_signed_count(0), "0");
+        assert_eq!(format_signed_count(3), "+3");
+        assert_eq!(format_signed_count(-2), "-2");
+    }
+
+    #[test]
+    fn sleep_total_secs_for_week_sums_seven_days() {
+        let start_date = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let (day1_start, _) = day_bounds_with_start(start_date, 0, 0);
+        let (day2_start, _) = day_bounds_with_start(start_date + Duration::days(1), 0, 0);
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "sleep".to_string(),
+                started_at: day1_start + 3600,
+                ended_at: Some(day1_start + 3600 + 2 * 3600),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "sleep".to_string(),
+                started_at: day2_start + 7200,
+                ended_at: Some(day2_start + 7200 + 30 * 60),
+                ..Default::default()
+            },
+            // Outside the 7-day window (day 8) should not count.
+            Event {
+                id: 3,
+                kind: "sleep".to_string(),
+                started_at: day1_start + 7 * 86400 + 3600,
+                ended_at: Some(day1_start + 7 * 86400 + 7200),
+                ..Default::default()
+            },
+        ];
+        let total = sleep_total_secs_for_week(&events, start_date, 0, day1_start + 30 * 86400, 0);
+        assert_eq!(total, 2 * 3600 + 30 * 60);
     }
 }
 
