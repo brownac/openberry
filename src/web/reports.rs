@@ -129,6 +129,11 @@ fn build_summary_text(
                 &[("goal", feed_goal_line.to_string())],
             ));
         }
+        if tracking.bottle {
+            for row in bottle_breakdown_for_events(day_events_asc, metric) {
+                totals.push(row.text);
+            }
+        }
     }
     if tracking.diaper {
         totals.push(i18n::trf(
@@ -1615,6 +1620,25 @@ fn bottle_subtype_label(key: &str) -> String {
     }
 }
 
+fn bottle_breakdown_for_events(events: &[Event], metric: bool) -> Vec<BottleBreakdownRow> {
+    let mut by_type: std::collections::BTreeMap<String, (i64, i64)> =
+        std::collections::BTreeMap::new();
+    for event in events.iter().filter(|e| e.kind == "bottle") {
+        let ml = event.amount_ml.unwrap_or(0);
+        let subtype = event
+            .subtype
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .unwrap_or("unspecified")
+            .to_string();
+        let entry = by_type.entry(subtype).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += ml;
+    }
+    build_bottle_breakdown(&by_type, metric)
+}
+
 fn build_bottle_breakdown(
     by_type: &std::collections::BTreeMap<String, (i64, i64)>,
     metric: bool,
@@ -2522,6 +2546,61 @@ mod tests {
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
+    }
+
+    #[test]
+    fn build_summary_text_includes_bottle_milk_type_breakdown() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![
+            Event {
+                id: 1,
+                kind: "bottle".to_string(),
+                started_at: day_start + 3600,
+                amount_ml: Some(120),
+                subtype: Some("breast_milk".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 2,
+                kind: "bottle".to_string(),
+                started_at: day_start + 7200,
+                amount_ml: Some(60),
+                subtype: Some("breast_milk".to_string()),
+                ..Default::default()
+            },
+            Event {
+                id: 3,
+                kind: "bottle".to_string(),
+                started_at: day_start + 10800,
+                amount_ml: Some(90),
+                subtype: Some("formula".to_string()),
+                ..Default::default()
+            },
+        ];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        assert!(text.contains("  - Breast milk: 2 (180 ml)"), "expected breast milk breakdown, got:\n{text}");
+        assert!(text.contains("  - Formula: 1 (90 ml)"), "expected formula breakdown, got:\n{text}");
+    }
+
+    #[test]
+    fn build_summary_text_omits_bottle_breakdown_when_bottle_not_tracked() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["nursing".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![Event {
+            id: 1,
+            kind: "nursing".to_string(),
+            started_at: day_start + 3600,
+            left_minutes: Some(10),
+            ..Default::default()
+        }];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        assert!(!text.contains("Breast milk:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
+        assert!(!text.contains("Formula:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
     }
 
     #[test]
