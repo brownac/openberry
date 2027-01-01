@@ -1202,6 +1202,14 @@ pub(crate) struct VisitDayRow {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct BottleBreakdownRow {
+    pub(crate) label: String,
+    pub(crate) count: i64,
+    pub(crate) volume: String,
+    pub(crate) text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct VisitSummaryView {
     pub(crate) start_date: String,
     pub(crate) end_date: String,
@@ -1224,6 +1232,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) nursing_total: String,
     pub(crate) bottle_count: i64,
     pub(crate) bottle_volume: String,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) diaper_total: i64,
     pub(crate) diaper_avg: String,
     pub(crate) pumping_total: i64,
@@ -1334,6 +1343,7 @@ pub(crate) async fn build_visit_summary_view(
     let mut nursing_minutes: i64 = 0;
     let mut bottle_count: i64 = 0;
     let mut bottle_ml: i64 = 0;
+    let mut bottle_by_type: std::collections::BTreeMap<String, (i64, i64)> = std::collections::BTreeMap::new();
     let mut diaper_total: i64 = 0;
     let mut pumping_total: i64 = 0;
     let mut pumping_ml: i64 = 0;
@@ -1357,7 +1367,18 @@ pub(crate) async fn build_visit_summary_view(
             "bottle" if in_range => {
                 feed_total += 1;
                 bottle_count += 1;
-                bottle_ml += event.amount_ml.unwrap_or(0);
+                let ml = event.amount_ml.unwrap_or(0);
+                bottle_ml += ml;
+                let subtype = event
+                    .subtype
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or("unspecified")
+                    .to_string();
+                let entry = bottle_by_type.entry(subtype).or_insert((0, 0));
+                entry.0 += 1;
+                entry.1 += ml;
             }
             "diaper" if in_range => diaper_total += 1,
             "pumping" if in_range => {
@@ -1432,6 +1453,7 @@ pub(crate) async fn build_visit_summary_view(
     let diaper_avg = format_avg_per_day(diaper_total, range_days);
 
     let bottle_volume = if bottle_ml > 0 { domain::volume_ml_text(bottle_ml, metric) } else { String::new() };
+    let bottle_breakdown = build_bottle_breakdown(&bottle_by_type, metric);
     let pumping_volume = if pumping_ml > 0 { domain::volume_ml_text(pumping_ml, metric) } else { String::new() };
 
     let temp_count = temp_values.len() as i64;
@@ -1523,6 +1545,7 @@ pub(crate) async fn build_visit_summary_view(
         &domain::format_minutes_short(nursing_minutes),
         bottle_count,
         &bottle_volume,
+        &bottle_breakdown,
         diaper_total,
         &diaper_avg,
         pumping_total,
@@ -1561,6 +1584,7 @@ pub(crate) async fn build_visit_summary_view(
         nursing_total: domain::format_minutes_short(nursing_minutes),
         bottle_count,
         bottle_volume,
+        bottle_breakdown,
         diaper_total,
         diaper_avg,
         pumping_total,
@@ -1581,6 +1605,72 @@ pub(crate) async fn build_visit_summary_view(
     })
 }
 
+fn bottle_subtype_label(key: &str) -> String {
+    match key {
+        "breast_milk" => i18n::tr("common.breast_milk"),
+        "formula" => i18n::tr("common.formula"),
+        "mixed" => i18n::tr("common.mixed"),
+        "unspecified" => i18n::tr("reports.bottle_type_unspecified"),
+        other => other.replace('_', " "),
+    }
+}
+
+fn build_bottle_breakdown(
+    by_type: &std::collections::BTreeMap<String, (i64, i64)>,
+    metric: bool,
+) -> Vec<BottleBreakdownRow> {
+    if by_type.is_empty() {
+        return Vec::new();
+    }
+    let mut order: Vec<String> = Vec::new();
+    for key in ["breast_milk", "formula", "mixed", "unspecified"] {
+        if by_type.contains_key(key) {
+            order.push(key.to_string());
+        }
+    }
+    for key in by_type.keys() {
+        if !order.iter().any(|k| k == key) {
+            order.push(key.clone());
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|key| {
+            let (count, ml) = by_type.get(&key).copied()?;
+            let volume = if ml > 0 {
+                crate::domain::volume_ml_text(ml, metric)
+            } else {
+                String::new()
+            };
+            let label = bottle_subtype_label(&key);
+            let text = if volume.is_empty() {
+                i18n::trf(
+                    "reports.bottle_breakdown_item_no_volume",
+                    &[
+                        ("label", label.clone()),
+                        ("count", count.to_string()),
+                    ],
+                )
+            } else {
+                i18n::trf(
+                    "reports.bottle_breakdown_item",
+                    &[
+                        ("label", label.clone()),
+                        ("count", count.to_string()),
+                        ("volume", volume.clone()),
+                    ],
+                )
+            };
+            Some(BottleBreakdownRow {
+                label,
+                count,
+                volume,
+                text,
+            })
+        })
+        .collect()
+}
+
 fn build_visit_summary_text(
     child_name: &str,
     age_label: &str,
@@ -1595,6 +1685,7 @@ fn build_visit_summary_text(
     nursing_total: &str,
     bottle_count: i64,
     bottle_volume: &str,
+    bottle_breakdown: &[BottleBreakdownRow],
     diaper_total: i64,
     diaper_avg: &str,
     pumping_total: i64,
@@ -1665,6 +1756,28 @@ fn build_visit_summary_text(
             ));
         }
         lines.push(feed_line);
+        if tracking.bottle && !bottle_breakdown.is_empty() {
+            for row in bottle_breakdown {
+                if row.volume.is_empty() {
+                    lines.push(i18n::trf(
+                        "reports.bottle_breakdown_item_no_volume",
+                        &[
+                            ("label", row.label.clone()),
+                            ("count", row.count.to_string()),
+                        ],
+                    ));
+                } else {
+                    lines.push(i18n::trf(
+                        "reports.bottle_breakdown_item",
+                        &[
+                            ("label", row.label.clone()),
+                            ("count", row.count.to_string()),
+                            ("volume", row.volume.clone()),
+                        ],
+                    ));
+                }
+            }
+        }
     }
     if tracking.diaper {
         lines.push(i18n::trf(
@@ -2508,6 +2621,7 @@ mod tests {
             "0m",
             0,
             "",
+            &[],
             21,
             "3/day",
             0,
@@ -2547,6 +2661,7 @@ mod tests {
             "0m",
             0,
             "",
+            &[],
             0,
             "0/day",
             0,
@@ -2580,6 +2695,7 @@ mod tests {
             "2h 30m",
             0,
             "",
+            &[],
             0,
             "0/day",
             0,
@@ -2611,6 +2727,7 @@ mod tests {
             "0m",
             3,
             "12 oz",
+            &[],
             0,
             "0/day",
             0,
@@ -2645,6 +2762,7 @@ mod tests {
             "0m",
             0,
             "",
+            &[],
             0,
             "0/day",
             0,
@@ -2674,6 +2792,7 @@ mod tests {
             "0m",
             0,
             "",
+            &[],
             0,
             "0/day",
             0,
@@ -2687,5 +2806,54 @@ mod tests {
             0,
         );
         assert!(!no_goal.contains("Sleep goal:"));
+    }
+
+    #[test]
+    fn build_visit_summary_text_includes_bottle_milk_type_breakdown() {
+        let tracking = TrackingFlags::from_kinds(&["bottle".to_string()]);
+        let breakdown = vec![
+            super::BottleBreakdownRow {
+                label: "Breast milk".to_string(),
+                count: 2,
+                volume: "120 ml".to_string(),
+                text: String::new(),
+            },
+            super::BottleBreakdownRow {
+                label: "Formula".to_string(),
+                count: 1,
+                volume: "60 ml".to_string(),
+                text: String::new(),
+            },
+        ];
+        let text = build_visit_summary_text(
+            "Berry",
+            "3 months",
+            "Mar 4, 2026 – Mar 10, 2026 (7 days)",
+            &tracking,
+            "0m",
+            "0m",
+            "0m",
+            "",
+            3,
+            "0.4/day",
+            "0m",
+            3,
+            "180 ml",
+            &breakdown,
+            0,
+            "0/day",
+            0,
+            "",
+            0,
+            0,
+            &[],
+            0,
+            "—",
+            0,
+            0,
+        );
+        assert!(text.contains("Bottle 180 ml"));
+        assert!(text.contains("Breast milk: 2 (120 ml)"));
+        assert!(text.contains("Formula: 1 (60 ml)"));
     }
 }
