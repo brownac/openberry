@@ -1203,6 +1203,7 @@ pub(crate) struct VisitSummaryView {
     pub(crate) preset_7: bool,
     pub(crate) preset_14: bool,
     pub(crate) preset_30: bool,
+    pub(crate) preset_90: bool,
     pub(crate) custom_range: bool,
     pub(crate) tracking: TrackingFlags,
     pub(crate) sleep_total: String,
@@ -1239,6 +1240,7 @@ fn parse_range_days(raw: Option<&str>) -> Option<i64> {
         "7" => Some(7),
         "14" => Some(14),
         "30" => Some(30),
+        "90" => Some(90),
         _ => None,
     }
 }
@@ -1525,8 +1527,8 @@ pub(crate) async fn build_visit_summary_view(
         milestone_count,
     );
 
-    let preset = if !matches!(range_days, 3 | 7 | 14 | 30) { 0 } else { range_days };
-    let custom_range = !matches!(preset, 3 | 7 | 14 | 30) || (end_date != today);
+    let preset = if !matches!(range_days, 3 | 7 | 14 | 30 | 90) { 0 } else { range_days };
+    let custom_range = !matches!(preset, 3 | 7 | 14 | 30 | 90) || (end_date != today);
 
     Ok(VisitSummaryView {
         start_date: start_date.format("%Y-%m-%d").to_string(),
@@ -1538,6 +1540,7 @@ pub(crate) async fn build_visit_summary_view(
         preset_7: preset == 7 && end_date == today,
         preset_14: preset == 14 && end_date == today,
         preset_30: preset == 30 && end_date == today,
+        preset_90: preset == 90 && end_date == today,
         custom_range,
         tracking,
         sleep_total,
@@ -2420,6 +2423,7 @@ mod tests {
         assert_eq!(parse_range_days(Some("7")), Some(7));
         assert_eq!(parse_range_days(Some("14")), Some(14));
         assert_eq!(parse_range_days(Some("30")), Some(30));
+        assert_eq!(parse_range_days(Some("90")), Some(90));
         assert_eq!(parse_range_days(Some("9")), None);
         assert_eq!(parse_range_days(None), None);
     }
