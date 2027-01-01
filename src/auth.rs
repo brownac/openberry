@@ -520,6 +520,11 @@ pub async fn join_family(db: &Db, user: &CurrentUser, invite_input: &str) -> Res
     )
     .await
     .map_err(internal_user_error)?;
+    // Per-child access grants reference old-family children; clear them so the
+    // user starts unrestricted in the new family (owner can grant as needed).
+    db::clear_child_access_for_user(&conn, user.family_id, user.id)
+        .await
+        .map_err(internal_user_error)?;
     Ok(())
 }
 
@@ -769,6 +774,7 @@ pub async fn delete_account(
                 "DELETE FROM nursing_sessions WHERE family_id = ?1",
                 "DELETE FROM event_attachments WHERE family_id = ?1",
                 "DELETE FROM events WHERE family_id = ?1",
+                "DELETE FROM child_access WHERE family_id = ?1",
                 "DELETE FROM children WHERE family_id = ?1",
                 "DELETE FROM users WHERE family_id = ?1",
                 "DELETE FROM families WHERE id = ?1",
@@ -836,6 +842,7 @@ async fn delete_user_account_rows(
         "DELETE FROM backup_previews WHERE user_id = ?1",
         "DELETE FROM import_previews WHERE user_id = ?1",
         "DELETE FROM jobs WHERE user_id = ?1",
+        "DELETE FROM child_access WHERE user_id = ?1",
         "DELETE FROM users WHERE id = ?1",
     ];
     for sql in statements {
@@ -908,6 +915,13 @@ pub async fn update_member_role(
     )
     .await
     .map_err(internal_user_error)?;
+    // Owners always see every child; clear leftover per-child restrictions so
+    // they do not reappear if the caregiver is later changed back to an editor.
+    if role == ROLE_OWNER {
+        db::clear_child_access_for_user(&conn, actor.family_id, member_id)
+            .await
+            .map_err(internal_user_error)?;
+    }
     Ok(())
 }
 

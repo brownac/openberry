@@ -363,7 +363,7 @@ pub(super) async fn render_insights_page(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children, headers);
     let views = child_views(&children, selected.as_ref().map(|child| child.id), offset, now, user.is_metric());
     let selected_view = selected
@@ -407,7 +407,7 @@ async fn render_export_insights_summary_txt(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
-    let children = db::list_children(&conn, user.family_id).await?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let Some(child) = pick_selected_child(&children, headers) else {
         return Ok(Redirect::to("/app").into_response());
     };

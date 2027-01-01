@@ -69,6 +69,36 @@
                 <button type="submit" class="btn btn-small btn-danger">{{ t("common.remove") }}</button>
               </form>
               {% endif %}
+              {% if member.can_manage_access %}
+              <details class="member-access-details">
+                <summary>{{ t("settings.child_access") }}: {{ member.access_summary }}</summary>
+                <form method="post" action="/settings/caregivers/{{ member.id }}/access" class="member-access-form">
+                  <fieldset>
+                    <legend class="sr-only">{{ t("settings.child_access_for_name", name=member.name) }}</legend>
+                    <label class="radio-option">
+                      <input type="radio" name="access_mode" value="all"{% if not member.access_restricted %} checked{% endif %}>
+                      <span>{{ t("settings.child_access_all_children_option") }}</span>
+                    </label>
+                    <label class="radio-option">
+                      <input type="radio" name="access_mode" value="selected"{% if member.access_restricted %} checked{% endif %}>
+                      <span>{{ t("settings.child_access_selected_children_option") }}</span>
+                    </label>
+                    <div class="member-access-children">
+                      {% for child in member.access_children %}
+                      <label class="checkbox-option">
+                        <input type="checkbox" name="child_id" value="{{ child.id }}"{% if child.checked %} checked{% endif %}>
+                        <span>{{ child.name }}</span>
+                      </label>
+                      {% endfor %}
+                    </div>
+                    <p class="field-hint">{{ t("settings.child_access_hint") }}</p>
+                    <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.save_child_access") }}</button>
+                  </fieldset>
+                </form>
+              </details>
+              {% elif settings.can_manage_family and not member.is_you and member.role != 'owner' %}
+              <p class="field-hint">{{ t("settings.child_access") }}: {{ member.access_summary }}</p>
+              {% endif %}
             </div>
             {% endif %}
           </div>

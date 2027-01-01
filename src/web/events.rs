@@ -584,7 +584,7 @@ pub(super) async fn create_event(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    let children = match db::list_children(&conn, user.family_id).await {
+    let children = match db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
         Ok(children) => children,
         Err(err) => return AppError::from(err).into_response(),
     };
@@ -908,6 +908,11 @@ pub(super) async fn edit_event_page(
         Ok(_) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, event.child_id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
     if let Err(message) = ensure_kind_loggable(&user, &event.kind) {
         return AppError::BadRequest(message).into_response();
     }
@@ -969,7 +974,7 @@ pub(super) async fn update_event(
         }
         return AppError::BadRequest(message).into_response();
     }
-    let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
+    let child = match db::get_accessible_child(&conn, user.family_id, user.id, &user.role, existing.child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
@@ -1084,6 +1089,16 @@ pub(super) async fn serve_attachment_photo(
         Ok(None) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
     };
+    let event = match db::get_event(&conn, user.family_id, attachment.event_id).await {
+        Ok(Some(event)) => event,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, event.child_id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
     let path = crate::storage::photo_path(&attachment.stored_name);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
@@ -1249,7 +1264,7 @@ pub(super) async fn duplicate_event(
     if let Err(message) = ensure_kind_loggable(&user, &existing.kind) {
         return AppError::BadRequest(message).into_response();
     }
-    let child = match db::get_child(&conn, user.family_id, existing.child_id).await {
+    let child = match db::get_accessible_child(&conn, user.family_id, user.id, &user.role, existing.child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
@@ -1348,8 +1363,15 @@ pub(super) async fn delete_event(
         Err(err) => return AppError::from(err).into_response(),
     };
     let existing = db::get_event(&conn, user.family_id, id).await.ok().flatten();
+    if let Some(event) = &existing {
+        match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, event.child_id).await {
+            Ok(true) => {}
+            Ok(false) => return AppError::NotFound.into_response(),
+            Err(err) => return AppError::from(err).into_response(),
+        }
+    }
     let existing_child_name = match &existing {
-        Some(event) => db::get_child(&conn, user.family_id, event.child_id)
+        Some(event) => db::get_accessible_child(&conn, user.family_id, user.id, &user.role, event.child_id)
             .await
             .ok()
             .flatten()
@@ -1422,7 +1444,7 @@ pub(super) async fn delete_event(
     }
 
     if is_htmx(&headers) {
-        let children = match db::list_children(&conn, user.family_id).await {
+        let children = match db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
             Ok(children) => children,
             Err(err) => return AppError::from(err).into_response(),
         };

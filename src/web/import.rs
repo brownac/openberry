@@ -32,14 +32,17 @@ pub(super) struct ImportJobView {
 
 pub(super) async fn import_job_views(
     conn: &Connection,
-    family_id: i64,
+    user: &CurrentUser,
     now: i64,
 ) -> Result<(Vec<ImportJobView>, bool), AppError> {
-    let children = db::list_children(conn, family_id).await?;
-    let jobs = db::list_jobs_for_family(conn, family_id, 5).await?;
+    let children = db::list_accessible_children(conn, user.family_id, user.id, &user.role).await?;
+    let accessible_ids: std::collections::BTreeSet<i64> =
+        children.iter().map(|child| child.id).collect();
+    let jobs = db::list_jobs_for_family(conn, user.family_id, 5).await?;
     let mut active = false;
     let views = jobs
         .into_iter()
+        .filter(|job| accessible_ids.contains(&job.child_id))
         .map(|job| {
             let child_name = children
                 .iter()
@@ -95,7 +98,7 @@ async fn render_import_jobs_partial(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let conn = state.db.conn()?;
-    let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
+    let (import_jobs, import_jobs_active) = import_job_views(&conn, &user, now).await?;
     let ctx = context! {
         import_jobs => Serde(import_jobs),
         import_jobs_active => import_jobs_active,
@@ -300,7 +303,7 @@ async fn confirm_huckleberry_import(
         .await
         .map_err(|err| format!("database: {err}"))?
         .ok_or_else(|| i18n::tr("import.this_import_review_has_expired_or_was_already_used_upload_the_csv_817077"))?;
-    let _ = db::get_child(&conn, preview.family_id, preview.child_id)
+    let _ = db::get_accessible_child(&conn, user.family_id, user.id, &user.role, preview.child_id)
         .await
         .map_err(|err| format!("database: {err}"))?
         .ok_or_else(|| i18n::tr("import.that_child_profile_no_longer_exists_upload_the_csv_again"))?;
@@ -478,7 +481,7 @@ async fn render_import_review_page(
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let conn = state.db.conn()?;
-    let children_raw = db::list_children(&conn, user.family_id).await?;
+    let children_raw = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let views = child_views(&children_raw, Some(child.id), offset, now, user.is_metric());
     let selected_view = views.iter().find(|view| view.id == child.id).cloned();
     let ctx = context! {
@@ -609,7 +612,7 @@ async fn resolve_import_child(
     headers: &HeaderMap,
     child_raw: &Option<String>,
 ) -> Result<Child, String> {
-    let children = db::list_children(conn, user.family_id)
+    let children = db::list_accessible_children(conn, user.family_id, user.id, &user.role)
         .await
         .map_err(|err| format!("database: {err}"))?;
     match child_raw.as_deref().map(str::trim).filter(|v| !v.is_empty()) {

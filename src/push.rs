@@ -1277,6 +1277,21 @@ async fn enqueue_context_conn(conn: &Connection, context: &NotificationContext) 
         if !subscription.wants_child(context.child_id) {
             continue;
         }
+        // Restricted caregivers only receive notifications for children they
+        // can access, even when their device filter is empty (all children).
+        if context.source != SOURCE_TEST
+            && context.child_id > 0
+            && !db::user_id_can_access_child(
+                conn,
+                context.family_id,
+                subscription.user_id,
+                context.child_id,
+            )
+            .await
+            .map_err(|err| err.to_string())?
+        {
+            continue;
+        }
         if !recipient_allowed(subscription, context, origin_subscription_id) {
             continue;
         }
@@ -1390,6 +1405,12 @@ pub async fn enqueue_daily_recap_for_subscription(
         return Ok(false);
     }
     if !subscription.wants_child(child_id) {
+        return Ok(false);
+    }
+    if !db::user_id_can_access_child(conn, family_id, subscription.user_id, child_id)
+        .await
+        .map_err(|err| err.to_string())?
+    {
         return Ok(false);
     }
     let context = NotificationContext {
@@ -2544,6 +2565,25 @@ mod tests {
         .unwrap();
         conn.execute(
             "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at) VALUES (2, 1, 1, 'dev2', 'https://example.test/sub2', 'p', 'a', '', 1, 1439, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        // Restricted caregiver (access only to child 11, which has no logs).
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, role, created_at) VALUES (2, 1, 'R', 'r@example.com', 'x', 'editor', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO child_access (family_id, user_id, child_id, created_at) VALUES (1, 2, 11, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at) VALUES (3, 2, 1, 'dev3', 'https://example.test/sub3', 'p', 'a', '', 1, 1140, ?1, ?1)",
             [now],
         )
         .await

@@ -22,6 +22,13 @@ use crate::passkeys;
 use crate::push;
 
 #[derive(Clone, Debug, Serialize)]
+struct MemberChildAccessView {
+    id: i64,
+    name: String,
+    checked: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct MemberView {
     id: i64,
     name: String,
@@ -30,6 +37,10 @@ struct MemberView {
     is_you: bool,
     role: String,
     role_label: String,
+    access_restricted: bool,
+    access_summary: String,
+    access_children: Vec<MemberChildAccessView>,
+    can_manage_access: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -159,20 +170,56 @@ pub(super) async fn render_settings_page(
     let now = auth::now_ts();
     let offset = tz_offset(headers);
     let conn = state.db.conn()?;
-    let members = db::list_members(&conn, user.family_id)
-        .await?
-        .into_iter()
-        .map(|member| MemberView {
+    let all_children = db::list_children(&conn, user.family_id).await?;
+    let members_raw = db::list_members(&conn, user.family_id).await?;
+    let mut members: Vec<MemberView> = Vec::new();
+    for member in members_raw {
+        let restricted = db::child_access_is_restricted(&conn, user.family_id, member.id).await?;
+        let grants = if restricted {
+            db::list_child_access_grants(&conn, user.family_id, member.id).await?
+        } else {
+            Vec::new()
+        };
+        let access_children = all_children
+            .iter()
+            .map(|child| MemberChildAccessView {
+                id: child.id,
+                name: child.name.clone(),
+                checked: !restricted || grants.iter().any(|id| *id == child.id),
+            })
+            .collect::<Vec<_>>();
+        let access_summary = if member.role == crate::auth::ROLE_OWNER {
+            i18n::tr("settings.child_access_all_children_owner")
+        } else if !restricted {
+            i18n::tr("settings.child_access_all_children")
+        } else {
+            let names: Vec<String> = all_children
+                .iter()
+                .filter(|child| grants.iter().any(|id| *id == child.id))
+                .map(|child| child.name.clone())
+                .collect();
+            if names.is_empty() {
+                i18n::tr("settings.child_access_no_children")
+            } else {
+                names.join(", ")
+            }
+        };
+        let is_you = member.id == user.id;
+        members.push(MemberView {
             id: member.id,
             initial: auth::social_initial(&member.name),
-            is_you: member.id == user.id,
+            is_you,
             role_label: auth::role_label(&member.role).to_string(),
+            access_restricted: restricted,
+            access_summary,
+            can_manage_access: user.is_owner() && !is_you && member.role != crate::auth::ROLE_OWNER,
+            access_children,
             role: member.role,
             name: member.name,
             email: member.email,
-        })
-        .collect();
-    let children_raw = db::list_children(&conn, user.family_id).await?;
+        });
+    }
+    let children_raw = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children_raw, headers);
     let children = child_views(
         &children_raw,
@@ -185,7 +232,7 @@ pub(super) async fn render_settings_page(
         .as_ref()
         .and_then(|child| children.iter().find(|view| view.id == child.id).cloned());
     let today_date = local_date(now, offset).format("%Y-%m-%d").to_string();
-    let (import_jobs, import_jobs_active) = import_job_views(&conn, user.family_id, now).await?;
+    let (import_jobs, import_jobs_active) = import_job_views(&conn, &user, now).await?;
     let grants = crate::oauth::list_grants_for_user(&state.db, user.id)
         .await
         .map_err(AppError::Internal)?;
@@ -370,7 +417,7 @@ pub(super) async fn update_child(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    let existing = match db::get_child(&conn, user.family_id, child_id).await {
+    let existing = match db::get_accessible_child(&conn, user.family_id, user.id, &user.role, child_id).await {
         Ok(Some(child)) => child,
         Ok(None) => return AppError::NotFound.into_response(),
         Err(err) => return AppError::from(err).into_response(),
@@ -657,7 +704,12 @@ pub(super) async fn delete_child(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    let children = match db::list_children(&conn, user.family_id).await {
+    match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, child_id).await {
+        Ok(true) => {}
+        Ok(false) => return AppError::NotFound.into_response(),
+        Err(err) => return AppError::from(err).into_response(),
+    }
+    let children = match db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
         Ok(children) => children,
         Err(err) => return AppError::from(err).into_response(),
     };
@@ -836,7 +888,7 @@ pub(super) async fn update_tracking(
                         .await;
                     }
                     if sleep_off || nursing_off {
-                        if let Ok(children) = db::list_children(&conn, user.family_id).await {
+                        if let Ok(children) = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
                             for child in &children {
                                 if sleep_off {
                                     if let Ok(Some(active)) =
@@ -1031,6 +1083,160 @@ pub(super) async fn join_family(
             Ok(response) => response,
             Err(err) => err.into_response(),
         },
+    }
+}
+
+pub(super) async fn update_member_access(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Path(member_id): Path<i64>,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Response {
+    if !user.is_owner() {
+        return AppError::Forbidden(i18n::tr("settings.only_a_family_owner_can_manage_child_access")).into_response();
+    }
+    if member_id == user.id {
+        return AppError::BadRequest(i18n::tr("settings.you_cannot_change_your_own_child_access")).into_response();
+    }
+
+    let mut access_mode = "all".to_string();
+    let mut child_ids: Vec<i64> = Vec::new();
+    for (k, v) in pairs {
+        if k == "access_mode" {
+            access_mode = v;
+        } else if k == "child_id" {
+            if let Ok(id) = v.parse::<i64>() {
+                if !child_ids.contains(&id) {
+                    child_ids.push(id);
+                }
+            }
+        }
+    }
+
+    let conn = match state.db.conn() {
+        Ok(conn) => conn,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let Some(target_role) = (match db::member_role_for_family(&conn, user.family_id, member_id).await {
+        Ok(v) => v,
+        Err(err) => return AppError::from(err).into_response(),
+    }) else {
+        return AppError::NotFound.into_response();
+    };
+    if target_role == crate::auth::ROLE_OWNER {
+        return AppError::BadRequest(i18n::tr("settings.owners_always_have_access_to_all_children")).into_response();
+    }
+
+    let all_children = match db::list_children(&conn, user.family_id).await {
+        Ok(v) => v,
+        Err(err) => return AppError::from(err).into_response(),
+    };
+    let valid_ids: std::collections::BTreeSet<i64> = all_children.iter().map(|c| c.id).collect();
+    if child_ids.iter().any(|id| !valid_ids.contains(id)) {
+        return AppError::BadRequest(i18n::tr("settings.unknown_child_selected")).into_response();
+    }
+
+    let restricted_ids: Vec<i64> = if access_mode == "selected" {
+        all_children
+            .iter()
+            .filter(|c| child_ids.iter().any(|id| *id == c.id))
+            .map(|c| c.id)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if access_mode == "selected" && restricted_ids.is_empty() {
+        return AppError::BadRequest(i18n::tr(
+            "settings.select_at_least_one_child_or_all_children",
+        ))
+        .into_response();
+    }
+
+    if let Err(err) = db::set_child_access(&conn, user.family_id, member_id, &restricted_ids, auth::now_ts()).await {
+        return AppError::from(err).into_response();
+    }
+
+    // Keep push subscriptions consistent: an empty child filter means all
+    // children in the family, so restricted caregivers get an explicit list of
+    // the children they can access instead.
+    if access_mode == "selected" {
+        let allowed: std::collections::BTreeSet<i64> = restricted_ids.iter().copied().collect();
+        let allowed_csv = restricted_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        if let Ok(mut rows) = conn
+            .query(
+                "SELECT id, child_ids FROM push_subscriptions WHERE family_id = ?1 AND user_id = ?2",
+                libsql::params![user.family_id, member_id],
+            )
+            .await
+        {
+            while let Ok(Some(row)) = rows.next().await {
+                let sub_id: i64 = row.get(0).unwrap_or_default();
+                let raw: String = row.get::<String>(1).unwrap_or_default();
+                let filtered: Vec<String> = raw
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .filter(|v| v.parse::<i64>().ok().map(|id| allowed.contains(&id)).unwrap_or(false))
+                    .map(|v| v.to_string())
+                    .collect();
+                let new_raw = if raw.trim().is_empty() || filtered.is_empty() {
+                    allowed_csv.clone()
+                } else {
+                    filtered.join(",")
+                };
+                if new_raw != raw {
+                    let _ = conn
+                        .execute(
+                            "UPDATE push_subscriptions SET child_ids = ?1 WHERE id = ?2",
+                            libsql::params![new_raw, sub_id],
+                        )
+                        .await;
+                }
+            }
+        }
+        // Cancel pending deliveries for disallowed children for this user.
+        if restricted_ids.is_empty() {
+            let _ = conn
+                .execute(
+                    "UPDATE push_deliveries SET status = 'cancelled', last_error = 'child access removed'
+                     WHERE family_id = ?1 AND user_id = ?2 AND status IN ('pending','sending')",
+                    libsql::params![user.family_id, member_id],
+                )
+                .await;
+        } else {
+            // Cancel for children not in allowed set.
+            let mut rows_res = conn
+                .query(
+                    "SELECT id, child_id FROM push_deliveries WHERE family_id = ?1 AND user_id = ?2 AND status IN ('pending','sending')",
+                    libsql::params![user.family_id, member_id],
+                )
+                .await;
+            if let Ok(ref mut rows) = rows_res {
+                while let Ok(Some(row)) = rows.next().await {
+                    let delivery_id: i64 = row.get(0).unwrap_or_default();
+                    let child_id: i64 = row.get(1).unwrap_or_default();
+                    if !allowed.contains(&child_id) {
+                        let _ = conn
+                            .execute(
+                                "UPDATE push_deliveries SET status = 'cancelled', last_error = 'child access removed' WHERE id = ?1",
+                                [delivery_id],
+                            )
+                            .await;
+                    }
+                }
+            }
+        }
+    }
+
+    let notice = i18n::tr("settings.child_access_updated");
+    match render_settings_page(&state, &user, &headers, "", &notice, StatusCode::OK).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
     }
 }
 

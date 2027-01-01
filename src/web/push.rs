@@ -220,7 +220,7 @@ async fn render_notifications_page(
     let now = auth::now_ts();
     let offset = crate::domain::tz_offset(headers);
     let conn = state.db.conn()?;
-    let children_raw = db::list_children(&conn, user.family_id).await?;
+    let children_raw = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
     let selected = pick_selected_child(&children_raw, headers);
     let children = crate::domain::child_views(
         &children_raw,
@@ -589,7 +589,7 @@ pub(super) async fn update_preferences(
         return json_error(StatusCode::NOT_FOUND, &i18n::tr("push.enable_notifications_on_this_device_first"));
     };
 
-    let children = match db::list_children(&conn, user.family_id).await {
+    let children = match db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await {
         Ok(children) => children,
         Err(err) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
     };

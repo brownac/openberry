@@ -51,8 +51,8 @@ use reports::{
 };
 use settings::{
     change_password, delete_account, delete_child, join_family, remove_member, settings_page,
-    update_child, update_day_start_hour, update_family_name, update_member_role, update_tracking,
-    update_units, update_user_name,
+    update_child, update_day_start_hour, update_family_name, update_member_access,
+    update_member_role, update_tracking, update_units, update_user_name,
 };
 use push::{
     apply_to_my_devices, current_subscription, delete_by_id, delete_current, heartbeat,
@@ -109,6 +109,7 @@ pub fn router(state: AppState) -> Router {
         .route("/settings/day-start", post(update_day_start_hour))
         .route("/settings/tracking", post(update_tracking))
         .route("/settings/caregivers/{id}/role", post(update_member_role))
+        .route("/settings/caregivers/{id}/access", post(update_member_access))
         .route("/settings/caregivers/{id}/remove", post(remove_member))
         .route(
             "/settings/backup/preview",
