@@ -1615,6 +1615,44 @@ input[type=radio]:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
+/* Shared checkbox appearance (used by .checkbox-row and .push-check). */
+.checkbox-row input[type=checkbox],
+.push-check input[type=checkbox] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  flex: 0 0 var(--checkbox-size);
+  border: var(--border-width-strong) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+.checkbox-row input[type=checkbox]::before,
+.push-check input[type=checkbox]::before {
+  content: "";
+  width: var(--checkbox-mark-size);
+  height: var(--checkbox-mark-size);
+  border-radius: var(--radius-2xs);
+  transform: scale(0);
+  transition: transform var(--duration-fast) var(--ease-in-out);
+  background: var(--color-accent);
+}
+
+.checkbox-row input[type=checkbox]:checked,
+.push-check input[type=checkbox]:checked {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.checkbox-row input[type=checkbox]:checked::before,
+.push-check input[type=checkbox]:checked::before {
+  transform: scale(1);
+}
+
 .input-unit {
   position: relative;
   display: flex;
@@ -2119,10 +2157,6 @@ input[type=radio]:focus-visible {
 
 .error-card {
   width: min(100%, var(--layout-auth-card));
-  padding: var(--card-pad);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2389,37 +2423,7 @@ input[type=radio]:focus-visible {
 }
 
 .checkbox-row input[type=checkbox] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
   margin: 0;
-  flex: 0 0 var(--checkbox-size);
-  border: var(--border-width-strong) solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  display: grid;
-  place-content: center;
-  cursor: pointer;
-}
-
-.checkbox-row input[type=checkbox]::before {
-  content: "";
-  width: var(--checkbox-mark-size);
-  height: var(--checkbox-mark-size);
-  border-radius: var(--radius-2xs);
-  transform: scale(0);
-  transition: transform var(--duration-fast) var(--ease-in-out);
-  background: var(--color-accent);
-}
-
-.checkbox-row input[type=checkbox]:checked {
-  border-color: var(--color-accent);
-  background: var(--color-hover);
-}
-
-.checkbox-row input[type=checkbox]:checked::before {
-  transform: scale(1);
 }
 
 /* ------------------------------------------------------------------ Pull to refresh */
@@ -3971,37 +3975,7 @@ button.tile .tile-plus {
 }
 
 .push-check input[type=checkbox] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
   margin: var(--space-3xs) 0 0;
-  flex: 0 0 var(--checkbox-size);
-  border: var(--border-width-strong) solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  display: grid;
-  place-content: center;
-  cursor: pointer;
-}
-
-.push-check input[type=checkbox]::before {
-  content: "";
-  width: var(--checkbox-mark-size);
-  height: var(--checkbox-mark-size);
-  border-radius: var(--radius-2xs);
-  transform: scale(0);
-  transition: transform var(--duration-fast) var(--ease-in-out);
-  background: var(--color-accent);
-}
-
-.push-check input[type=checkbox]:checked {
-  border-color: var(--color-accent);
-  background: var(--color-hover);
-}
-
-.push-check input[type=checkbox]:checked::before {
-  transform: scale(1);
 }
 
 .notification-list {
@@ -4899,6 +4873,11 @@ button.tile .tile-plus {
   .skip-link,
   .flash-stack,
   .install-banner,
+  .offline-banner,
+  .pull-refresh,
+  .nav-progress,
+  .offline-queue,
+  .undo-delete-bar,
   .page-actions,
   .date-jump,
   .date-nav-controls .icon-btn,
