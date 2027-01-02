@@ -908,6 +908,10 @@ async fn render_reports_export_page(
         ),
         None => None,
     };
+    let all_logs_count = match selected.as_ref() {
+        Some(child) => db::count_events_for_child(&conn, user.family_id, child.id).await?,
+        None => 0,
+    };
     let ctx = context! {
         title => "common.export_and_share",
         active_nav => "reports",
@@ -917,6 +921,7 @@ async fn render_reports_export_page(
         reports => Serde(reports),
         insights => Serde(insights),
         visit => Serde(visit),
+        all_logs_count => all_logs_count,
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };

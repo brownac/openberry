@@ -3323,6 +3323,11 @@ msgstr "Download insights (JSON)"
 msgid "reports_export.download_summary_txt"
 msgstr "Download summary (.txt)"
 
+msgid "reports_export.total_logs_for_child"
+msgid_plural "reports_export.total_logs_for_child_plural"
+msgstr[0] "{count} log total for this child"
+msgstr[1] "{count} logs total for this child"
+
 msgid "reports_export.end_date"
 msgstr "End date"
 

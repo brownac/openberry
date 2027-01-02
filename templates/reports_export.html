@@ -93,6 +93,7 @@
     <span>{{ selected_child.name }}</span>
   </div>
   <p class="field-hint">{{ t("reports_export.save_this_day_or_all_logs_for_name_as_a_file", name=selected_child.name) }}</p>
+  <p class="field-hint" data-all-logs-count>{{ tn("reports_export.total_logs_for_child", all_logs_count) }}</p>
   <div class="export-actions">
     <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>{{ t("reports_export.download_summary_txt") }}</a>
     <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>{{ t("reports_export.export_day_csv") }}</a>
