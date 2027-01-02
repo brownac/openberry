@@ -37,12 +37,15 @@ const ensureIndicator = (): HTMLElement => {
       '<path d="M20.5 12a8.5 8.5 0 1 1-2.49-6.01"/>' +
       '<polyline points="20.5 3.5 20.5 8.5 15.5 8.5"/>' +
       "</svg>" +
-      '<span class="pull-refresh-label">Pull to refresh</span>';
+      '<span class="pull-refresh-label"></span>';
     document.body.appendChild(el);
     indicator = el;
   }
   indicatorLabel = indicator.querySelector<HTMLElement>(".pull-refresh-label");
   indicatorIcon = indicator.querySelector<SVGElement>(".pull-refresh-icon");
+  if (indicatorLabel && !indicatorLabel.textContent) {
+    indicatorLabel.textContent = t("ui.pull_to_refresh");
+  }
   return indicator;
 };
 
