@@ -3391,6 +3391,21 @@ pub fn build_insight_cards(
             hint: i18n::tr("domain.doses_logged_last_7_days"),
         });
     }
+    if tracking.vaccination {
+        let vacc_week = events
+            .iter()
+            .filter(|event| {
+                event.kind == "vaccination"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count() as f64;
+        cards.push(InsightCard {
+            label: i18n::tr("domain.vaccinations_day"),
+            value: format!("{:.1}", vacc_week / days as f64),
+            hint: i18n::tr("domain.vaccinations_logged_last_7_days"),
+        });
+    }
     cards.push(InsightCard {
         label: i18n::tr("domain.logs_this_week"),
         value: total_logs.to_string(),

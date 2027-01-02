@@ -928,6 +928,9 @@ msgstr "{doses} · last {ago}"
 msgid "domain.doses_logged_last_7_days"
 msgstr "Doses logged, last 7 days"
 
+msgid "domain.vaccinations_logged_last_7_days"
+msgstr "Vaccinations logged, last 7 days"
+
 msgid "domain.feed_reminder_interval_must_be_a_number_of_hours_for_example_2_5"
 msgstr "Feed reminder interval must be a number of hours (for example 2.5)."
 
@@ -1023,6 +1026,9 @@ msgstr "{meals} · last {ago}"
 
 msgid "domain.medicine_day"
 msgstr "Medicine / day"
+
+msgid "domain.vaccinations_day"
+msgstr "Vaccinations / day"
 
 msgid "domain.minutes_min"
 msgstr "{minutes} min"
