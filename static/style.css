@@ -1305,7 +1305,9 @@ button, input, select, textarea {
 }
 
 /* Stacked page cards on the reports pages (visit summary, export & share). */
-.content > .card + .card {
+.content > .card + .card,
+.content > .reports-grid + .card,
+.content > .insights-grid + .card {
   margin-top: var(--gap-section);
 }
 
@@ -2754,11 +2756,6 @@ input[type=radio]:focus-visible {
   }
 }
 /* ------------------------------------------------------------------ Timeline */
-.timeline-card,
-.week-card {
-  margin-bottom: var(--gap-section);
-}
-
 .legend {
   display: inline-flex;
   align-items: center;
@@ -3733,10 +3730,6 @@ button.tile .tile-plus {
   overflow-wrap: anywhere;
 }
 
-.review-actions-card {
-  margin-top: var(--gap-section);
-}
-
 .review-actions-card .field-hint {
   margin-top: var(--space-sm);
 }
@@ -3982,6 +3975,14 @@ button.tile .tile-plus {
 
 .insights-grid > :only-child {
   grid-column: 1 / -1;
+}
+
+.comparison-line {
+  margin: var(--space-sm) 0 var(--gap-section);
+}
+
+.summary-grid:has(+ .comparison-line) {
+  margin-bottom: 0;
 }
 
 @media (max-width: 1120px) {

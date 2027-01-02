@@ -1,10 +1,6 @@
 @use "../mixins" as m;
 
 /* ------------------------------------------------------------------ Timeline */
-.timeline-card,
-.week-card {
-  margin-bottom: var(--gap-section);
-}
 
 .legend {
   display: inline-flex;

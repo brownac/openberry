@@ -230,6 +230,14 @@
   grid-column: 1 / -1;
 }
 
+.comparison-line {
+  margin: var(--space-sm) 0 var(--gap-section);
+}
+
+.summary-grid:has(+ .comparison-line) {
+  margin-bottom: 0;
+}
+
 @include m.down(m.$wide) {
   .insights-grid {
     grid-template-columns: minmax(0, 1fr);
