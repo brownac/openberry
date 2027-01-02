@@ -48,6 +48,10 @@
   margin-top: var(--space-xs);
 }
 
+.export-actions + .field-hint {
+  margin-top: var(--space-sm);
+}
+
 @include m.down(m.$small) {
   .export-field,
   .export-field select,

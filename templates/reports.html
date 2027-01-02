@@ -14,12 +14,12 @@
 </div>
 <div class="date-nav">
   <div class="date-nav-controls">
-    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.previous_day") }}">‹</a>
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.previous_day") }}">‹</a>
     <span class="date-pill">{{ reports.date_label }}</span>
     {% if reports.next_disabled %}
     <span class="icon-btn is-disabled" aria-hidden="true">›</span>
     {% else %}
-    <a class="icon-btn" href="/reports?date={{ reports.next_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.next_day") }}">›</a>
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.next_day") }}">›</a>
     {% endif %}
   </div>
   <form class="date-jump" method="get" action="/reports" aria-label="{{ t("reports.jump_to_date") }}">
