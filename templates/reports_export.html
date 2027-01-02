@@ -58,6 +58,7 @@
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-message="{{ t("reports_export.insights_summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ t("common.insights") }}" data-share-url-origin="/insights">{{ t("reports_export.share_insights_summary") }}</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-link" data-copy-message="{{ t("reports_export.insights_link_copied") }}">{{ t("common.copy_link") }}</button>
     <a class="btn btn-secondary btn-small" href="/insights/summary.txt" download>{{ t("reports_export.download_summary_txt") }}</a>
+    <a class="btn btn-secondary btn-small" href="/insights/export.json" download>{{ t("reports_export.download_insights_json") }}</a>
   </div>
   <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
   <span id="insights-link" data-origin-path="/insights" hidden></span>

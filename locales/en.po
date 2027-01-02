@@ -3314,6 +3314,9 @@ msgstr "Day summary copied."
 msgid "reports_export.download"
 msgstr "Download"
 
+msgid "reports_export.download_insights_json"
+msgstr "Download insights (JSON)"
+
 msgid "reports_export.download_summary_txt"
 msgstr "Download summary (.txt)"
 
