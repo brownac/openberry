@@ -3367,6 +3367,12 @@ msgstr "Last 90 days CSV"
 msgid "reports_export.last_90_days_json"
 msgstr "Last 90 days JSON"
 
+msgid "reports_export.last_180_days_csv"
+msgstr "Last 180 days CSV"
+
+msgid "reports_export.last_180_days_json"
+msgstr "Last 180 days JSON"
+
 msgid "reports_export.last_365_days_csv"
 msgstr "Last 365 days CSV"
 
