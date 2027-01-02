@@ -59,6 +59,7 @@
     <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-link" data-copy-message="{{ t("reports_export.insights_link_copied") }}">{{ t("common.copy_link") }}</button>
     <a class="btn btn-secondary btn-small" href="/insights/summary.txt" download>{{ t("reports_export.download_summary_txt") }}</a>
     <a class="btn btn-secondary btn-small" href="/insights/export.json" download>{{ t("reports_export.download_insights_json") }}</a>
+    <a class="btn btn-secondary btn-small" href="/insights/export.csv" download>{{ t("reports_export.download_insights_csv") }}</a>
   </div>
   <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
   <span id="insights-link" data-origin-path="/insights" hidden></span>
