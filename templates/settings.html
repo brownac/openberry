@@ -343,30 +343,30 @@
     </section>
 
     <section class="card backup-card">
-          <div class="card-head">
-            <h2>{{ t("settings.full_family_backup") }}</h2>
-            <span>{{ t("settings.json_snapshot") }}</span>
-          </div>
-          <p>{{ t("settings.download_every_child_log_entry_and_family_setting_in_one_portable_4b4949") }}</p>
-          <div class="export-actions">
-            <a class="btn btn-secondary btn-small" href="/backup.json" download>{{ t("settings.download_full_backup") }}</a>
-          </div>
-          <p class="field-hint">{{ t("settings.this_backup_includes_children_logs_family_name_units_and_tracked_fc3e99") }}</p>
-          {% if settings.can_manage_family %}
-          <details class="backup-restore-details">
-            <summary>{{ t("settings.restore_from_a_backup") }}</summary>
-            <p class="field-hint">{{ t("settings.restoring_replaces_every_child_log_entry_and_family_setting_in_this_007ef5") }}</p>
-            <form method="post" action="/settings/backup/preview" enctype="multipart/form-data" class="inline-form">
-              <label>{{ t("settings.backup_file_json") }}
-                <input type="file" name="backup" accept="application/json,.json" required>
-              </label>
-              <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.review_backup") }}</button>
-            </form>
-          </details>
-          {% else %}
-          <p class="field-hint">{{ t("settings.only_a_family_owner_can_restore_a_backup") }}</p>
-          {% endif %}
-        </section>
+      <div class="card-head">
+        <h2>{{ t("settings.full_family_backup") }}</h2>
+        <span>{{ t("settings.json_snapshot") }}</span>
+      </div>
+      <p>{{ t("settings.download_every_child_log_entry_and_family_setting_in_one_portable_4b4949") }}</p>
+      <div class="export-actions">
+        <a class="btn btn-secondary btn-small" href="/backup.json" download>{{ t("settings.download_full_backup") }}</a>
+      </div>
+      <p class="field-hint">{{ t("settings.this_backup_includes_children_logs_family_name_units_and_tracked_fc3e99") }}</p>
+      {% if settings.can_manage_family %}
+      <details class="backup-restore-details">
+        <summary>{{ t("settings.restore_from_a_backup") }}</summary>
+        <p class="field-hint">{{ t("settings.restoring_replaces_every_child_log_entry_and_family_setting_in_this_007ef5") }}</p>
+        <form method="post" action="/settings/backup/preview" enctype="multipart/form-data" class="inline-form">
+          <label>{{ t("settings.backup_file_json") }}
+            <input type="file" name="backup" accept="application/json,.json" required>
+          </label>
+          <button type="submit" class="btn btn-small btn-secondary">{{ t("settings.review_backup") }}</button>
+        </form>
+      </details>
+      {% else %}
+      <p class="field-hint">{{ t("settings.only_a_family_owner_can_restore_a_backup") }}</p>
+      {% endif %}
+    </section>
 
     <section class="card export-card">
       <div class="card-head">
