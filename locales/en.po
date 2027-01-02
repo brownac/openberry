@@ -3239,6 +3239,29 @@ msgstr "Search notes, foods, medicine, caregiver..."
 msgid "reports.shown_of_total_entries"
 msgstr "{shown} of {total} entries"
 
+msgid "reports.search_all_days"
+msgstr "Search all days"
+
+msgid "reports.open_day_date"
+msgstr "Open {date}"
+
+msgid "reports.no_logs_match_your_search_across_all_days"
+msgstr "No logs match your search across all days."
+
+msgid "reports.no_logs_across_all_days"
+msgstr "No logs across all days yet."
+
+msgid "reports.shown_of_total_matches"
+msgstr "{shown} of {total} matches"
+
+msgid "reports.showing_first_matches"
+msgstr "Showing the first {shown} of {total} matches. Add a search term to narrow the results."
+
+msgid "reports.count_match"
+msgid_plural "reports.count_match_plural"
+msgstr[0] "{count} match"
+msgstr[1] "{count} matches"
+
 msgid "reports.sleep_goal_goal"
 msgstr "Sleep goal: {goal}"
 

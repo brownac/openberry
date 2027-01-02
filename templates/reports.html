@@ -14,12 +14,12 @@
 </div>
 <div class="date-nav">
   <div class="date-nav-controls">
-    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.previous_day") }}">‹</a>
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.search_all %}&all=1{% endif %}" aria-label="{{ t("reports.previous_day") }}">‹</a>
     <span class="date-pill">{{ reports.date_label }}</span>
     {% if reports.next_disabled %}
     <span class="icon-btn is-disabled" aria-hidden="true">›</span>
     {% else %}
-    <a class="icon-btn" href="/reports?date={{ reports.next_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.next_day") }}">›</a>
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.search_all %}&all=1{% endif %}" aria-label="{{ t("reports.next_day") }}">›</a>
     {% endif %}
   </div>
   <form class="date-jump" method="get" action="/reports" aria-label="{{ t("reports.jump_to_date") }}">
@@ -27,6 +27,7 @@
     <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
     {% if reports.query %}<input type="hidden" name="q" value="{{ reports.query }}">{% endif %}
     {% if reports.kind %}<input type="hidden" name="kind" value="{{ reports.kind }}">{% endif %}
+    {% if reports.search_all %}<input type="hidden" name="all" value="1">{% endif %}
     <button type="submit" class="btn btn-secondary btn-small">{{ t("reports.go") }}</button>
   </form>
   {% if not reports.is_today %}
@@ -207,7 +208,7 @@
   <section class="card logs-card">
     <div class="card-head">
       <h2>{{ t("reports.logs") }}</h2>
-      <span>{% if reports.query or reports.kind %}{{ t("reports.shown_of_total_entries", shown=reports.logs|length, total=reports.total_logs) }}{% else %}{{ tn("reports.count_entry", reports.logs|length) }}{% endif %}</span>
+      <span>{% if reports.search_all %}{% if reports.global_truncated %}{{ t("reports.shown_of_total_matches", shown=reports.global_results|length, total=reports.global_total) }}{% else %}{{ tn("reports.count_match", reports.global_total) }}{% endif %}{% elif reports.query or reports.kind %}{{ t("reports.shown_of_total_entries", shown=reports.logs|length, total=reports.total_logs) }}{% else %}{{ tn("reports.count_entry", reports.logs|length) }}{% endif %}</span>
     </div>
     <form class="log-search" method="get" action="/reports">
       <input type="hidden" name="date" value="{{ reports.date_value }}">
@@ -220,10 +221,37 @@
         <option value="{{ option.value }}"{% if reports.kind == option.value %} selected{% endif %}>{{ option.label }}</option>
         {% endfor %}
       </select>
+      <label class="push-check log-search-all"><input id="log-search-all" type="checkbox" name="all" value="1" {% if reports.search_all %}checked{% endif %}> <span>{{ t("reports.search_all_days") }}</span></label>
       <button type="submit" class="btn btn-small btn-secondary">{{ t("reports.search") }}</button>
       {% if reports.query or reports.kind %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">{{ t("reports.clear") }}</a>{% endif %}
     </form>
-    {% if reports.logs %}
+    {% if reports.search_all %}
+    {% if reports.global_results %}
+    <ul class="log-list global-search-results">
+      {% for result in reports.global_results %}
+      <li class="log-row" id="log-{{ result.log.id }}">
+        <span class="log-badge badge-{{ result.log.kind }}" aria-hidden="true"><svg><use href="/static/icons.svg#i-{{ result.log.kind }}"></use></svg></span>
+        <div class="log-copy">
+          <strong>{{ result.log.title }}</strong>
+          <span>{{ result.log.summary }}</span>
+          <small><a class="text-link search-result-date" href="{{ result.day_url }}" title="{{ t("reports.open_day_date", date=result.date_label) }}">{{ result.date_label }}</a> · {{ result.log.when_label }}{% if result.log.age_at %} · {{ t("common.age_old", age=result.log.age_at) }}{% endif %} · {{ result.log.caregiver }}</small>
+          {% if result.log.note %}<p>{{ result.log.note }}</p>{% endif %}
+          {% if result.log.photo_id %}
+          <a class="attachment-link" href="/attachments/{{ result.log.photo_id }}/photo" target="_blank" rel="noopener">
+            <img src="/attachments/{{ result.log.photo_id }}/photo" alt="{{ t("common.photo_attachment") }}" class="attachment-thumb" loading="lazy">
+          </a>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if reports.global_truncated %}<p class="field-hint">{{ t("reports.showing_first_matches", shown=reports.global_results|length, total=reports.global_total) }}</p>{% endif %}
+    {% elif reports.kind or reports.query %}
+    <p class="empty-note">{{ t("reports.no_logs_match_your_search_across_all_days") }}</p>
+    {% else %}
+    <p class="empty-note">{{ t("reports.no_logs_across_all_days") }}</p>
+    {% endif %}
+    {% elif reports.logs %}
     <ul class="log-list">
       {% for event in reports.logs %}
       <li class="log-row" id="log-{{ event.id }}">

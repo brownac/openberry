@@ -28,6 +28,7 @@ pub(super) struct ReportQuery {
     date: Option<String>,
     q: Option<String>,
     kind: Option<String>,
+    all: Option<String>,
     print: Option<String>,
     days: Option<String>,
     // Visit range params (used by the export page's visit section).
@@ -42,6 +43,14 @@ pub(super) struct ReportQuery {
 pub(crate) struct ReportKindOption {
     pub(crate) value: String,
     pub(crate) label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct GlobalSearchResult {
+    pub(crate) log: EventView,
+    pub(crate) date_label: String,
+    pub(crate) day_url: String,
+    pub(crate) date_value: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -67,6 +76,10 @@ pub(crate) struct ReportsView {
     pub(crate) kind: String,
     pub(crate) kind_encoded: String,
     pub(crate) kind_options: Vec<ReportKindOption>,
+    pub(crate) search_all: bool,
+    pub(crate) global_results: Vec<GlobalSearchResult>,
+    pub(crate) global_total: usize,
+    pub(crate) global_truncated: bool,
     pub(crate) return_path: String,
     pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
@@ -650,6 +663,10 @@ pub(crate) async fn build_reports_view(
         kind: String::new(),
         kind_encoded: String::new(),
         kind_options,
+        search_all: false,
+        global_results: Vec::new(),
+        global_total: 0,
+        global_truncated: false,
         return_path: format!("/reports?date={}", selected_date.format("%Y-%m-%d")),
         return_path_encoded: url::form_urlencoded::byte_serialize(
             format!("/reports?date={}", selected_date.format("%Y-%m-%d")).as_bytes(),
@@ -702,6 +719,7 @@ pub(super) async fn reports_page(
         query.date.as_deref(),
         query.q.as_deref(),
         query.kind.as_deref(),
+        query.all.as_deref(),
         query.print.as_deref(),
     )
     .await
@@ -757,6 +775,124 @@ fn log_matches_query(log: &EventView, query: &str) -> bool {
             &log.kind,
         ],
     )
+}
+
+#[cfg(test)]
+mod global_search_tests {
+    use super::*;
+
+    fn sample_event(id: i64, kind: &str, started_at: i64, note: &str) -> Event {
+        Event {
+            id,
+            family_id: 1,
+            child_id: 10,
+            kind: kind.to_string(),
+            started_at,
+            ended_at: None,
+            left_minutes: None,
+            right_minutes: None,
+            amount_ml: Some(120),
+            duration_minutes: None,
+            label: None,
+            dose: None,
+            subtype: None,
+            note: Some(note.to_string()),
+            weight_g: None,
+            height_mm: None,
+            head_mm: None,
+            temperature_c: None,
+            created_by: 1,
+            created_at: started_at,
+            created_by_name: "Caregiver".to_string(),
+        }
+    }
+
+    #[test]
+    fn global_search_limit_is_positive() {
+        assert!(GLOBAL_SEARCH_LIMIT >= 50);
+    }
+
+    #[test]
+    fn global_search_matches_events_across_dates_and_orders_newest_first() {
+        let now = 1_700_000_000i64;
+        let events = vec![
+            sample_event(1, "bottle", now - 2 * 86400, "rash"),
+            sample_event(2, "bottle", now - 3600, "tylenol"),
+            sample_event(3, "diaper", now - 60, "rash cream"),
+        ];
+        let tracking = TrackingFlags::from_kinds(&["bottle".to_string(), "diaper".to_string()]);
+        let metric = false;
+        let birth = "2025-01-15";
+        let mut matched = Vec::new();
+        for event in events.iter().filter(|event| tracking.contains(&event.kind) && event.started_at <= now) {
+            let view = event_view(event, 0, now, metric, Some(birth), None);
+            if log_matches_query(&view, "rash") {
+                matched.push(event.id);
+            }
+        }
+        matched.sort_by(|a, b| b.cmp(a));
+        assert_eq!(matched, vec![3, 1]);
+    }
+}
+
+/// Maximum number of cross-day search results returned to the page. The
+/// total match count is still reported so caregivers know when results are
+/// truncated.
+pub(crate) const GLOBAL_SEARCH_LIMIT: usize = 100;
+
+async fn build_global_search_results(
+    conn: &Connection,
+    user: &CurrentUser,
+    child: &Child,
+    offset: i32,
+    now: i64,
+    query: &str,
+    kind: &str,
+) -> Result<(Vec<GlobalSearchResult>, usize), AppError> {
+    let metric = user.is_metric();
+    let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+    let day_start_hour = user.day_start_hour();
+    let mut events: Vec<Event> = db::events_for_child(conn, user.family_id, child.id)
+        .await?
+        .into_iter()
+        .filter(|event| tracking.contains(&event.kind) && event.started_at <= now)
+        .collect();
+    if !kind.is_empty() {
+        events.retain(|event| event.kind == kind);
+    }
+    events.sort_by(|left, right| {
+        right
+            .started_at
+            .cmp(&left.started_at)
+            .then(right.id.cmp(&left.id))
+    });
+    let mut matched: Vec<(Event, EventView)> = Vec::new();
+    for event in events {
+        let view = event_view(&event, offset, now, metric, Some(&child.birth_date), None);
+        if query.is_empty() || log_matches_query(&view, query) {
+            matched.push((event, view));
+        }
+    }
+    let total = matched.len();
+    matched.truncate(GLOBAL_SEARCH_LIMIT);
+    let ids: Vec<i64> = matched.iter().map(|(_, view)| view.id).collect();
+    let photo_map = db::attachment_photo_ids_for_events(conn, user.family_id, &ids)
+        .await
+        .unwrap_or_default();
+    let results = matched
+        .into_iter()
+        .map(|(event, mut view)| {
+            view.photo_id = photo_map.get(&event.id).copied();
+            let date = logical_local_date(event.started_at, offset, day_start_hour);
+            GlobalSearchResult {
+                log: view,
+                date_label: format_date_long(date),
+                day_url: format!("/reports?date={}", date.format("%Y-%m-%d")),
+                date_value: date.format("%Y-%m-%d").to_string(),
+            }
+        })
+        .collect();
+    Ok((results, total))
 }
 
 fn normalize_kind_filter(raw: Option<&str>) -> String {
@@ -817,6 +953,7 @@ async fn render_reports_page(
     date_raw: Option<&str>,
     query_raw: Option<&str>,
     kind_raw: Option<&str>,
+    all_raw: Option<&str>,
     print_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
@@ -835,9 +972,20 @@ async fn render_reports_page(
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
     let query = query_raw.unwrap_or("").trim().to_string();
     let kind = normalize_kind_filter(kind_raw);
+    let search_all = matches!(all_raw, Some("1") | Some("true") | Some("on"));
     let mut reports = match selected.as_ref() {
         Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
         None => None,
+    };
+    let global_results = if search_all {
+        match selected.as_ref() {
+            Some(child) => Some(
+                build_global_search_results(&conn, user, child, offset, now, &query, &kind).await?,
+            ),
+            None => None,
+        }
+    } else {
+        None
     };
     if let Some(view) = reports.as_mut() {
         if !kind.is_empty() {
@@ -863,12 +1011,21 @@ async fn render_reports_page(
             return_path.push_str("&kind=");
             return_path.push_str(&kind_encoded);
         }
+        if search_all {
+            return_path.push_str("&all=1");
+        }
         view.return_path = return_path.clone();
         view.return_path_encoded = url::form_urlencoded::byte_serialize(return_path.as_bytes()).collect();
         view.query_encoded = query_encoded;
         view.query = query;
         view.kind_encoded = kind_encoded;
         view.kind = kind;
+        view.search_all = search_all;
+        if let Some((results, total)) = global_results {
+            view.global_truncated = total > results.len();
+            view.global_total = total;
+            view.global_results = results;
+        }
     }
     let print_requested = matches!(print_raw, Some("1") | Some("true"));
     let ctx = context! {
