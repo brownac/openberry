@@ -23,4 +23,16 @@ test('action query param opens the matching log dialog and is cleaned from the U
   // The dialog can be closed normally.
   await page.locator('#log-bottle').getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('#log-bottle')).not.toHaveAttribute('open', '');
+
+  // SPA navigation to an action deep link should also open the dialog.
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/app?action=diaper';
+    link.id = 'test-deeplink';
+    link.textContent = 'deeplink';
+    document.body.appendChild(link);
+  });
+  await page.locator('#test-deeplink').click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.locator('#log-diaper')).toHaveAttribute('open', '');
 });

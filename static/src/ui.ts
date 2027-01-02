@@ -376,7 +376,7 @@ const openDialogById = (id: string): void => {
   }
 };
 
-const applyActionDeepLink = (): void => {
+export const applyActionDeepLink = (): void => {
   if (window.location.pathname !== "/app") return;
   const params = new URLSearchParams(window.location.search);
   const action = (params.get("action") || "").trim().toLowerCase();
