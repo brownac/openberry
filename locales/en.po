@@ -4492,6 +4492,53 @@ msgstr "Daily recap time"
 msgid "push.invalid_daily_recap_time"
 msgstr "Choose a valid daily recap time."
 
+msgid "notifications.weekly_digest"
+msgstr "Weekly digest"
+
+msgid "notifications.weekly_digest_hint"
+msgstr "Send one weekly summary for each child with logged activity. It respects quiet hours and opens Insights when tapped."
+
+msgid "notifications.send_weekly_digest"
+msgstr "Send weekly digest"
+
+msgid "notifications.weekly_digest_day"
+msgstr "Digest day"
+
+msgid "notifications.weekly_digest_time"
+msgstr "Digest time"
+
+msgid "push.invalid_weekly_digest_day"
+msgstr "Choose a valid digest day."
+
+msgid "push.invalid_weekly_digest_time"
+msgstr "Choose a valid digest time."
+
+msgid "reminders.digest_sleep"
+msgstr "Sleep {duration} total ({avg}/day average)"
+
+msgid "reminders.digest_feeds"
+msgid_plural "reminders.digest_feeds_plural"
+msgstr[0] "{count} feed"
+msgstr[1] "{count} feeds"
+
+msgid "reminders.digest_diapers"
+msgid_plural "reminders.digest_diapers_plural"
+msgstr[0] "{count} diaper"
+msgstr[1] "{count} diapers"
+
+msgid "reminders.digest_milestones"
+msgid_plural "reminders.digest_milestones_plural"
+msgstr[0] "{count} milestone"
+msgstr[1] "{count} milestones"
+
+msgid "reminders.digest_growth"
+msgid_plural "reminders.digest_growth_plural"
+msgstr[0] "{count} growth measurement"
+msgstr[1] "{count} growth measurements"
+
+msgid "reminders.weekly_digest_body"
+msgstr "This week: {summary}"
+
 msgid "reminders.recap_sleep"
 msgstr "Sleep {duration} ({count})"
 

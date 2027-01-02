@@ -48,6 +48,7 @@ pub(super) struct PushSettingsView {
     pub quiet_start_label: String,
     pub quiet_end_label: String,
     pub daily_recap_time_label: String,
+    pub weekly_digest_time_label: String,
     pub devices: Vec<PushDeviceView>,
     pub rules: Vec<PushRuleView>,
 }
@@ -140,6 +141,8 @@ pub(super) async fn settings_view(
     let quiet_end_label = quiet_label(prefs.quiet_end_minutes);
     let recap_minutes = prefs.daily_recap_time_minutes.clamp(0, 23 * 60 + 59);
     let daily_recap_time_label = format!("{:02}:{:02}", recap_minutes / 60, recap_minutes % 60);
+    let digest_minutes = prefs.weekly_digest_time_minutes.clamp(0, 23 * 60 + 59);
+    let weekly_digest_time_label = format!("{:02}:{:02}", digest_minutes / 60, digest_minutes % 60);
     Ok(PushSettingsView {
         configured,
         vapid_public_key,
@@ -149,6 +152,7 @@ pub(super) async fn settings_view(
         quiet_start_label,
         quiet_end_label,
         daily_recap_time_label,
+        weekly_digest_time_label,
         devices,
         rules,
     })
@@ -157,6 +161,12 @@ pub(super) async fn settings_view(
 #[derive(Clone, Debug, Serialize)]
 pub(super) struct ReminderIntervalView {
     pub minutes: i64,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct WeekdayOption {
+    pub value: i64,
     pub label: String,
 }
 
@@ -280,6 +290,21 @@ async fn render_notifications_page(
             label: i18n::trn("push.1_hour", hours),
         })
         .collect::<Vec<_>>();
+    let weekdays = [
+        (0, "time.sunday"),
+        (1, "time.monday"),
+        (2, "time.tuesday"),
+        (3, "time.wednesday"),
+        (4, "time.thursday"),
+        (5, "time.friday"),
+        (6, "time.saturday"),
+    ]
+    .into_iter()
+    .map(|(value, key)| WeekdayOption {
+        value,
+        label: i18n::tr(key),
+    })
+    .collect::<Vec<_>>();
     let ctx = context! {
         title => "common.notifications",
         active_nav => "notifications",
@@ -289,6 +314,7 @@ async fn render_notifications_page(
         push => Serde(push_view),
         reminders => Serde(reminder_settings),
         reminder_intervals => Serde(reminder_intervals),
+        weekdays => Serde(weekdays),
         can_write => user.can_write(),
         recent => Serde(recent),
     };
@@ -374,7 +400,17 @@ pub(super) struct PreferencesRequest {
     #[serde(default)]
     daily_recap_time: Option<String>,
     #[serde(default)]
+    weekly_digest_enabled: bool,
+    #[serde(default = "default_weekly_digest_day")]
+    weekly_digest_day: i64,
+    #[serde(default)]
+    weekly_digest_time: Option<String>,
+    #[serde(default)]
     rules: Vec<RuleInput>,
+}
+
+fn default_weekly_digest_day() -> i64 {
+    1
 }
 
 #[derive(Debug, Deserialize)]
@@ -579,6 +615,24 @@ pub(super) async fn update_preferences(
             }
         },
     };
+    if !(0..=6).contains(&body.weekly_digest_day) {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            &i18n::tr("push.invalid_weekly_digest_day"),
+        );
+    }
+    let weekly_digest_time_minutes = match body.weekly_digest_time.as_deref().map(str::trim) {
+        None | Some("") => 9 * 60,
+        Some(value) => match parse_hhmm(value) {
+            Some(minutes) => minutes,
+            None => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    &i18n::tr("push.invalid_weekly_digest_time"),
+                )
+            }
+        },
+    };
 
     let conn = match state.db.conn() {
         Ok(conn) => conn,
@@ -659,6 +713,9 @@ pub(super) async fn update_preferences(
             .unwrap_or(current.tz_offset_minutes),
         daily_recap_enabled: body.daily_recap_enabled,
         daily_recap_time_minutes,
+        weekly_digest_enabled: body.weekly_digest_enabled,
+        weekly_digest_day: body.weekly_digest_day,
+        weekly_digest_time_minutes,
     };
     match push::update_subscription_preferences(&conn, current.id, &prefs, &rules).await {
         Ok(subscription) => json_ok(subscription),
