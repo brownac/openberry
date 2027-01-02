@@ -1382,7 +1382,7 @@ msgid "events.logged_activity"
 msgstr "Activity logged."
 
 msgid "events.logged_bottle"
-msgstr "Bottle logged."
+msgstr "Bottle saved."
 
 msgid "events.logged_default"
 msgstr "Saved."
