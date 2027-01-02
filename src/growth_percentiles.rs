@@ -61,6 +61,65 @@ impl Percentile {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EstimateBand {
+    Below5,
+    Between5And50,
+    Between50And95,
+    Above95,
+}
+
+/// Approximate percentile for one measurement. The value is interpolated
+/// between the 5th, 50th and 95th reference points, so it is a rough estimate
+/// only and should be labelled as approximate in the UI.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Estimate {
+    pub percentile: f64,
+    pub band: EstimateBand,
+}
+
+/// Approximate age in months between `birth` and `at`.
+pub fn age_months_at(birth: chrono::NaiveDate, at: chrono::NaiveDate) -> f64 {
+    (at - birth).num_days() as f64 / 30.4375
+}
+
+/// Estimates the WHO percentile for a value of `metric` ("weight", "height"
+/// or "head") for a child of `sex` at `age_months`. Returns `None` when the
+/// table or age is outside the 0-24 months reference range.
+pub fn estimate(metric: &str, sex: &str, age_months: f64, value: f64) -> Option<Estimate> {
+    let table = table(metric, sex)?;
+    if !age_months.is_finite() || !value.is_finite() {
+        return None;
+    }
+    let p5 = table.value(Percentile::P5, age_months)?;
+    let p50 = table.value(Percentile::P50, age_months)?;
+    let p95 = table.value(Percentile::P95, age_months)?;
+    if p50 <= p5 || p95 <= p50 {
+        return None;
+    }
+    if value <= p5 {
+        Some(Estimate {
+            percentile: 5.0,
+            band: EstimateBand::Below5,
+        })
+    } else if value <= p50 {
+        Some(Estimate {
+            percentile: 5.0 + (value - p5) / (p50 - p5) * 45.0,
+            band: EstimateBand::Between5And50,
+        })
+    } else if value <= p95 {
+        Some(Estimate {
+            percentile: 50.0 + (value - p50) / (p95 - p50) * 45.0,
+            band: EstimateBand::Between50And95,
+        })
+    } else {
+        Some(Estimate {
+            percentile: 95.0,
+            band: EstimateBand::Above95,
+        })
+    }
+}
+
 /// Returns the percentile reference table for a metric and sex.
 /// `metric` is "weight", "height" or "head"; `sex` is "male" or "female".
 pub fn table(metric: &str, sex: &str) -> Option<&'static PercentileTable> {
@@ -133,6 +192,37 @@ mod tests {
         assert!(boys.value(Percentile::P50, -0.1).is_none());
         assert!(table("weight", "other").is_none());
         assert!(table("bmi", "male").is_none());
+    }
+
+    #[test]
+    fn estimate_interpolates_and_marks_open_bands() {
+        let boys = table("weight", "male").expect("table");
+        let p5 = boys.value(Percentile::P5, 6.0).unwrap();
+        let p50 = boys.value(Percentile::P50, 6.0).unwrap();
+        let p95 = boys.value(Percentile::P95, 6.0).unwrap();
+        let below = estimate("weight", "male", 6.0, p5 - 0.5).unwrap();
+        assert_eq!(below.band, EstimateBand::Below5);
+        let mid = estimate("weight", "male", 6.0, p50).unwrap();
+        assert_eq!(mid.band, EstimateBand::Between5And50);
+        assert!((mid.percentile - 50.0).abs() < 0.01);
+        let above_mid = estimate("weight", "male", 6.0, (p50 + p95) / 2.0).unwrap();
+        assert_eq!(above_mid.band, EstimateBand::Between50And95);
+        assert!((above_mid.percentile - 72.5).abs() < 1.0);
+        let high = estimate("weight", "male", 6.0, p95 + 0.5).unwrap();
+        assert_eq!(high.band, EstimateBand::Above95);
+        assert!(estimate("weight", "male", 25.0, p50).is_none());
+        assert!(estimate("bmi", "male", 6.0, p50).is_none());
+        assert!(estimate("weight", "other", 6.0, p50).is_none());
+    }
+
+    #[test]
+    fn age_months_handles_birth_and_later_dates() {
+        use chrono::NaiveDate;
+        let birth = NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
+        let at = NaiveDate::from_ymd_opt(2025, 4, 15).unwrap();
+        let months = age_months_at(birth, at);
+        assert!(months > 2.8 && months < 3.1, "{months}");
+        assert!(age_months_at(birth, birth) == 0.0);
     }
 
     #[test]

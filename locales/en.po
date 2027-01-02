@@ -1495,6 +1495,27 @@ msgstr "Height"
 msgid "growth.source_note"
 msgstr "WHO Child Growth Standards (0-24 months), via CDC percentile tables. Informational only, not medical advice."
 
+msgid "growth.percentile_below_5"
+msgstr "below the 5th percentile"
+
+msgid "growth.percentile_above_95"
+msgstr "above the 95th percentile"
+
+msgid "growth.percentile_approx"
+msgstr "about the {percentile}th percentile"
+
+msgid "growth.visit_percentile_note"
+msgstr "WHO growth percentiles are approximate for ages 0-24 months. Informational only, not medical advice."
+
+msgid "growth.visit_percentile_hint_set_sex"
+msgstr "Set the child's sex in Settings to show WHO growth percentiles."
+
+msgid "growth.visit_percentile_hint_set_birth_date"
+msgstr "Set the child's birth date in Settings to show WHO growth percentiles."
+
+msgid "growth.visit_percentile_hint_age_range"
+msgstr "WHO growth percentiles cover ages 0-24 months; these measurements fall outside that range."
+
 msgid "growth.weight"
 msgstr "Weight"
 
@@ -4533,6 +4554,9 @@ msgstr "Vaccinations: {count}{names}"
 
 msgid "reports_visit.vaccinations_logged"
 msgstr "vaccinations logged"
+
+msgid "reports_visit.growth_percentile_line"
+msgstr "{label}: {value} ({percentile})"
 
 msgid "settings.tracker_vaccination_description"
 msgstr "Log vaccinations with name, date, and notes."
