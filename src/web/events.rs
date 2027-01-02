@@ -642,12 +642,25 @@ pub(super) async fn create_event(
 
     new_event.client_key = sanitize_client_key(form.client_key.as_deref());
     // Replays from the offline queue carry the same client_key. Return the
-    // original event instead of creating a duplicate.
+    // original event instead of creating a duplicate. Only reuse an existing
+    // row when it belongs to the selected child; a family-scoped client_key
+    // collision must not attach side effects to another child's event.
     let mut inserted = false;
     let mut existing_id = None;
     if let Some(key) = new_event.client_key.as_deref() {
         match db::find_event_by_client_key(&conn, user.family_id, key).await {
-            Ok(found) => existing_id = found,
+            Ok(Some(id)) => match db::get_event(&conn, user.family_id, id).await {
+                Ok(Some(existing_event)) if existing_event.child_id == child.id => {
+                    existing_id = Some(id);
+                }
+                Ok(Some(_)) => {
+                    return AppError::BadRequest(i18n::tr("events.this_log_was_already_saved_for_a_different_child"))
+                        .into_response();
+                }
+                Ok(None) => {}
+                Err(err) => return AppError::from(err).into_response(),
+            },
+            Ok(None) => {}
             Err(err) => return AppError::from(err).into_response(),
         }
     }
@@ -662,7 +675,16 @@ pub(super) async fn create_event(
             Err(err) => {
                 if let Some(key) = new_event.client_key.as_deref() {
                     match db::find_event_by_client_key(&conn, user.family_id, key).await {
-                        Ok(Some(id)) => id,
+                        Ok(Some(id)) => match db::get_event(&conn, user.family_id, id).await {
+                            Ok(Some(existing_event)) if existing_event.child_id == child.id => id,
+                            Ok(Some(_)) => {
+                                return AppError::BadRequest(
+                                    i18n::tr("events.this_log_was_already_saved_for_a_different_child"),
+                                )
+                                .into_response();
+                            }
+                            _ => return AppError::from(err).into_response(),
+                        },
                         _ => return AppError::from(err).into_response(),
                     }
                 } else {
