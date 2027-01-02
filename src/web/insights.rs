@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
+use super::reports::{bottle_breakdown_for_events, BottleBreakdownRow};
 use super::AppState;
 use crate::i18n;
 use crate::auth::{self, CurrentUser};
@@ -48,6 +49,7 @@ fn build_insights_summary_text(
     week_sleep_avg: &str,
     week_sleep_longest: &str,
     sleep_goal_line: &str,
+    bottle_breakdown: &[BottleBreakdownRow],
     comparison: &[WeekComparisonItem],
 ) -> String {
     let mut lines = Vec::new();
@@ -86,6 +88,11 @@ fn build_insights_summary_text(
             &[("goal", sleep_goal_line.to_string())],
         ));
     }
+    if !bottle_breakdown.is_empty() {
+        for row in bottle_breakdown {
+            lines.push(row.text.clone());
+        }
+    }
     if !comparison.is_empty() {
         let parts: Vec<String> = comparison
             .iter()
@@ -112,6 +119,7 @@ pub(crate) struct InsightsView {
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) week_comparison: Vec<WeekComparisonItem>,
     pub(crate) guidance: Guidance,
     pub(crate) milestones: Vec<EventView>,
@@ -325,6 +333,12 @@ pub(crate) async fn build_insights_view(
         String::new()
     };
 
+    let bottle_breakdown = if tracking.bottle {
+        bottle_breakdown_for_events(&events_for_cards, metric)
+    } else {
+        Vec::new()
+    };
+
     let age_label = domain::age_label(&child.birth_date, today);
     let summary_text = build_insights_summary_text(
         &child.name,
@@ -335,6 +349,7 @@ pub(crate) async fn build_insights_view(
         &week_sleep_avg,
         &week_sleep_longest,
         &sleep_goal_line,
+        &bottle_breakdown,
         &week_comparison,
     );
 
@@ -346,6 +361,7 @@ pub(crate) async fn build_insights_view(
         week,
         week_sleep_total,
         week_sleep_avg,
+        bottle_breakdown,
         week_comparison,
         guidance,
         milestones,
@@ -657,6 +673,7 @@ mod tests {
             "3h 20m",
             "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
             &[],
+            &[],
         );
         assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
         assert!(text.contains("🛌 Longest stretch: 3h 20m"));
@@ -664,7 +681,7 @@ mod tests {
             "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
         ));
 
-        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "0m", "", &[]);
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "0m", "", &[], &[]);
         assert!(!no_goal.contains("Sleep goal"));
     }
 
@@ -681,6 +698,7 @@ mod tests {
             "",
             "Day sleep 2h of 3h goal",
             &[],
+            &[],
         );
         assert!(!text.contains("Sleep goal"));
         assert!(!text.contains("Sleep week"));
@@ -693,10 +711,34 @@ mod tests {
             WeekComparisonItem { label: "Sleep avg/day".to_string(), value: "+30m".to_string(), direction: "up".to_string() },
             WeekComparisonItem { label: "Feeds".to_string(), value: "-2".to_string(), direction: "down".to_string() },
         ];
-        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "3h", "", &comparison);
+        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "3h", "", &[], &comparison);
         assert!(text.contains("Sleep avg/day +30m"));
         assert!(text.contains("Feeds -2"));
         assert!(text.contains("Vs previous 7 days"));
+    }
+
+    #[test]
+    fn insights_summary_includes_bottle_breakdown_lines() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let breakdown = vec![BottleBreakdownRow {
+            label: "Formula".to_string(),
+            count: 3,
+            volume: "12 oz".to_string(),
+            text: "  - Formula: 3 (12 oz)".to_string(),
+        }];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            false,
+            "",
+            "",
+            "",
+            "",
+            &breakdown,
+            &[],
+        );
+        assert!(text.contains("  - Formula: 3 (12 oz)"));
     }
 
     #[test]
