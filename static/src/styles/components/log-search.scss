@@ -26,3 +26,11 @@
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
 }
+
+.log-search .log-search-all {
+  align-items: center;
+  gap: var(--space-xxs);
+  flex: 0 0 auto;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
