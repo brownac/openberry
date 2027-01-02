@@ -14,17 +14,19 @@
 </div>
 <div class="date-nav">
   <div class="date-nav-controls">
-    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}" aria-label="{{ t("reports.previous_day") }}">‹</a>
+    <a class="icon-btn" href="/reports?date={{ reports.prev_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.previous_day") }}">‹</a>
     <span class="date-pill">{{ reports.date_label }}</span>
     {% if reports.next_disabled %}
     <span class="icon-btn is-disabled" aria-hidden="true">›</span>
     {% else %}
-    <a class="icon-btn" href="/reports?date={{ reports.next_date }}" aria-label="{{ t("reports.next_day") }}">›</a>
+    <a class="icon-btn" href="/reports?date={{ reports.next_date }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" aria-label="{{ t("reports.next_day") }}">›</a>
     {% endif %}
   </div>
   <form class="date-jump" method="get" action="/reports" aria-label="{{ t("reports.jump_to_date") }}">
     <label class="sr-only" for="reports-date">{{ t("reports.jump_to_date") }}</label>
     <input id="reports-date" class="date-input" type="date" name="date" value="{{ reports.date_value }}" max="{{ today_date }}">
+    {% if reports.query %}<input type="hidden" name="q" value="{{ reports.query }}">{% endif %}
+    {% if reports.kind %}<input type="hidden" name="kind" value="{{ reports.kind }}">{% endif %}
     <button type="submit" class="btn btn-secondary btn-small">{{ t("reports.go") }}</button>
   </form>
   {% if not reports.is_today %}
@@ -198,14 +200,21 @@
   <section class="card logs-card">
     <div class="card-head">
       <h2>{{ t("reports.logs") }}</h2>
-      <span>{% if reports.query %}{{ t("reports.shown_of_total_entries", shown=reports.logs|length, total=reports.total_logs) }}{% else %}{{ tn("reports.count_entry", reports.logs|length) }}{% endif %}</span>
+      <span>{% if reports.query or reports.kind %}{{ t("reports.shown_of_total_entries", shown=reports.logs|length, total=reports.total_logs) }}{% else %}{{ tn("reports.count_entry", reports.logs|length) }}{% endif %}</span>
     </div>
     <form class="log-search" method="get" action="/reports">
       <input type="hidden" name="date" value="{{ reports.date_value }}">
       <label class="sr-only" for="log-search">{{ t("reports.search_logs") }}</label>
       <input id="log-search" type="search" name="q" value="{{ reports.query }}" maxlength="100" placeholder="{{ t("reports.search_notes_foods_medicine_caregiver") }}">
+      <label class="sr-only" for="log-kind">{{ t("reports.filter_by_type") }}</label>
+      <select id="log-kind" name="kind" class="log-kind-filter">
+        <option value="">{{ t("reports.all_types") }}</option>
+        {% for option in reports.kind_options %}
+        <option value="{{ option.value }}"{% if reports.kind == option.value %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
       <button type="submit" class="btn btn-small btn-secondary">{{ t("reports.search") }}</button>
-      {% if reports.query %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">{{ t("reports.clear") }}</a>{% endif %}
+      {% if reports.query or reports.kind %}<a class="btn btn-small btn-ghost" href="/reports?date={{ reports.date_value }}">{{ t("reports.clear") }}</a>{% endif %}
     </form>
     {% if reports.logs %}
     <ul class="log-list">
@@ -225,11 +234,11 @@
         </div>
         {% if can_write %}
         <div class="log-actions">
-          <form method="post" action="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}">
+          <form method="post" action="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/duplicate?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}">
             <button type="submit" class="icon-btn" aria-label="{{ t("common.log_title_again", title=event.title) }}"><svg><use href="/static/icons.svg#i-repeat"></use></svg></button>
           </form>
           <button type="button" class="icon-btn" hx-get="/events/{{ event.id }}/edit?next={{ reports.return_path_encoded }}" hx-target="#edit-dialog" hx-swap="innerHTML" aria-label="{{ t("common.edit_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-edit"></use></svg></button>
-          <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}" hx-target="closest .log-row" hx-swap="outerHTML">
+          <form data-delete-log-form method="post" action="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" hx-post="/events/{{ event.id }}/delete?mode=reports&date={{ reports.date_value }}{% if reports.query %}&q={{ reports.query_encoded }}{% endif %}{% if reports.kind %}&kind={{ reports.kind_encoded }}{% endif %}" hx-target="closest .log-row" hx-swap="outerHTML">
             <button type="submit" class="icon-btn" aria-label="{{ t("common.delete_title_log", title=event.title) }}"><svg><use href="/static/icons.svg#i-trash"></use></svg></button>
           </form>
         </div>
@@ -237,6 +246,8 @@
       </li>
       {% endfor %}
     </ul>
+    {% elif reports.kind %}
+    <p class="empty-note">{{ t("reports.no_logs_match_your_filters_on_this_day") }}</p>
     {% elif reports.query %}
     <p class="empty-note">{{ t("reports.no_logs_match_your_search_on_this_day") }}</p>
     {% else %}

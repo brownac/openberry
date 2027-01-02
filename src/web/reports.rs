@@ -27,12 +27,19 @@ use crate::domain::{
 pub(super) struct ReportQuery {
     date: Option<String>,
     q: Option<String>,
+    kind: Option<String>,
     print: Option<String>,
     days: Option<String>,
     // Visit range params (used by the export page's visit section).
     range: Option<String>,
     start: Option<String>,
     end: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ReportKindOption {
+    pub(crate) value: String,
+    pub(crate) label: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -54,6 +61,9 @@ pub(crate) struct ReportsView {
     pub(crate) total_logs: usize,
     pub(crate) query: String,
     pub(crate) query_encoded: String,
+    pub(crate) kind: String,
+    pub(crate) kind_encoded: String,
+    pub(crate) kind_options: Vec<ReportKindOption>,
     pub(crate) return_path: String,
     pub(crate) return_path_encoded: String,
     pub(crate) week: Vec<DayBar>,
@@ -567,6 +577,7 @@ pub(crate) async fn build_reports_view(
             ],
         )
     };
+    let kind_options = report_kind_options(&logs);
     Ok(ReportsView {
         date_value: selected_date.format("%Y-%m-%d").to_string(),
         date_label,
@@ -590,6 +601,9 @@ pub(crate) async fn build_reports_view(
         total_logs,
         query: String::new(),
         query_encoded: String::new(),
+        kind: String::new(),
+        kind_encoded: String::new(),
+        kind_options,
         return_path: format!("/reports?date={}", selected_date.format("%Y-%m-%d")),
         return_path_encoded: url::form_urlencoded::byte_serialize(
             format!("/reports?date={}", selected_date.format("%Y-%m-%d")).as_bytes(),
@@ -640,6 +654,7 @@ pub(super) async fn reports_page(
         &headers,
         query.date.as_deref(),
         query.q.as_deref(),
+        query.kind.as_deref(),
         query.print.as_deref(),
     )
     .await
@@ -697,12 +712,64 @@ fn log_matches_query(log: &EventView, query: &str) -> bool {
     )
 }
 
+fn normalize_kind_filter(raw: Option<&str>) -> String {
+    let kind = raw.unwrap_or("").trim();
+    if kind.is_empty() {
+        return String::new();
+    }
+    if db::TRACKABLE_KINDS.iter().any(|k| *k == kind) {
+        kind.to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn kind_label(kind: &str) -> String {
+    match kind {
+        "sleep" => i18n::tr("tracker.sleep"),
+        "nursing" => i18n::tr("tracker.nursing"),
+        "bottle" => i18n::tr("tracker.bottle"),
+        "diaper" => i18n::tr("tracker.diaper"),
+        "pumping" => i18n::tr("tracker.pumping"),
+        "solids" => i18n::tr("tracker.solids"),
+        "growth" => i18n::tr("tracker.growth"),
+        "medicine" => i18n::tr("tracker.medicine"),
+        "temperature" => i18n::tr("tracker.temperature"),
+        "vaccination" => i18n::tr("tracker.vaccination"),
+        "milestone" => i18n::tr("tracker.milestone"),
+        "activity" => i18n::tr("tracker.activity"),
+        _ => kind.to_string(),
+    }
+}
+
+fn report_kind_options(logs: &[EventView]) -> Vec<ReportKindOption> {
+    let mut options: Vec<ReportKindOption> = Vec::new();
+    for kind in db::TRACKABLE_KINDS.iter() {
+        if logs.iter().any(|log| log.kind == *kind) && !options.iter().any(|o| o.value == *kind) {
+            options.push(ReportKindOption {
+                value: (*kind).to_string(),
+                label: kind_label(kind),
+            });
+        }
+    }
+    for log in logs {
+        if !options.iter().any(|o| o.value == log.kind) {
+            options.push(ReportKindOption {
+                value: log.kind.clone(),
+                label: kind_label(&log.kind),
+            });
+        }
+    }
+    options
+}
+
 async fn render_reports_page(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
     date_raw: Option<&str>,
     query_raw: Option<&str>,
+    kind_raw: Option<&str>,
     print_raw: Option<&str>,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
@@ -720,24 +787,41 @@ async fn render_reports_page(
         .as_ref()
         .and_then(|child| views.iter().find(|view| view.id == child.id).cloned());
     let query = query_raw.unwrap_or("").trim().to_string();
+    let kind = normalize_kind_filter(kind_raw);
     let mut reports = match selected.as_ref() {
         Some(child) => Some(build_reports_view(&conn, user, child, selected_date, offset, now).await?),
         None => None,
     };
     if let Some(view) = reports.as_mut() {
+        if !kind.is_empty() {
+            if !view.kind_options.iter().any(|o| o.value == kind) {
+                view.kind_options.push(ReportKindOption {
+                    value: kind.clone(),
+                    label: kind_label(&kind),
+                });
+            }
+            view.logs.retain(|log| log.kind == kind);
+        }
         if !query.is_empty() {
             view.logs.retain(|log| log_matches_query(log, &query));
         }
         let mut return_path = format!("/reports?date={}", view.date_value);
         let query_encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
+        let kind_encoded = url::form_urlencoded::byte_serialize(kind.as_bytes()).collect::<String>();
         if !query.is_empty() {
             return_path.push_str("&q=");
             return_path.push_str(&query_encoded);
+        }
+        if !kind.is_empty() {
+            return_path.push_str("&kind=");
+            return_path.push_str(&kind_encoded);
         }
         view.return_path = return_path.clone();
         view.return_path_encoded = url::form_urlencoded::byte_serialize(return_path.as_bytes()).collect();
         view.query_encoded = query_encoded;
         view.query = query;
+        view.kind_encoded = kind_encoded;
+        view.kind = kind;
     }
     let print_requested = matches!(print_raw, Some("1") | Some("true"));
     let ctx = context! {
