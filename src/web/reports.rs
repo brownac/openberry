@@ -941,7 +941,7 @@ enum ExportWindow {
 fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
     let raw = days_raw?.trim();
     let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
-    if matches!(n, 7 | 14 | 30 | 90 | 365) {
+    if matches!(n, 7 | 14 | 30 | 90 | 180 | 365) {
         Some(n)
     } else {
         None
