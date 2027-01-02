@@ -461,6 +461,92 @@ async fn render_export_insights_summary_txt(
     Ok(response)
 }
 
+#[derive(Serialize)]
+struct InsightsExport {
+    child_name: String,
+    age_label: String,
+    window: String,
+    day_window_label: String,
+    sleep_week_total: String,
+    sleep_week_avg: String,
+    cards: Vec<InsightCard>,
+    week_comparison: Vec<WeekComparisonItem>,
+    summary_text: String,
+}
+
+pub(super) async fn export_insights_json(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_insights_json(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+async fn render_export_insights_json(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let slug: String = {
+        let cleaned: String = child
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let cleaned = cleaned
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if cleaned.is_empty() {
+            "openberry".to_string()
+        } else {
+            format!("openberry-{cleaned}")
+        }
+    };
+    let filename = format!("{slug}-insights-7-days.json");
+    let payload = InsightsExport {
+        child_name: child.name.clone(),
+        age_label: insights.age_label.clone(),
+        window: "last_7_days".to_string(),
+        day_window_label: insights.day_window_label.clone(),
+        sleep_week_total: insights.week_sleep_total.clone(),
+        sleep_week_avg: insights.week_sleep_avg.clone(),
+        cards: insights.cards.clone(),
+        week_comparison: insights.week_comparison.clone(),
+        summary_text: insights.summary_text.clone(),
+    };
+    let body = serde_json::to_string_pretty(&payload).map_err(|err| {
+        AppError::Internal(format!("failed to serialize insights export: {err}"))
+    })?;
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!("attachment; filename=\"{filename}\""),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
