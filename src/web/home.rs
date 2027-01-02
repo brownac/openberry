@@ -10,6 +10,7 @@ use minijinja::{context, value::Serde};
 use serde::{Deserialize, Serialize};
 
 use super::error::{render, AppError};
+use super::reports::BottleBreakdownRow;
 use super::helpers::{
     child_cookie, current_path, error_redirect, htmx_redirect, is_htmx, maybe_fragment,
     pick_selected_child, redirect_with_cookie, set_header, trigger,
@@ -74,6 +75,7 @@ pub(crate) struct HomeView {
     pub(crate) today: TodaySummary,
     pub(crate) today_summary_text: String,
     pub(crate) recent: Vec<EventView>,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) bottle_last_amount: String,
     pub(crate) bottle_last_subtype: String,
     pub(crate) pumping_last_amount: String,
@@ -308,9 +310,11 @@ pub(crate) async fn build_home_view(
     // Show today's bottle total and goal progress on the bottle tile so caregivers
     // can see daily intake at a glance.
     let mut feed_goal_line = String::new();
+    let mut bottle_breakdown: Vec<BottleBreakdownRow> = Vec::new();
     if tracking.bottle {
         let bottle_ml_today = domain::bottle_ml_in_range(&today_events, day_start, day_end);
         feed_goal_line = domain::feed_goal_line(child, bottle_ml_today, metric).unwrap_or_default();
+        bottle_breakdown = super::reports::bottle_breakdown_for_events(&today_events, metric);
         if let Some(tile) = tiles.iter_mut().find(|tile| tile.kind == "bottle") {
             if tile.summary != i18n::tr("common.tap_to_log") {
                 if !feed_goal_line.is_empty() {
@@ -646,6 +650,11 @@ pub(crate) async fn build_home_view(
         (String::new(), false)
     };
 
+    let bottle_breakdown_lines: Vec<String> = if tracking.bottle {
+        bottle_breakdown.iter().map(|row| row.text.clone()).collect()
+    } else {
+        Vec::new()
+    };
     let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
@@ -653,6 +662,7 @@ pub(crate) async fn build_home_view(
         &tracking,
         if tracking.sleep { sleep_goal_line.as_str() } else { "" },
         if tracking.bottle { feed_goal_line.as_str() } else { "" },
+        &bottle_breakdown_lines,
     );
 
     Ok(HomeView {
@@ -675,6 +685,7 @@ pub(crate) async fn build_home_view(
         today: summary,
         today_summary_text,
         recent,
+        bottle_breakdown,
         bottle_last_amount,
         bottle_last_subtype,
         pumping_last_amount,

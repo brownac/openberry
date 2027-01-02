@@ -34,6 +34,7 @@ textarea {
      shrink to their container instead of forcing the page wider. */
   min-width: 0;
   max-width: 100%;
+  min-height: var(--touch-target);
   border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
@@ -56,7 +57,6 @@ input[type="time"] {
      date and time controls, so they overlap in rows unless appearance is
      removed. Removing it also drops the native height; keep a
      touch-sized box even when the field is empty. */
-  min-height: var(--touch-target);
   line-height: var(--leading-snug);
   overflow: hidden;
   -webkit-appearance: none;
@@ -94,15 +94,29 @@ input[type="radio"]:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
-/* Shared checkbox appearance (used by .checkbox-row, .push-check and .tracking-option). */
+.checkbox-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+/* Shared checkbox appearance (used by .checkbox-row, .push-check, .tracking-option and .checkbox-option). */
 .checkbox-row input[type="checkbox"],
 .push-check input[type="checkbox"],
-.tracking-option input[type="checkbox"] {
+.tracking-option input[type="checkbox"],
+.checkbox-option input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   flex: 0 0 var(--checkbox-size);
+  margin: 0;
   border: var(--border-width-strong) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-surface);
@@ -113,7 +127,8 @@ input[type="radio"]:focus-visible {
 
 .checkbox-row input[type="checkbox"]::before,
 .push-check input[type="checkbox"]::before,
-.tracking-option input[type="checkbox"]::before {
+.tracking-option input[type="checkbox"]::before,
+.checkbox-option input[type="checkbox"]::before {
   content: "";
   width: var(--checkbox-mark-size);
   height: var(--checkbox-mark-size);
@@ -125,14 +140,16 @@ input[type="radio"]:focus-visible {
 
 .checkbox-row input[type="checkbox"]:checked,
 .push-check input[type="checkbox"]:checked,
-.tracking-option input[type="checkbox"]:checked {
+.tracking-option input[type="checkbox"]:checked,
+.checkbox-option input[type="checkbox"]:checked {
   border-color: var(--color-accent);
   background: var(--color-hover);
 }
 
 .checkbox-row input[type="checkbox"]:checked::before,
 .push-check input[type="checkbox"]:checked::before,
-.tracking-option input[type="checkbox"]:checked::before {
+.tracking-option input[type="checkbox"]:checked::before,
+.checkbox-option input[type="checkbox"]:checked::before {
   transform: scale(1);
 }
 

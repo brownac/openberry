@@ -57,7 +57,6 @@
   <div class="export-actions">
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#insights-summary-text" data-share-message="{{ t("reports_export.insights_summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ t("common.insights") }}" data-share-url-origin="/insights">{{ t("reports_export.share_insights_summary") }}</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#insights-link" data-copy-message="{{ t("reports_export.insights_link_copied") }}">{{ t("common.copy_link") }}</button>
-    <a class="btn btn-secondary btn-small" href="/insights/summary.txt" download>{{ t("reports_export.download_summary_txt") }}</a>
   </div>
   <pre id="insights-summary-text" hidden>{{ insights.summary_text }}</pre>
   <span id="insights-link" data-origin-path="/insights" hidden></span>
@@ -76,9 +75,6 @@
     <button type="button" class="btn btn-secondary btn-small" data-share-summary="#visit-summary-text" data-share-message="{{ t("common.summary_copied") }}" data-share-title="{{ selected_child.name }} · {{ t("reports_export.visit_summary") }}" data-share-url-origin="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}">{{ t("reports_export.share_visit_summary") }}</button>
     <button type="button" class="btn btn-secondary btn-small" data-copy="#visit-link" data-copy-message="{{ t("reports_export.visit_link_copied") }}">{{ t("common.copy_link") }}</button>
     <button type="button" class="btn btn-secondary btn-small" data-print-href="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}&amp;print=1">{{ t("reports_export.print_visit") }}</button>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/summary.txt?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.download_summary_txt") }}</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/export.csv?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.export_range_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/reports/visit/export.json?start={{ visit.start_date }}&end={{ visit.end_date }}" download>{{ t("reports_export.export_range_json") }}</a>
   </div>
   <textarea id="visit-summary-text" hidden readonly>{{ visit.summary_text }}</textarea>
   <span id="visit-link" data-origin-path="/reports/visit?start={{ visit.start_date }}&end={{ visit.end_date }}" hidden></span>
@@ -91,40 +87,47 @@
     <span>{{ selected_child.name }}</span>
   </div>
   <p class="field-hint">{{ t("reports_export.save_this_day_or_all_logs_for_name_as_a_file", name=selected_child.name) }}</p>
-  <div class="export-actions">
-    <a class="btn btn-secondary btn-small" href="/reports/summary.txt?date={{ reports.date_value }}" download>{{ t("reports_export.download_summary_txt") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?date={{ reports.date_value }}" download>{{ t("reports_export.export_day_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?date={{ reports.date_value }}" download>{{ t("reports_export.day_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?days=7" download>{{ t("reports_export.last_7_days_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?days=7" download>{{ t("reports_export.last_7_days_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?days=14" download>{{ t("reports_export.last_14_days_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?days=14" download>{{ t("reports_export.last_14_days_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?days=30" download>{{ t("reports_export.last_30_days_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?days=30" download>{{ t("reports_export.last_30_days_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?days=90" download>{{ t("reports_export.last_90_days_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?days=90" download>{{ t("reports_export.last_90_days_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv?days=365" download>{{ t("reports_export.last_365_days_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json?days=365" download>{{ t("reports_export.last_365_days_json") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.csv" download>{{ t("reports_export.all_logs_csv") }}</a>
-    <a class="btn btn-secondary btn-small" href="/export.json" download>{{ t("reports_export.all_logs_json") }}</a>
-  </div>
-  <div class="export-range">
-    <p class="field-hint"><strong>{{ t("reports_export.custom_date_range") }}</strong> · {{ t("reports_export.custom_date_range_hint") }}</p>
-    <form method="get" class="export-range-form">
-      <label class="export-range-field">
+  <p class="field-hint" data-all-logs-count>{{ tn("reports_export.total_logs_for_child", all_logs_count) }}</p>
+  <form method="get" action="/export" class="export-form" data-export-form>
+    <label class="export-field">
+      <span>{{ t("reports_export.date_range") }}</span>
+      <select name="range" data-export-range>
+        <option value="day"{% if export_range == "day" %} selected{% endif %}>{{ t("reports_export.range_day") }}</option>
+        <option value="7"{% if export_range == "7" %} selected{% endif %}>{{ t("common.last_7_days") }}</option>
+        <option value="14"{% if export_range == "14" %} selected{% endif %}>{{ t("reports_visit.last_14_days") }}</option>
+        <option value="30"{% if export_range == "30" %} selected{% endif %}>{{ t("reports_visit.last_30_days") }}</option>
+        <option value="90"{% if export_range == "90" %} selected{% endif %}>{{ t("reports_visit.last_90_days") }}</option>
+        <option value="180"{% if export_range == "180" %} selected{% endif %}>{{ t("reports_export.range_last_180_days") }}</option>
+        <option value="365"{% if export_range == "365" %} selected{% endif %}>{{ t("reports_export.range_last_365_days") }}</option>
+        <option value="all"{% if export_range == "all" %} selected{% endif %}>{{ t("reports_export.range_all_logs") }}</option>
+        <option value="custom"{% if export_range == "custom" %} selected{% endif %}>{{ t("reports_export.custom_date_range") }}</option>
+      </select>
+    </label>
+    <div class="export-custom-range" data-export-custom{% if export_range != "custom" %} hidden{% endif %}>
+      <label class="export-field">
         <span>{{ t("reports_export.start_date") }}</span>
-        <input type="date" name="start" value="{% if visit %}{{ visit.start_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+        <input type="date" name="start" value="{{ export_start_date }}" max="{{ today_date }}"{% if export_range == "custom" %} required{% else %} disabled{% endif %}>
       </label>
-      <label class="export-range-field">
+      <label class="export-field">
         <span>{{ t("reports_export.end_date") }}</span>
-        <input type="date" name="end" value="{% if visit %}{{ visit.end_date }}{% else %}{{ reports.date_value }}{% endif %}" max="{{ today_date }}" required>
+        <input type="date" name="end" value="{{ export_end_date }}" max="{{ today_date }}"{% if export_range == "custom" %} required{% else %} disabled{% endif %}>
       </label>
-      <div class="export-actions">
-        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.csv">{{ t("reports_export.export_range_csv") }}</button>
-        <button type="submit" class="btn btn-secondary btn-small" formaction="/export.json">{{ t("reports_export.export_range_json") }}</button>
-      </div>
-    </form>
-  </div>
+    </div>
+    <label class="export-field">
+      <span>{{ t("reports_export.format") }}</span>
+      <select name="format" data-export-format>
+        <option value="csv">{{ t("reports_export.format_csv") }}</option>
+        <option value="json">{{ t("reports_export.format_json") }}</option>
+        <option value="txt">{{ t("reports_export.format_summary_txt") }}</option>
+        <option value="insights_csv">{{ t("reports_export.format_insights_csv") }}</option>
+        <option value="insights_json">{{ t("reports_export.format_insights_json") }}</option>
+        <option value="insights_txt">{{ t("reports_export.format_insights_txt") }}</option>
+      </select>
+    </label>
+    <input type="hidden" name="date" value="{{ reports.date_value }}">
+    <button type="submit" class="btn btn-primary btn-small">{{ t("reports_export.export") }}</button>
+  </form>
+  <p class="field-hint" data-export-insights-hint hidden>{{ t("reports_export.insights_range_hint") }}</p>
 </section>
 {% else %}
 <div class="empty-card card">

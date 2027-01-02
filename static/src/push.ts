@@ -1,5 +1,6 @@
 import { showToast } from "./ui";
 import { t } from "./i18n";
+import { setButtonLoading } from "./loading";
 import { clearNavCache } from "./nav";
 import { markSettingsClean, settingsSaveButton } from "./settings";
 import { pushState } from "./state";
@@ -492,11 +493,13 @@ const savePushPrefs = (): void => {
   const saveButton = settingsSaveButton();
   if (saveButton && !saveButton.hidden) {
     saveButton.disabled = true;
+    setButtonLoading(saveButton, true);
     saveButton.textContent = t("push.saving");
   }
   const restoreButton = () => {
     if (saveButton && !saveButton.hidden) {
       saveButton.disabled = false;
+      setButtonLoading(saveButton, false);
       saveButton.textContent = t("common.save_changes");
     }
   };
@@ -536,6 +539,8 @@ const enablePush = (): void => {
   const vapidKey = publicKey;
   const prefsBefore = collectPushPrefs();
   prefsBefore.enabled = true;
+  const enableButton = document.getElementById("push-enable-btn");
+  setButtonLoading(enableButton, true);
   Notification.requestPermission()
     .then((permission) => {
       if (permission !== "granted") {
@@ -582,6 +587,9 @@ const enablePush = (): void => {
       if (error && error.message && error.message !== "denied") {
         setPushStatus(error.message || t("push.could_not_enable_notifications"));
       }
+    })
+    .finally(() => {
+      setButtonLoading(enableButton, false);
     });
 }
 
@@ -624,12 +632,17 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (el.closest("#push-clear-btn")) {
+    const clearButton = el.closest<HTMLElement>("#push-clear-btn");
+    setButtonLoading(clearButton, true);
     clearPushNotifications().then(() => {
+      setButtonLoading(clearButton, false);
       showToast(t("push.notifications_cleared"));
     });
     return;
   }
   if (el.closest("#push-test-btn")) {
+    const testButton = el.closest<HTMLElement>("#push-test-btn");
+    setButtonLoading(testButton, true);
     pushRequest("/push/test", {
       method: "POST",
       body: JSON.stringify({ device_id: pushDeviceId() })
@@ -643,11 +656,17 @@ document.addEventListener("click", (event) => {
       })
       .catch(() => {
         showToast(t("push.could_not_send_test_notification"));
+      })
+      .finally(() => {
+        setButtonLoading(testButton, false);
       });
     return;
   }
   if (el.closest("#push-disable-btn")) {
+    const disableButton = el.closest<HTMLElement>("#push-disable-btn");
+    setButtonLoading(disableButton, true);
     const done = () => {
+      setButtonLoading(disableButton, false);
       window.location.reload();
     };
     pushRequest(
@@ -669,6 +688,8 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (el.closest("#push-copy-btn")) {
+    const copyButton = el.closest<HTMLElement>("#push-copy-btn");
+    setButtonLoading(copyButton, true);
     pushRequest("/push/subscriptions/apply-to-my-devices", {
       method: "POST",
       body: JSON.stringify({ device_id: pushDeviceId() })
@@ -682,6 +703,9 @@ document.addEventListener("click", (event) => {
       })
       .catch(() => {
         showToast(t("push.could_not_copy_notification_settings"));
+      })
+      .finally(() => {
+        setButtonLoading(copyButton, false);
       });
     return;
   }
@@ -691,7 +715,9 @@ document.addEventListener("click", (event) => {
   if (!section) return;
   const id = button.getAttribute("data-push-remove-device");
   const currentId = section.getAttribute("data-current-id") || "";
+  setButtonLoading(button, true);
   const finish = () => {
+    setButtonLoading(button, false);
     window.location.reload();
   };
   if (String(id) === String(currentId)) {
@@ -717,7 +743,9 @@ document.addEventListener("submit", (event) => {
   event.preventDefault();
   form.dataset.pushLogoutHandled = "1";
   const logoutForm = form;
+  setButtonLoading(logoutForm.querySelector("button[type='submit']"), true);
   const done = () => {
+    setButtonLoading(logoutForm.querySelector("button[type='submit']"), false);
     logoutForm.submit();
   };
   navigator.serviceWorker.ready

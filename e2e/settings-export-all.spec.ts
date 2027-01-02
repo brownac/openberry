@@ -21,21 +21,19 @@ test('settings offers export of all logs for selected child', async ({ page }) =
   await page.getByRole('link', { name: 'Open Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export$/);
 
-  const csvLink = page.getByRole('link', { name: 'All logs CSV' });
-  await expect(csvLink).toBeVisible();
-  await expect(csvLink).toHaveAttribute('href', '/export.csv');
+  const form = page.locator('form[data-export-form]');
+  await form.getByLabel('Date range').selectOption('all');
+  await form.getByLabel('Format').selectOption('csv');
   const [csvDownload] = await Promise.all([
     page.waitForEvent('download'),
-    csvLink.click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(csvDownload.suggestedFilename()).toMatch(/^openberry-.*logs\.csv$/);
 
-  const jsonLink = page.getByRole('link', { name: 'All logs JSON' });
-  await expect(jsonLink).toBeVisible();
-  await expect(jsonLink).toHaveAttribute('href', '/export.json');
+  await form.getByLabel('Format').selectOption('json');
   const [jsonDownload] = await Promise.all([
     page.waitForEvent('download'),
-    jsonLink.click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(jsonDownload.suggestedFilename()).toMatch(/^openberry-.*logs\.json$/);
 });

@@ -6,10 +6,6 @@
   margin-bottom: 0;
 }
 
-.field-hint.comparison-line {
-  margin: 0 0 var(--gap-section);
-}
-
 
 .growth-metric small {
   white-space: normal;
@@ -228,6 +224,14 @@
 
 .insights-grid > :only-child {
   grid-column: 1 / -1;
+}
+
+.comparison-line {
+  margin: var(--space-sm) 0 var(--gap-section);
+}
+
+.summary-grid:has(+ .comparison-line) {
+  margin-bottom: 0;
 }
 
 @include m.down(m.$wide) {

@@ -284,7 +284,6 @@
   --layout-aside: 330px;
   --select-max-width: 320px;
   --select-max-width-sm: 190px;
-  --export-menu-max-width-sm: 16rem;
   --ring-size: 150px;
   --ring-size-md: 108px;
   --ring-size-sm: 92px;
@@ -314,7 +313,6 @@
   --content-max-narrow: 480px;
   --floating-save-min-width: 132px;
   --date-input-min-width: 10.5rem;
-  --export-menu-min-width: 12rem;
   --push-delay-input-width: 68px;
   --z-local: 1;
   --z-raised: 3;
@@ -410,7 +408,7 @@
 
 @include m.down(m.$phone) {
   :root {
-    --card-pad: var(--space-sm);
+    --card-pad: var(--space-md);
     --panel-pad: var(--space-sm);
     --tile-min-height: 112px;
   }

@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::error::{render, AppError};
 use super::helpers::{maybe_fragment, pick_selected_child, set_header};
+use super::reports::{bottle_breakdown_for_events, BottleBreakdownRow};
 use super::AppState;
 use crate::i18n;
 use crate::auth::{self, CurrentUser};
@@ -48,6 +49,7 @@ fn build_insights_summary_text(
     week_sleep_avg: &str,
     week_sleep_longest: &str,
     sleep_goal_line: &str,
+    bottle_breakdown: &[BottleBreakdownRow],
     comparison: &[WeekComparisonItem],
 ) -> String {
     let mut lines = Vec::new();
@@ -86,6 +88,11 @@ fn build_insights_summary_text(
             &[("goal", sleep_goal_line.to_string())],
         ));
     }
+    if !bottle_breakdown.is_empty() {
+        for row in bottle_breakdown {
+            lines.push(row.text.clone());
+        }
+    }
     if !comparison.is_empty() {
         let parts: Vec<String> = comparison
             .iter()
@@ -112,6 +119,7 @@ pub(crate) struct InsightsView {
     pub(crate) week: Vec<DayBar>,
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
+    pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) week_comparison: Vec<WeekComparisonItem>,
     pub(crate) guidance: Guidance,
     pub(crate) milestones: Vec<EventView>,
@@ -325,6 +333,12 @@ pub(crate) async fn build_insights_view(
         String::new()
     };
 
+    let bottle_breakdown = if tracking.bottle {
+        bottle_breakdown_for_events(&events_for_cards, metric)
+    } else {
+        Vec::new()
+    };
+
     let age_label = domain::age_label(&child.birth_date, today);
     let summary_text = build_insights_summary_text(
         &child.name,
@@ -335,6 +349,7 @@ pub(crate) async fn build_insights_view(
         &week_sleep_avg,
         &week_sleep_longest,
         &sleep_goal_line,
+        &bottle_breakdown,
         &week_comparison,
     );
 
@@ -346,6 +361,7 @@ pub(crate) async fn build_insights_view(
         week,
         week_sleep_total,
         week_sleep_avg,
+        bottle_breakdown,
         week_comparison,
         guidance,
         milestones,
@@ -413,7 +429,7 @@ pub(super) async fn export_insights_summary_txt(
     }
 }
 
-async fn render_export_insights_summary_txt(
+pub(super) async fn render_export_insights_summary_txt(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
@@ -461,6 +477,177 @@ async fn render_export_insights_summary_txt(
     Ok(response)
 }
 
+#[derive(Serialize)]
+struct InsightsExport {
+    child_name: String,
+    age_label: String,
+    window: String,
+    day_window_label: String,
+    sleep_week_total: String,
+    sleep_week_avg: String,
+    cards: Vec<InsightCard>,
+    week_comparison: Vec<WeekComparisonItem>,
+    summary_text: String,
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn insights_csv(child_name: &str, age_label: &str, insights: &InsightsView) -> String {
+    let mut out = String::from("child,age,window_days,label,value,hint\n");
+    for card in &insights.cards {
+        out.push_str(&csv_escape(child_name));
+        out.push(',');
+        out.push_str(&csv_escape(age_label));
+        out.push_str(",7,");
+        out.push_str(&csv_escape(&card.label));
+        out.push(',');
+        out.push_str(&csv_escape(&card.value));
+        out.push(',');
+        out.push_str(&csv_escape(&card.hint));
+        out.push('\n');
+    }
+    out
+}
+
+pub(super) async fn export_insights_csv(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_insights_csv(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn render_export_insights_csv(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let slug: String = {
+        let cleaned: String = child
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let cleaned = cleaned
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if cleaned.is_empty() {
+            "openberry".to_string()
+        } else {
+            format!("openberry-{cleaned}")
+        }
+    };
+    let filename = format!("{slug}-insights-7-days.csv");
+    let body = insights_csv(&child.name, &insights.age_label, &insights);
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "text/csv; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!("attachment; filename=\"{filename}\""),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
+pub(super) async fn export_insights_json(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+) -> Response {
+    match render_export_insights_json(&state, &user, &headers).await {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
+    }
+}
+
+pub(super) async fn render_export_insights_json(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let conn = state.db.conn()?;
+    let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
+    let Some(child) = pick_selected_child(&children, headers) else {
+        return Ok(Redirect::to("/app").into_response());
+    };
+    let insights = build_insights_view(&conn, user, &child, offset, now).await?;
+    let slug: String = {
+        let cleaned: String = child
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let cleaned = cleaned
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if cleaned.is_empty() {
+            "openberry".to_string()
+        } else {
+            format!("openberry-{cleaned}")
+        }
+    };
+    let filename = format!("{slug}-insights-7-days.json");
+    let payload = InsightsExport {
+        child_name: child.name.clone(),
+        age_label: insights.age_label.clone(),
+        window: "last_7_days".to_string(),
+        day_window_label: insights.day_window_label.clone(),
+        sleep_week_total: insights.week_sleep_total.clone(),
+        sleep_week_avg: insights.week_sleep_avg.clone(),
+        cards: insights.cards.clone(),
+        week_comparison: insights.week_comparison.clone(),
+        summary_text: insights.summary_text.clone(),
+    };
+    let body = serde_json::to_string_pretty(&payload).map_err(|err| {
+        AppError::Internal(format!("failed to serialize insights export: {err}"))
+    })?;
+    let mut response = (StatusCode::OK, body).into_response();
+    set_header(&mut response, "content-type", "application/json; charset=utf-8");
+    set_header(
+        &mut response,
+        "content-disposition",
+        &format!("attachment; filename=\"{filename}\""),
+    );
+    set_header(&mut response, "cache-control", "no-store");
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,6 +673,7 @@ mod tests {
             "3h 20m",
             "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
             &[],
+            &[],
         );
         assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
         assert!(text.contains("🛌 Longest stretch: 3h 20m"));
@@ -493,7 +681,7 @@ mod tests {
             "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
         ));
 
-        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "0m", "", &[]);
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "0m", "", &[], &[]);
         assert!(!no_goal.contains("Sleep goal"));
     }
 
@@ -510,6 +698,7 @@ mod tests {
             "",
             "Day sleep 2h of 3h goal",
             &[],
+            &[],
         );
         assert!(!text.contains("Sleep goal"));
         assert!(!text.contains("Sleep week"));
@@ -522,10 +711,34 @@ mod tests {
             WeekComparisonItem { label: "Sleep avg/day".to_string(), value: "+30m".to_string(), direction: "up".to_string() },
             WeekComparisonItem { label: "Feeds".to_string(), value: "-2".to_string(), direction: "down".to_string() },
         ];
-        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "3h", "", &comparison);
+        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "3h", "", &[], &comparison);
         assert!(text.contains("Sleep avg/day +30m"));
         assert!(text.contains("Feeds -2"));
         assert!(text.contains("Vs previous 7 days"));
+    }
+
+    #[test]
+    fn insights_summary_includes_bottle_breakdown_lines() {
+        let cards = vec![card("Feeds", "12", "1.7/day")];
+        let breakdown = vec![BottleBreakdownRow {
+            label: "Formula".to_string(),
+            count: 3,
+            volume: "12 oz".to_string(),
+            text: "  - Formula: 3 (12 oz)".to_string(),
+        }];
+        let text = build_insights_summary_text(
+            "Berry",
+            "3 months",
+            &cards,
+            false,
+            "",
+            "",
+            "",
+            "",
+            &breakdown,
+            &[],
+        );
+        assert!(text.contains("  - Formula: 3 (12 oz)"));
     }
 
     #[test]
@@ -533,5 +746,58 @@ mod tests {
         assert_eq!(direction_for_delta(10), "up");
         assert_eq!(direction_for_delta(-1), "down");
         assert_eq!(direction_for_delta(0), "flat");
+    }
+
+    #[test]
+    fn insights_csv_includes_header_and_cards() {
+        let insights = InsightsView {
+            age_label: "3 months".to_string(),
+            day_window_label: String::new(),
+            tracking: TrackingFlags::from_kinds(&["sleep".to_string()]),
+            cards: vec![
+                card("Avg sleep / day", "12.5h", "Last 7 days"),
+                card("Feeds/day", "8.0", "Last 7 days"),
+            ],
+            week: Vec::new(),
+            week_sleep_total: "87h 30m".to_string(),
+            week_sleep_avg: "12h 30m".to_string(),
+            bottle_breakdown: Vec::new(),
+            week_comparison: Vec::new(),
+            guidance: Guidance { title: "t".into(), sleep: "s".into(), feeding: "f".into(), play: "p".into() },
+            milestones: Vec::new(),
+            growth: GrowthSummary::default(),
+            growth_logs: Vec::new(),
+            now_local: String::new(),
+            summary_text: String::new(),
+        };
+        let csv = insights_csv("Berry", "3 months", &insights);
+        assert!(csv.starts_with("child,age,window_days,label,value,hint\n"));
+        assert!(csv.contains("Berry,3 months,7,Avg sleep / day,12.5h,Last 7 days"));
+        assert!(csv.contains("Feeds/day,8.0,Last 7 days"));
+    }
+
+    #[test]
+    fn insights_csv_escapes_commas_and_quotes() {
+        let insights = InsightsView {
+            age_label: "3 months".to_string(),
+            day_window_label: String::new(),
+            tracking: TrackingFlags::from_kinds(&[]),
+            cards: vec![card("Label, with comma", "1\"2", "hint")],
+            week: Vec::new(),
+            week_sleep_total: String::new(),
+            week_sleep_avg: String::new(),
+            bottle_breakdown: Vec::new(),
+            week_comparison: Vec::new(),
+            guidance: Guidance { title: "t".into(), sleep: "s".into(), feeding: "f".into(), play: "p".into() },
+            milestones: Vec::new(),
+            growth: GrowthSummary::default(),
+            growth_logs: Vec::new(),
+            now_local: String::new(),
+            summary_text: String::new(),
+        };
+        let csv = insights_csv("Be,rry", "3 months", &insights);
+        assert!(csv.contains("\"Be,rry\""));
+        assert!(csv.contains("\"Label, with comma\""));
+        assert!(csv.contains("\"1\"\"2\""));
     }
 }

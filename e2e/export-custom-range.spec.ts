@@ -24,12 +24,25 @@ test('export page supports custom date range CSV and JSON downloads', async ({ p
 
   await page.goto('/reports/export');
   await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
-  await expect(page.getByText('Custom date range')).toBeVisible();
-  await expect(page.getByLabel('Start date')).toBeVisible();
-  await expect(page.getByLabel('End date')).toBeVisible();
+
+  const form = page.locator('form[data-export-form]');
+  const range = form.getByLabel('Date range');
+  const format = form.getByLabel('Format');
+  await expect(range.locator('option[value="custom"]')).toHaveText('Custom date range');
+  await expect(form.getByLabel('Start date')).toBeHidden();
+  await expect(form.getByLabel('End date')).toBeHidden();
 
   const start = '2026-12-01';
   const end = '2026-12-31';
+  await range.selectOption('custom');
+  await form.getByLabel('Start date').fill(start);
+  await form.getByLabel('End date').fill(end);
+  await format.selectOption('csv');
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(csvDownload.suggestedFilename()).toBe(`openberry-berry-logs-${start}-to-${end}.csv`);
 
   const csvResponse = await page.request.get(`/export.csv?start=${start}&end=${end}`);
   expect(csvResponse.ok()).toBeTruthy();
@@ -49,7 +62,7 @@ test('export page supports custom date range CSV and JSON downloads', async ({ p
   expect(Array.isArray(json)).toBeTruthy();
   expect(json.some((e: any) => e.kind === 'bottle')).toBeTruthy();
 
-  // The form buttons are present for manual use.
-  await expect(page.getByRole('button', { name: 'Export range CSV' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Export range JSON' })).toBeVisible();
+  const customJson = await page.request.get(`/export?range=custom&format=json&start=${start}&end=${end}`);
+  expect(customJson.ok()).toBeTruthy();
+  expect(customJson.headers()['content-disposition']).toContain(`openberry-berry-logs-${start}-to-`);
 });
