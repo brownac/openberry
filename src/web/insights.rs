@@ -413,7 +413,7 @@ pub(super) async fn export_insights_summary_txt(
     }
 }
 
-async fn render_export_insights_summary_txt(
+pub(super) async fn render_export_insights_summary_txt(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
@@ -510,7 +510,7 @@ pub(super) async fn export_insights_csv(
     }
 }
 
-async fn render_export_insights_csv(
+pub(super) async fn render_export_insights_csv(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
@@ -570,7 +570,7 @@ pub(super) async fn export_insights_json(
     }
 }
 
-async fn render_export_insights_json(
+pub(super) async fn render_export_insights_json(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,

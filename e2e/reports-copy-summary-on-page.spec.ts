@@ -32,9 +32,9 @@ test('reports page keeps export actions on the export subpage only', async ({ pa
 
   const shareBtn = page.getByRole('button', { name: 'Share summary' });
   await expect(shareBtn).toBeVisible();
-  const downloadLink = page.locator('a[href^="/reports/summary.txt?date="]', { hasText: 'Download summary (.txt)' });
-  await expect(downloadLink).toBeVisible();
-  await expect(downloadLink).toHaveAttribute('href', /\/reports\/summary\.txt\?date=/);
+  const form = page.locator('form[data-export-form]');
+  await expect(form.getByLabel('Date range')).toHaveValue('day');
+  await expect(form.getByLabel('Format').locator('option[value="txt"]')).toHaveText('Summary (.txt)');
 
   const summary = page.locator('#report-summary-text');
   await expect(summary).toBeAttached();

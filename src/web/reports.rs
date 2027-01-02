@@ -34,6 +34,8 @@ pub(super) struct ReportQuery {
     range: Option<String>,
     start: Option<String>,
     end: Option<String>,
+    // Format for the unified /export form.
+    format: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -901,6 +903,19 @@ async fn render_reports_export_page(
     };
     let (visit_start, visit_end, _visit_days, _visit_custom) =
         resolve_visit_range(today, visit_range_raw, visit_start_raw, visit_end_raw);
+    let export_range = if visit_start_raw.is_some() || visit_end_raw.is_some() {
+        "custom".to_string()
+    } else {
+        match parse_range_days(visit_range_raw) {
+            Some(days @ (7 | 14 | 30 | 90)) => days.to_string(),
+            _ => "day".to_string(),
+        }
+    };
+    let (export_start, export_end) = if export_range == "custom" {
+        (visit_start, visit_end)
+    } else {
+        (selected_date, selected_date)
+    };
     let visit = match selected.as_ref() {
         Some(child) => Some(
             build_visit_summary_view(&conn, user, child, visit_start, visit_end, offset, now)
@@ -922,6 +937,9 @@ async fn render_reports_export_page(
         insights => Serde(insights),
         visit => Serde(visit),
         all_logs_count => all_logs_count,
+        export_range => export_range,
+        export_start_date => export_start.format("%Y-%m-%d").to_string(),
+        export_end_date => export_end.format("%Y-%m-%d").to_string(),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };
@@ -1021,6 +1039,102 @@ fn export_filename(child_name: &str, window: ExportWindow, ext: &str) -> String 
             end.format("%Y-%m-%d")
         ),
         ExportWindow::All => format!("{base}-logs.{ext}"),
+    }
+}
+
+pub(super) async fn export_dispatch(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    let format = query.format.as_deref().unwrap_or("csv").trim();
+    let range = query.range.as_deref().unwrap_or("day").trim();
+    let result = match format {
+        "insights_csv" => {
+            super::insights::render_export_insights_csv(&state, &user, &headers).await
+        }
+        "insights_json" => {
+            super::insights::render_export_insights_json(&state, &user, &headers).await
+        }
+        "insights_txt" => {
+            super::insights::render_export_insights_summary_txt(&state, &user, &headers).await
+        }
+        "txt" => {
+            let visit_query = if range == "day" {
+                None
+            } else if range == "custom" {
+                Some(VisitQuery {
+                    range: None,
+                    start: query.start.clone(),
+                    end: query.end.clone(),
+                    print: None,
+                })
+            } else if let Some(days) = resolve_export_days(Some(range)) {
+                if days <= 90 {
+                    Some(VisitQuery {
+                        range: Some(days.to_string()),
+                        start: None,
+                        end: None,
+                        print: None,
+                    })
+                } else {
+                    let offset = tz_offset(&headers);
+                    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
+                    let start = today - Duration::days(days - 1);
+                    Some(VisitQuery {
+                        range: None,
+                        start: Some(start.format("%Y-%m-%d").to_string()),
+                        end: Some(today.format("%Y-%m-%d").to_string()),
+                        print: None,
+                    })
+                }
+            } else {
+                // All logs: the visit summary clamps long ranges to 90 days ending today.
+                let offset = tz_offset(&headers);
+                let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
+                Some(VisitQuery {
+                    range: None,
+                    start: Some("1970-01-01".to_string()),
+                    end: Some(today.format("%Y-%m-%d").to_string()),
+                    print: None,
+                })
+            };
+            match visit_query {
+                Some(visit_query) => {
+                    render_export_visit_summary_txt(&state, &user, &headers, visit_query).await
+                }
+                None => {
+                    render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await
+                }
+            }
+        }
+        other => {
+            let (date_arg, days_arg, start_arg, end_arg) = match range {
+                "all" => (None, None, None, None),
+                "custom" => (
+                    None,
+                    None,
+                    query.start.as_deref(),
+                    query.end.as_deref(),
+                ),
+                _ => match resolve_export_days(Some(range)) {
+                    Some(_) => (None, Some(range), None, None),
+                    None => (query.date.as_deref(), None, None, None),
+                },
+            };
+            if other == "json" {
+                render_export_json(&state, &user, &headers, date_arg, days_arg, start_arg, end_arg)
+                    .await
+            } else {
+                render_export_csv(&state, &user, &headers, date_arg, days_arg, start_arg, end_arg)
+                    .await
+            }
+        }
+    };
+    match result {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
     }
 }
 

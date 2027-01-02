@@ -131,8 +131,10 @@ test('reports export and share link opens the export subpage', async ({ page }) 
   await expect(page).toHaveURL(/\/reports\/export\?date=/);
   await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Share summary' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Export day CSV' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'All logs CSV', exact: true })).toBeVisible();
+  const exportForm = page.locator('form[data-export-form]');
+  await expect(exportForm.getByLabel('Date range')).toBeVisible();
+  await expect(exportForm.getByLabel('Format')).toBeVisible();
+  await expect(exportForm.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to day' })).toBeVisible();
 });
 

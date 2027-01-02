@@ -25,33 +25,30 @@ test('export page offers last 7/14/30/90 day CSV and JSON downloads', async ({ p
   await page.goto('/reports/export');
   await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
 
-  const csv7 = page.getByRole('link', { name: 'Last 7 days CSV' });
-  const json7 = page.getByRole('link', { name: 'Last 7 days JSON' });
-  const csv14 = page.getByRole('link', { name: 'Last 14 days CSV' });
-  const json14 = page.getByRole('link', { name: 'Last 14 days JSON' });
-  const csv30 = page.getByRole('link', { name: 'Last 30 days CSV' });
-  const json30 = page.getByRole('link', { name: 'Last 30 days JSON' });
-  const csv90 = page.getByRole('link', { name: 'Last 90 days CSV' });
-  const json90 = page.getByRole('link', { name: 'Last 90 days JSON' });
-  await expect(csv7).toBeVisible();
-  await expect(json7).toBeVisible();
-  await expect(csv14).toBeVisible();
-  await expect(json14).toBeVisible();
-  await expect(csv30).toBeVisible();
-  await expect(json30).toBeVisible();
-  await expect(csv90).toBeVisible();
-  await expect(json90).toBeVisible();
+  const form = page.locator('form[data-export-form]');
+  const range = form.getByLabel('Date range');
+  const format = form.getByLabel('Format');
+  for (const value of ['7', '14', '30', '90', '180', '365']) {
+    await expect(range.locator(`option[value="${value}"]`)).toHaveCount(1);
+  }
+  for (const value of ['csv', 'json']) {
+    await expect(format.locator(`option[value="${value}"]`)).toHaveCount(1);
+  }
+  await range.selectOption('7');
+  await format.selectOption('csv');
+  const [csv7Download] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(csv7Download.suggestedFilename()).toBe('openberry-berry-logs-last-7-days.csv');
+  await format.selectOption('json');
+  const [json7Download] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(json7Download.suggestedFilename()).toBe('openberry-berry-logs-last-7-days.json');
 
-  await expect(csv7).toHaveAttribute('href', '/export.csv?days=7');
-  await expect(json7).toHaveAttribute('href', '/export.json?days=7');
-  await expect(csv14).toHaveAttribute('href', '/export.csv?days=14');
-  await expect(json14).toHaveAttribute('href', '/export.json?days=14');
-  await expect(csv30).toHaveAttribute('href', '/export.csv?days=30');
-  await expect(json30).toHaveAttribute('href', '/export.json?days=30');
-  await expect(csv90).toHaveAttribute('href', '/export.csv?days=90');
-  await expect(json90).toHaveAttribute('href', '/export.json?days=90');
-
-  const csvResponse = await page.request.get('/export.csv?days=7');
+  const csvResponse = await page.request.get('/export?range=7&format=csv');
   expect(csvResponse.ok()).toBeTruthy();
   expect(csvResponse.headers()['content-type']).toContain('text/csv');
   expect(csvResponse.headers()['content-disposition']).toContain('last-7-days.csv');
@@ -59,7 +56,7 @@ test('export page offers last 7/14/30/90 day CSV and JSON downloads', async ({ p
   expect(csv).toContain('Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)');
   expect(csv).toContain(',bottle,');
 
-  const jsonResponse = await page.request.get('/export.json?days=7');
+  const jsonResponse = await page.request.get('/export?range=7&format=json');
   expect(jsonResponse.ok()).toBeTruthy();
   expect(jsonResponse.headers()['content-type']).toContain('application/json');
   expect(jsonResponse.headers()['content-disposition']).toContain('last-7-days.json');

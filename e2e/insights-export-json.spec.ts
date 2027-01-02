@@ -17,9 +17,12 @@ test('export page offers insights JSON download', async ({ page }) => {
   await expect(page).toHaveURL(/\/app$/);
 
   await page.goto('/reports/export#insights-share');
+  const form = page.locator('form[data-export-form]');
+  await form.getByLabel('Format').selectOption('insights_json');
+  await expect(page.locator('[data-export-insights-hint]')).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('link', { name: 'Download insights (JSON)' }).click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/insights-7-days\.json$/);
 

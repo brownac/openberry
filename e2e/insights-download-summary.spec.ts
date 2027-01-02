@@ -27,13 +27,12 @@ test('insights summary can be downloaded from the export page', async ({ page })
   await page.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export#insights-share/);
 
-  const insightsSection = page.locator('#insights-share');
-  const downloadLink = insightsSection.getByRole('link', { name: 'Download summary (.txt)' });
-  await expect(downloadLink).toBeVisible();
+  const form = page.locator('form[data-export-form]');
+  await form.getByLabel('Format').selectOption('insights_txt');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    downloadLink.click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('openberry-berry-insights-7-days.txt');
 

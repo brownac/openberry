@@ -68,6 +68,71 @@
   color: var(--status-error-text);
 }
 
+/* Loading state: hide the label and show a spinner in its place. */
+.btn.is-loading,
+.icon-btn.is-loading,
+.link-btn.is-loading {
+  position: relative;
+  cursor: progress;
+  pointer-events: none;
+  color: transparent !important;
+  transform: none;
+}
+
+.btn.is-loading > *,
+.icon-btn.is-loading > *,
+.link-btn.is-loading > * {
+  visibility: hidden;
+}
+
+.btn.is-loading::after,
+.icon-btn.is-loading::after,
+.link-btn.is-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1em;
+  height: 1em;
+  margin: -0.5em 0 0 -0.5em;
+  border: 2px solid var(--button-loading-color, var(--color-text-strong));
+  border-right-color: transparent;
+  border-radius: var(--radius-circle);
+  animation: button-loading-spin var(--duration-spin) linear infinite;
+}
+
+.btn-primary.is-loading {
+  --button-loading-color: var(--color-text-inverse);
+  opacity: 1;
+}
+
+.btn-danger.is-loading {
+  --button-loading-color: var(--color-on-danger);
+  opacity: 1;
+}
+
+.btn-lime.is-loading {
+  --button-loading-color: var(--color-on-highlight);
+  opacity: 1;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+  transform: none;
+}
+
+.btn.is-loading:disabled,
+.icon-btn.is-loading:disabled {
+  opacity: 1;
+}
+
+@keyframes button-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--color-text-muted);

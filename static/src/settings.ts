@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { setButtonLoading } from "./loading";
 import { pushState } from "./state";
 
 // ------------------------------------------------------- Settings tabs
@@ -98,6 +99,7 @@ export const markSettingsClean = (): void => {
   if (button) {
     button.hidden = true;
     button.disabled = false;
+    setButtonLoading(button, false);
     button.textContent = t("common.save_changes");
   }
 }
@@ -210,4 +212,5 @@ document.addEventListener("click", (event) => {
   } else {
     form.submit();
   }
+  setButtonLoading(button, true);
 });

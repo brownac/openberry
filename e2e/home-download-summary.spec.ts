@@ -25,13 +25,13 @@ test('home page can download today summary as plain text', async ({ page }) => {
   const todayCard = page.locator('.today-card');
   await todayCard.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export/);
-  const downloadLink = page.locator('a[href^="/reports/summary.txt?date="]', { hasText: 'Download summary (.txt)' });
-  await expect(downloadLink).toBeVisible();
-  await expect(downloadLink).toHaveAttribute('href', /\/reports\/summary\.txt\?date=/);
+  const form = page.locator('form[data-export-form]');
+  await expect(form.getByLabel('Date range')).toHaveValue('day');
+  await form.getByLabel('Format').selectOption('txt');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    downloadLink.click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^openberry-berry-logs-\d{4}-\d{2}-\d{2}\.txt$/);
 
