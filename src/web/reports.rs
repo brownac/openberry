@@ -1061,52 +1061,39 @@ pub(super) async fn export_dispatch(
             super::insights::render_export_insights_summary_txt(&state, &user, &headers).await
         }
         "txt" => {
-            let visit_query = if range == "day" {
-                None
+            let offset = tz_offset(&headers);
+            let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
+            if range == "day" {
+                render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await
             } else if range == "custom" {
-                Some(VisitQuery {
-                    range: None,
-                    start: query.start.clone(),
-                    end: query.end.clone(),
-                    print: None,
-                })
-            } else if let Some(days) = resolve_export_days(Some(range)) {
-                if days <= 90 {
-                    Some(VisitQuery {
-                        range: Some(days.to_string()),
-                        start: None,
-                        end: None,
-                        print: None,
-                    })
+                if let Some((start, end)) = resolve_export_range(query.start.as_deref(), query.end.as_deref(), today) {
+                    render_export_visit_summary_txt_for_range(&state, &user, &headers, start, end).await
                 } else {
-                    let offset = tz_offset(&headers);
-                    let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
-                    let start = today - Duration::days(days - 1);
-                    Some(VisitQuery {
-                        range: None,
-                        start: Some(start.format("%Y-%m-%d").to_string()),
-                        end: Some(today.format("%Y-%m-%d").to_string()),
-                        print: None,
-                    })
-                }
-            } else {
-                // All logs: the visit summary clamps long ranges to 90 days ending today.
-                let offset = tz_offset(&headers);
-                let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
-                Some(VisitQuery {
-                    range: None,
-                    start: Some("1970-01-01".to_string()),
-                    end: Some(today.format("%Y-%m-%d").to_string()),
-                    print: None,
-                })
-            };
-            match visit_query {
-                Some(visit_query) => {
-                    render_export_visit_summary_txt(&state, &user, &headers, visit_query).await
-                }
-                None => {
+                    // Invalid/incomplete custom range falls back to the selected day summary.
                     render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await
                 }
+            } else if let Some(days) = resolve_export_days(Some(range)) {
+                if days <= 90 {
+                    render_export_visit_summary_txt(
+                        &state,
+                        &user,
+                        &headers,
+                        VisitQuery {
+                            range: Some(days.to_string()),
+                            start: None,
+                            end: None,
+                            print: None,
+                        },
+                    )
+                    .await
+                } else {
+                    let start = today - Duration::days(days - 1);
+                    render_export_visit_summary_txt_for_range(&state, &user, &headers, start, today).await
+                }
+            } else {
+                // "All logs" summary: cap to 10 years to avoid pathological day-by-day loops.
+                let start = today - Duration::days(3650);
+                render_export_visit_summary_txt_for_range(&state, &user, &headers, start, today).await
             }
         }
         other => {
@@ -2198,21 +2185,15 @@ pub(super) async fn export_visit_summary_txt(
     }
 }
 
-async fn render_export_visit_summary_txt(
+async fn render_export_visit_summary_txt_for_range(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
-    query: VisitQuery,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = logical_local_date(now, offset, user.day_start_hour());
-    let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
-        today,
-        query.range.as_deref(),
-        query.start.as_deref(),
-        query.end.as_deref(),
-    );
 
     let conn = state.db.conn()?;
     let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
@@ -2259,6 +2240,24 @@ async fn render_export_visit_summary_txt(
     );
     set_header(&mut response, "cache-control", "no-store");
     Ok(response)
+}
+
+async fn render_export_visit_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    query: VisitQuery,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = logical_local_date(now, offset, user.day_start_hour());
+    let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
+        today,
+        query.range.as_deref(),
+        query.start.as_deref(),
+        query.end.as_deref(),
+    );
+    render_export_visit_summary_txt_for_range(state, user, headers, start_date, end_date).await
 }
 
 fn visit_range_export_filename(child_name: &str, start: chrono::NaiveDate, end: chrono::NaiveDate, ext: &str) -> String {
