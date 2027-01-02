@@ -94,6 +94,18 @@ input[type="radio"]:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
+.checkbox-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
 /* Shared checkbox appearance (used by .checkbox-row, .push-check, .tracking-option and .checkbox-option). */
 .checkbox-row input[type="checkbox"],
 .push-check input[type="checkbox"],
@@ -104,6 +116,7 @@ input[type="radio"]:focus-visible {
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   flex: 0 0 var(--checkbox-size);
+  margin: 0;
   border: var(--border-width-strong) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-surface);
