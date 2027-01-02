@@ -27,25 +27,18 @@ test('visit summary exports selected date range as CSV and JSON', async ({ page 
   await expect(page.getByRole('heading', { name: 'Export & share' })).toBeVisible();
 
   const visitCard = page.locator('section.card', { has: page.getByRole('heading', { name: 'Pediatrician visit summary' }) });
+  await expect(visitCard.getByRole('link', { name: 'Open visit summary' })).toBeVisible();
+  const form = page.locator('form[data-export-form]');
+  await expect(form.getByLabel('Date range')).toHaveValue('7');
 
-  const csvLink = visitCard.getByRole('link', { name: 'Export range CSV' });
-  await expect(csvLink).toBeVisible();
-  const csvHref = await csvLink.getAttribute('href');
-  expect(csvHref).toMatch(/\/reports\/visit\/export\.csv\?start=\d{4}-\d{2}-\d{2}&end=\d{4}-\d{2}-\d{2}/);
-
-  const jsonLink = visitCard.getByRole('link', { name: 'Export range JSON' });
-  await expect(jsonLink).toBeVisible();
-  const jsonHref = await jsonLink.getAttribute('href');
-  expect(jsonHref).toMatch(/\/reports\/visit\/export\.json\?start=\d{4}-\d{2}-\d{2}&end=\d{4}-\d{2}-\d{2}/);
-
-  const csvResponse = await page.request.get(csvHref!);
+  const csvResponse = await page.request.get('/export?range=7&format=csv');
   expect(csvResponse.ok()).toBeTruthy();
   expect(csvResponse.headers()['content-type']).toContain('text/csv');
   const csv = await csvResponse.text();
   expect(csv).toContain('Date,Time,Type,Title,Summary,Note,Caregiver,Started (UTC),Ended (UTC)');
   expect(csv).toContain(',bottle,');
 
-  const jsonResponse = await page.request.get(jsonHref!);
+  const jsonResponse = await page.request.get('/export?range=7&format=json');
   expect(jsonResponse.ok()).toBeTruthy();
   expect(jsonResponse.headers()['content-type']).toContain('application/json');
   const json = await jsonResponse.json();

@@ -35,13 +35,14 @@ test('visit summary supports download txt and copy link', async ({ page }) => {
   await copyLink.click();
   await expect(page.locator('#toast')).toContainText('Visit link copied.');
 
-  // Download summary
-  const downloadLink = visitCard.getByRole('link', { name: 'Download summary (.txt)' });
-  await expect(downloadLink).toBeVisible();
+  // Download summary from the unified export form (visit range was preselected).
+  const form = page.locator('form[data-export-form]');
+  await expect(form.getByLabel('Date range')).toHaveValue('7');
+  await form.getByLabel('Format').selectOption('txt');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    downloadLink.click(),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^openberry-berry-visit-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.txt$/);
 

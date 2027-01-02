@@ -931,6 +931,9 @@ msgstr "{doses} · last {ago}"
 msgid "domain.doses_logged_last_7_days"
 msgstr "Doses logged, last 7 days"
 
+msgid "domain.vaccinations_logged_last_7_days"
+msgstr "Vaccinations logged, last 7 days"
+
 msgid "domain.feed_reminder_interval_must_be_a_number_of_hours_for_example_2_5"
 msgstr "Feed reminder interval must be a number of hours (for example 2.5)."
 
@@ -1026,6 +1029,9 @@ msgstr "{meals} · last {ago}"
 
 msgid "domain.medicine_day"
 msgstr "Medicine / day"
+
+msgid "domain.vaccinations_day"
+msgstr "Vaccinations / day"
 
 msgid "domain.minutes_min"
 msgstr "{minutes} min"
@@ -1379,7 +1385,7 @@ msgid "events.logged_activity"
 msgstr "Activity logged."
 
 msgid "events.logged_bottle"
-msgstr "Bottle logged."
+msgstr "Bottle saved."
 
 msgid "events.logged_default"
 msgstr "Saved."
@@ -2244,6 +2250,9 @@ msgstr "Taller bars mean more logged sleep. A few missing logs can make a day lo
 
 msgid "insights.total_total_avg_avg_day"
 msgstr "{total} total · {avg} avg/day"
+
+msgid "insights.bottle_types_last_7_days"
+msgstr "Bottle types (last 7 days)"
 
 msgid "insights.vs_previous_7_days"
 msgstr "Vs previous 7 days"
@@ -3155,6 +3164,9 @@ msgstr "Logs"
 msgid "reports.logs_count"
 msgstr "📋 Logs ({count}):"
 
+msgid "reports.longest_stretch"
+msgstr "Longest stretch {duration}"
+
 msgid "reports.longest_stretch_duration"
 msgstr " · Longest stretch {duration}"
 
@@ -3290,23 +3302,53 @@ msgstr "A print-friendly summary for a date range to bring to a pediatrician vis
 msgid "reports_export.add_a_child_to_view_reports_and_exports"
 msgstr "Add a child to view reports and exports."
 
-msgid "reports_export.all_logs_csv"
-msgstr "All logs CSV"
-
-msgid "reports_export.all_logs_json"
-msgstr "All logs JSON"
-
 msgid "reports_export.copy_a_summary_or_link_to_share_with_a_partner_caregiver_or_72f904"
 msgstr "Copy a summary or link to share with a partner, caregiver, or pediatrician."
 
-msgid "reports_export.day_json"
-msgstr "Day JSON"
+msgid "reports_export.date_range"
+msgstr "Date range"
+
+msgid "reports_export.export"
+msgstr "Export"
+
+msgid "reports_export.format"
+msgstr "Format"
+
+msgid "reports_export.format_csv"
+msgstr "CSV"
+
+msgid "reports_export.format_insights_csv"
+msgstr "Insights CSV"
+
+msgid "reports_export.format_insights_json"
+msgstr "Insights JSON"
+
+msgid "reports_export.format_insights_txt"
+msgstr "Insights summary (.txt)"
+
+msgid "reports_export.format_json"
+msgstr "JSON"
+
+msgid "reports_export.format_summary_txt"
+msgstr "Summary (.txt)"
+
+msgid "reports_export.insights_range_hint"
+msgstr "Insights downloads always cover the last 7 days."
+
+msgid "reports_export.range_all_logs"
+msgstr "All logs"
+
+msgid "reports_export.range_day"
+msgstr "Today"
+
+msgid "reports_export.range_last_180_days"
+msgstr "Last 180 days"
+
+msgid "reports_export.range_last_365_days"
+msgstr "Last 365 days"
 
 msgid "reports_export.custom_date_range"
 msgstr "Custom date range"
-
-msgid "reports_export.custom_date_range_hint"
-msgstr "Choose a start and end date to export logs for that window."
 
 msgid "reports_export.day_summary_copied"
 msgstr "Day summary copied."
@@ -3314,20 +3356,13 @@ msgstr "Day summary copied."
 msgid "reports_export.download"
 msgstr "Download"
 
-msgid "reports_export.download_summary_txt"
-msgstr "Download summary (.txt)"
+msgid "reports_export.total_logs_for_child"
+msgid_plural "reports_export.total_logs_for_child_plural"
+msgstr[0] "{count} log total for this child"
+msgstr[1] "{count} logs total for this child"
 
 msgid "reports_export.end_date"
 msgstr "End date"
-
-msgid "reports_export.export_day_csv"
-msgstr "Export day CSV"
-
-msgid "reports_export.export_range_csv"
-msgstr "Export range CSV"
-
-msgid "reports_export.export_range_json"
-msgstr "Export range JSON"
 
 msgid "reports_export.go_to_today"
 msgstr "Go to Today"
@@ -3337,36 +3372,6 @@ msgstr "Insights link copied."
 
 msgid "reports_export.insights_summary_copied"
 msgstr "Insights summary copied."
-
-msgid "reports_export.last_14_days_csv"
-msgstr "Last 14 days CSV"
-
-msgid "reports_export.last_14_days_json"
-msgstr "Last 14 days JSON"
-
-msgid "reports_export.last_30_days_csv"
-msgstr "Last 30 days CSV"
-
-msgid "reports_export.last_30_days_json"
-msgstr "Last 30 days JSON"
-
-msgid "reports_export.last_90_days_csv"
-msgstr "Last 90 days CSV"
-
-msgid "reports_export.last_90_days_json"
-msgstr "Last 90 days JSON"
-
-msgid "reports_export.last_365_days_csv"
-msgstr "Last 365 days CSV"
-
-msgid "reports_export.last_365_days_json"
-msgstr "Last 365 days JSON"
-
-msgid "reports_export.last_7_days_csv"
-msgstr "Last 7 days CSV"
-
-msgid "reports_export.last_7_days_json"
-msgstr "Last 7 days JSON"
 
 msgid "reports_export.no_child_selected"
 msgstr "No child selected"

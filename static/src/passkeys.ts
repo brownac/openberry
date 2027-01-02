@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { setButtonLoading } from "./loading";
 
 function b64urlToBuffer(value: string): ArrayBuffer {
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -112,6 +113,7 @@ async function handleRegister(): Promise<void> {
     return;
   }
   btn.disabled = true;
+  setButtonLoading(btn, true);
   setStatus(status, t("passkeys.waiting_for_your_device"));
   try {
     const start = await postJson("/settings/passkeys/register/start", {});
@@ -132,6 +134,7 @@ async function handleRegister(): Promise<void> {
     setStatus(status, message, true);
   } finally {
     btn.disabled = false;
+    setButtonLoading(btn, false);
   }
 }
 
@@ -144,6 +147,7 @@ async function handleLogin(): Promise<void> {
     return;
   }
   btn.disabled = true;
+  setButtonLoading(btn, true);
   setStatus(status, t("passkeys.waiting_for_your_passkey"));
   try {
     const start = await postJson("/login/passkey/start", {});
@@ -162,6 +166,7 @@ async function handleLogin(): Promise<void> {
     setStatus(status, message, true);
   } finally {
     btn.disabled = false;
+    setButtonLoading(btn, false);
   }
 }
 

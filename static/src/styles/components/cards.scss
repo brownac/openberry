@@ -311,7 +311,9 @@
 }
 
 /* Stacked page cards on the reports pages (visit summary, export & share). */
-.content > .card + .card {
+.content > .card + .card,
+.content > .reports-grid + .card,
+.content > .insights-grid + .card {
   margin-top: var(--gap-section);
 }
 

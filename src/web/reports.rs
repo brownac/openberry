@@ -34,6 +34,8 @@ pub(super) struct ReportQuery {
     range: Option<String>,
     start: Option<String>,
     end: Option<String>,
+    // Format for the unified /export form.
+    format: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -53,6 +55,7 @@ pub(crate) struct ReportsView {
     pub(crate) age_label: String,
     pub(crate) tracking: TrackingFlags,
     pub(crate) summary: TodaySummary,
+    pub(crate) sleep_longest: String,
     pub(crate) sleep_goal_line: String,
     pub(crate) feed_goal_line: String,
     pub(crate) bottle_breakdown: Vec<BottleBreakdownRow>,
@@ -77,6 +80,7 @@ pub(crate) struct ReportsView {
     pub(crate) week_nursing_total: String,
     pub(crate) week_bottle_count: i64,
     pub(crate) week_bottle_volume: String,
+    pub(crate) week_bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_diapers_avg: String,
     pub(crate) week_diapers_wet: i64,
@@ -108,6 +112,7 @@ fn build_summary_text(
     birth_date: Option<&str>,
     sleep_goal_line: &str,
     feed_goal_line: &str,
+    sleep_longest: &str,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     lines.push(i18n::trf(
@@ -128,6 +133,12 @@ fn build_summary_text(
             totals.push(i18n::trf(
                 "common.goal_goal",
                 &[("goal", sleep_goal_line.to_string())],
+            ));
+        }
+        if !sleep_longest.is_empty() && sleep_longest != i18n::tr("domain.0m") {
+            totals.push(i18n::trf(
+                "reports.longest_stretch",
+                &[("duration", sleep_longest.to_string())],
             ));
         }
     }
@@ -184,6 +195,15 @@ fn build_summary_text(
             &[
                 ("value", summary.medicines.clone()),
                 ("hint", summary.medicines_hint.clone()),
+            ],
+        ));
+    }
+    if tracking.vaccination {
+        totals.push(i18n::trf(
+            "common.vaccinations_value_hint",
+            &[
+                ("value", summary.vaccinations.clone()),
+                ("hint", summary.vaccinations_hint.clone()),
             ],
         ));
     }
@@ -333,6 +353,16 @@ pub(crate) async fn build_reports_view(
     } else {
         String::new()
     };
+    let sleep_longest = if tracking.sleep {
+        let secs = domain::longest_sleep_secs_in_range(&day_events_asc, day_start, day_end, display_now);
+        if secs > 0 {
+            domain::format_duration_short(secs)
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
     let bottle_breakdown = if tracking.bottle {
         bottle_breakdown_for_events(&day_events_asc, metric)
     } else {
@@ -397,6 +427,20 @@ pub(crate) async fn build_reports_view(
 
     let (week_feeds_total, week_nursing_minutes, week_bottle_count, week_bottle_ml) =
         week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
+    let week_bottle_breakdown = if tracking.bottle {
+        let week_bottles: Vec<Event> = sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "bottle"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .cloned()
+            .collect();
+        bottle_breakdown_for_events(&week_bottles, metric)
+    } else {
+        Vec::new()
+    };
     let (week_diapers_total, week_diapers_wet, week_diapers_dirty) = if tracking.diaper {
         let week_diapers: Vec<&Event> = sleep_raw
             .iter()
@@ -562,6 +606,7 @@ pub(crate) async fn build_reports_view(
         Some(&child.birth_date),
         &sleep_goal_line,
         &feed_goal_line,
+        &sleep_longest,
     );
     let date_short = selected_date.format("%m/%d").to_string();
     let date_label = if selected_date == today_for_age {
@@ -593,6 +638,7 @@ pub(crate) async fn build_reports_view(
         tracking,
         has_events: !day_events_asc.is_empty(),
         summary,
+        sleep_longest,
         sleep_goal_line,
         feed_goal_line,
         bottle_breakdown,
@@ -624,6 +670,7 @@ pub(crate) async fn build_reports_view(
         } else {
             String::new()
         },
+        week_bottle_breakdown,
         week_diapers_total,
         week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
         week_diapers_wet,
@@ -872,12 +919,36 @@ async fn render_reports_export_page(
     };
     let (visit_start, visit_end, _visit_days, _visit_custom) =
         resolve_visit_range(today, visit_range_raw, visit_start_raw, visit_end_raw);
+    let export_range = if visit_start_raw.is_some() || visit_end_raw.is_some() {
+        "custom".to_string()
+    } else {
+        match parse_range_days(visit_range_raw) {
+            Some(days @ (7 | 14 | 30 | 90)) => days.to_string(),
+            _ => "day".to_string(),
+        }
+    };
+    let (export_start, export_end) = if export_range == "custom" {
+        (visit_start, visit_end)
+    } else {
+        (selected_date, selected_date)
+    };
     let visit = match selected.as_ref() {
         Some(child) => Some(
             build_visit_summary_view(&conn, user, child, visit_start, visit_end, offset, now)
                 .await?,
         ),
         None => None,
+    };
+    let all_logs_count = match selected.as_ref() {
+        Some(child) => {
+            let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+            filter_tracked_events(
+                &db::events_for_child(&conn, user.family_id, child.id).await?,
+                &tracking,
+            )
+            .len() as i64
+        }
+        None => 0,
     };
     let ctx = context! {
         title => "common.export_and_share",
@@ -888,6 +959,10 @@ async fn render_reports_export_page(
         reports => Serde(reports),
         insights => Serde(insights),
         visit => Serde(visit),
+        all_logs_count => all_logs_count,
+        export_range => export_range,
+        export_start_date => export_start.format("%Y-%m-%d").to_string(),
+        export_end_date => export_end.format("%Y-%m-%d").to_string(),
         can_write => user.can_write(),
         today_date => today.format("%Y-%m-%d").to_string(),
     };
@@ -907,7 +982,7 @@ enum ExportWindow {
 fn resolve_export_days(days_raw: Option<&str>) -> Option<i64> {
     let raw = days_raw?.trim();
     let n = raw.strip_suffix('d').unwrap_or(raw).parse::<i64>().ok()?;
-    if matches!(n, 7 | 14 | 30 | 90 | 365) {
+    if matches!(n, 7 | 14 | 30 | 90 | 180 | 365) {
         Some(n)
     } else {
         None
@@ -987,6 +1062,89 @@ fn export_filename(child_name: &str, window: ExportWindow, ext: &str) -> String 
             end.format("%Y-%m-%d")
         ),
         ExportWindow::All => format!("{base}-logs.{ext}"),
+    }
+}
+
+pub(super) async fn export_dispatch(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Query(query): Query<ReportQuery>,
+) -> Response {
+    let format = query.format.as_deref().unwrap_or("csv").trim();
+    let range = query.range.as_deref().unwrap_or("day").trim();
+    let result = match format {
+        "insights_csv" => {
+            super::insights::render_export_insights_csv(&state, &user, &headers).await
+        }
+        "insights_json" => {
+            super::insights::render_export_insights_json(&state, &user, &headers).await
+        }
+        "insights_txt" => {
+            super::insights::render_export_insights_summary_txt(&state, &user, &headers).await
+        }
+        "txt" => {
+            let offset = tz_offset(&headers);
+            let today = logical_local_date(auth::now_ts(), offset, user.day_start_hour());
+            if range == "day" {
+                render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await
+            } else if range == "custom" {
+                if let Some((start, end)) = resolve_export_range(query.start.as_deref(), query.end.as_deref(), today) {
+                    render_export_visit_summary_txt_for_range(&state, &user, &headers, start, end).await
+                } else {
+                    // Invalid/incomplete custom range falls back to the selected day summary.
+                    render_export_summary_txt(&state, &user, &headers, query.date.as_deref()).await
+                }
+            } else if let Some(days) = resolve_export_days(Some(range)) {
+                if days <= 90 {
+                    render_export_visit_summary_txt(
+                        &state,
+                        &user,
+                        &headers,
+                        VisitQuery {
+                            range: Some(days.to_string()),
+                            start: None,
+                            end: None,
+                            print: None,
+                        },
+                    )
+                    .await
+                } else {
+                    let start = today - Duration::days(days - 1);
+                    render_export_visit_summary_txt_for_range(&state, &user, &headers, start, today).await
+                }
+            } else {
+                // "All logs" summary: cap to 10 years to avoid pathological day-by-day loops.
+                let start = today - Duration::days(3650);
+                render_export_visit_summary_txt_for_range(&state, &user, &headers, start, today).await
+            }
+        }
+        other => {
+            let (date_arg, days_arg, start_arg, end_arg) = match range {
+                "all" => (None, None, None, None),
+                "custom" => (
+                    None,
+                    None,
+                    query.start.as_deref(),
+                    query.end.as_deref(),
+                ),
+                _ => match resolve_export_days(Some(range)) {
+                    Some(_) => (None, Some(range), None, None),
+                    None => (query.date.as_deref(), None, None, None),
+                },
+            };
+            if other == "json" {
+                render_export_json(&state, &user, &headers, date_arg, days_arg, start_arg, end_arg)
+                    .await
+            } else {
+                render_export_csv(&state, &user, &headers, date_arg, days_arg, start_arg, end_arg)
+                    .await
+            }
+        }
+    };
+    match result {
+        Ok(response) => response,
+        Err(err) => err.into_response(),
     }
 }
 
@@ -1768,7 +1926,7 @@ fn bottle_subtype_label(key: &str) -> String {
     }
 }
 
-fn bottle_breakdown_for_events(events: &[Event], metric: bool) -> Vec<BottleBreakdownRow> {
+pub(crate) fn bottle_breakdown_for_events(events: &[Event], metric: bool) -> Vec<BottleBreakdownRow> {
     let mut by_type: std::collections::BTreeMap<String, (i64, i64)> =
         std::collections::BTreeMap::new();
     for event in events.iter().filter(|e| e.kind == "bottle") {
@@ -2050,21 +2208,15 @@ pub(super) async fn export_visit_summary_txt(
     }
 }
 
-async fn render_export_visit_summary_txt(
+async fn render_export_visit_summary_txt_for_range(
     state: &AppState,
     user: &CurrentUser,
     headers: &HeaderMap,
-    query: VisitQuery,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
 ) -> Result<Response, AppError> {
     let now = auth::now_ts();
     let offset = tz_offset(headers);
-    let today = logical_local_date(now, offset, user.day_start_hour());
-    let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
-        today,
-        query.range.as_deref(),
-        query.start.as_deref(),
-        query.end.as_deref(),
-    );
 
     let conn = state.db.conn()?;
     let children = db::list_accessible_children(&conn, user.family_id, user.id, &user.role).await?;
@@ -2111,6 +2263,24 @@ async fn render_export_visit_summary_txt(
     );
     set_header(&mut response, "cache-control", "no-store");
     Ok(response)
+}
+
+async fn render_export_visit_summary_txt(
+    state: &AppState,
+    user: &CurrentUser,
+    headers: &HeaderMap,
+    query: VisitQuery,
+) -> Result<Response, AppError> {
+    let now = auth::now_ts();
+    let offset = tz_offset(headers);
+    let today = logical_local_date(now, offset, user.day_start_hour());
+    let (start_date, end_date, _range_days, _custom) = resolve_visit_range(
+        today,
+        query.range.as_deref(),
+        query.start.as_deref(),
+        query.end.as_deref(),
+    );
+    render_export_visit_summary_txt_for_range(state, user, headers, start_date, end_date).await
 }
 
 fn visit_range_export_filename(child_name: &str, start: chrono::NaiveDate, end: chrono::NaiveDate, ext: &str) -> String {
@@ -2667,16 +2837,18 @@ mod tests {
         ];
         // summary comes from domain::today_summary(), which includes longest/last in the hint
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "", "1h");
         assert!(text.contains("😴 Sleep: 2h ("));
         assert!(text.contains("2 sleeps"));
         assert!(text.contains("longest 1h"));
+        assert!(text.contains("Longest stretch 1h"));
 
         let empty: Vec<Event> = vec![];
         let none_summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "", "");
+        let no_sleep = build_summary_text("Berry", date, &tracking, &none_summary, &empty, 0, day_end, true, None, "", "", "");
         assert!(no_sleep.contains("😴 Sleep: 0m (no sleeps yet)"));
         assert!(!no_sleep.contains("longest"));
+        assert!(!no_sleep.contains("Longest stretch"));
     }
 
     #[test]
@@ -2686,10 +2858,10 @@ mod tests {
         let (day_start, day_end) = crate::domain::day_bounds(date, 0);
         let empty: Vec<Event> = vec![];
         let summary = crate::domain::today_summary(&empty, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "Day goal 12h · 0m done", "", "");
         assert!(text.contains("🌙 Goal: Day goal 12h · 0m done"));
 
-        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "", "");
+        let no_goal = build_summary_text("Berry", date, &tracking, &summary, &empty, 0, day_end, true, None, "", "", "");
         assert!(!no_goal.contains("🌙 Goal:"));
     }
 
@@ -2706,10 +2878,28 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, Some("2026-01-01"), "", "", "");
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
+    }
+
+    #[test]
+    fn build_summary_text_includes_vaccinations() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["vaccination".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![Event {
+            id: 1,
+            kind: "vaccination".to_string(),
+            started_at: day_start + 3600,
+            label: Some("DTaP".to_string()),
+            ..Default::default()
+        }];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "", "");
+        assert!(text.contains("Vaccinations: 1"), "summary should include vaccination total: {text}");
+        assert!(text.contains("DTaP"), "summary should include vaccination log: {text}");
     }
 
     #[test]
@@ -2744,7 +2934,7 @@ mod tests {
             },
         ];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "", "");
         assert!(text.contains("  - Breast milk: 2 (180 ml)"), "expected breast milk breakdown, got:\n{text}");
         assert!(text.contains("  - Formula: 1 (90 ml)"), "expected formula breakdown, got:\n{text}");
     }
@@ -2762,7 +2952,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "", "");
         assert!(!text.contains("Breast milk:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
         assert!(!text.contains("Formula:"), "should not show bottle breakdown when bottle not tracked:\n{text}");
     }
@@ -2864,6 +3054,7 @@ mod tests {
             None,
             "",
             "",
+            "",
         );
         assert!(text.contains("No trackers enabled."));
     }
@@ -2882,7 +3073,7 @@ mod tests {
             ..Default::default()
         }];
         let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
-        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "", "");
         assert!(text.contains("— Note: line one line two line three"));
         assert!(!text.contains("line one\n"));
     }

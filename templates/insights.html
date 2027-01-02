@@ -27,6 +27,9 @@
 {% if insights.week_comparison %}
 <p class="field-hint comparison-line">{{ t("insights.vs_previous_7_days") }}: {% for item in insights.week_comparison %}<span class="comparison-item">{{ item.label }} <strong class="delta-{{ item.direction }}">{{ item.value }}</strong></span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% endif %}
+{% if insights.tracking.bottle and insights.bottle_breakdown | length > 0 %}
+<p class="field-hint visit-bottle-breakdown" aria-label="{{ t('insights.bottle_types_last_7_days') }}">{% for row in insights.bottle_breakdown %}<span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
 
 <div class="insights-grid">
   {% if insights.tracking.sleep %}

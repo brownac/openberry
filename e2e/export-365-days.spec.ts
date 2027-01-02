@@ -23,22 +23,53 @@ test('export page offers last 365 day CSV and JSON downloads', async ({ page }) 
 
   await page.goto('/reports/export');
 
-  const csv365 = page.getByRole('link', { name: 'Last 365 days CSV' });
-  const json365 = page.getByRole('link', { name: 'Last 365 days JSON' });
-  await expect(csv365).toBeVisible();
-  await expect(json365).toBeVisible();
-  await expect(csv365).toHaveAttribute('href', '/export.csv?days=365');
-  await expect(json365).toHaveAttribute('href', '/export.json?days=365');
+  const form = page.locator('form[data-export-form]');
+  const range = form.getByLabel('Date range');
+  const format = form.getByLabel('Format');
+  await expect(range.locator('option[value="365"]')).toHaveText('Last 365 days');
+  await range.selectOption('365');
+  await format.selectOption('csv');
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(csvDownload.suggestedFilename()).toBe('openberry-berry-logs-last-365-days.csv');
+  await format.selectOption('json');
+  const [jsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(jsonDownload.suggestedFilename()).toBe('openberry-berry-logs-last-365-days.json');
 
-  const csvResponse = await page.request.get('/export.csv?days=365');
+  const csvResponse = await page.request.get('/export?range=365&format=csv');
   expect(csvResponse.ok()).toBeTruthy();
   expect(csvResponse.headers()['content-disposition']).toContain('last-365-days.csv');
   const csv = await csvResponse.text();
   expect(csv).toContain(',bottle,');
 
-  const jsonResponse = await page.request.get('/export.json?days=365');
+  const jsonResponse = await page.request.get('/export?range=365&format=json');
   expect(jsonResponse.ok()).toBeTruthy();
   expect(jsonResponse.headers()['content-disposition']).toContain('last-365-days.json');
   const json = await jsonResponse.json();
   expect(json.some((e: any) => e.kind === 'bottle')).toBeTruthy();
+
+  // Regression: summary TXT for 365-day range must not be clamped to 90 days.
+  await format.selectOption('txt');
+  const [txtDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  const txtName = txtDownload.suggestedFilename();
+  expect(txtName).toContain('-visit-');
+  expect(txtName).toMatch(/\.txt$/);
+  const txtResponse = await page.request.get('/export?range=365&format=txt');
+  expect(txtResponse.ok()).toBeTruthy();
+  const disp = txtResponse.headers()['content-disposition'] || '';
+  // Full 365-day window should start ~364 days ago, not ~89 days ago.
+  const m = disp.match(/visit-(\d{4}-\d{2}-\d{2})-to-(\d{4}-\d{2}-\d{2})\.txt/);
+  expect(m).toBeTruthy();
+  const start = new Date(m![1] + 'T00:00:00Z');
+  const end = new Date(m![2] + 'T00:00:00Z');
+  const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  expect(days).toBeGreaterThan(300);
 });

@@ -107,6 +107,44 @@ document.addEventListener("input", (event) => {
   }
 });
 
+// ---------------------------------------------------------------- Export form
+// The export form has one date-range select and one format select. Custom
+// dates are only active when the custom range is chosen, and insights
+// formats always cover the last 7 days, so the range select is disabled.
+const syncExportForm = (form: HTMLFormElement): void => {
+  const range = form.querySelector<HTMLSelectElement>("[data-export-range]");
+  const format = form.querySelector<HTMLSelectElement>("[data-export-format]");
+  const custom = form.querySelector<HTMLElement>("[data-export-custom]");
+  const hint = form.parentElement?.querySelector<HTMLElement>("[data-export-insights-hint]") || null;
+  const insights = format ? format.value.startsWith("insights_") : false;
+  if (range) range.disabled = insights;
+  if (custom) {
+    const active = !insights && range?.value === "custom";
+    custom.hidden = !active;
+    custom.querySelectorAll<HTMLInputElement>("input").forEach((input) => {
+      input.disabled = !active;
+      input.required = active;
+    });
+  }
+  if (hint) hint.hidden = !insights;
+};
+
+const syncAllExportForms = (): void => {
+  document.querySelectorAll<HTMLFormElement>("[data-export-form]").forEach(syncExportForm);
+};
+
+document.addEventListener("change", (event) => {
+  const el = event.target instanceof Element ? event.target : null;
+  const form = el ? el.closest<HTMLFormElement>("[data-export-form]") : null;
+  if (form) syncExportForm(form);
+});
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", syncAllExportForms);
+} else {
+  syncAllExportForms();
+}
+
 // ---------------------------------------------------------------- Dialogs
 const localInputValue = (date: Date): string => {
   return (
@@ -376,7 +414,7 @@ const openDialogById = (id: string): void => {
   }
 };
 
-const applyActionDeepLink = (): void => {
+export const applyActionDeepLink = (): void => {
   if (window.location.pathname !== "/app") return;
   const params = new URLSearchParams(window.location.search);
   const action = (params.get("action") || "").trim().toLowerCase();

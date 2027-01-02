@@ -25,16 +25,29 @@ test('reports export day CSV downloads only the selected day', async ({ page }) 
   await page.goto('/reports');
   await page.getByRole('link', { name: 'Export & share' }).click();
   await expect(page).toHaveURL(/\/reports\/export\?date=/);
-  const dayLink = page.getByRole('link', { name: 'Export day CSV' });
-  await expect(dayLink).toBeVisible();
-  const href = await dayLink.getAttribute('href');
-  expect(href).toMatch(/\/export\.csv\?date=\d{4}-\d{2}-\d{2}/);
+  const form = page.locator('form[data-export-form]');
+  await expect(form.getByLabel('Date range')).toHaveValue('day');
+  await expect(form.getByLabel('Format')).toHaveValue('csv');
+  const dateValue = await form.locator('input[name="date"]').inputValue();
+  expect(dateValue).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-  const allLink = page.getByRole('link', { name: 'All logs CSV', exact: true });
-  await expect(allLink).toHaveAttribute('href', '/export.csv');
+  // The export button downloads the selected day as CSV.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^openberry-berry-logs-\d{4}-\d{2}-\d{2}\.csv$/);
+
+  // All logs is a preset in the same range select.
+  await form.getByLabel('Date range').selectOption('all');
+  const [allDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    form.getByRole('button', { name: 'Export', exact: true }).click(),
+  ]);
+  expect(allDownload.suggestedFilename()).toMatch(/^openberry-berry-logs\.csv$/);
 
   // The day export should contain the bottle row.
-  const dayResponse = await page.request.get(href!);
+  const dayResponse = await page.request.get(`/export?range=day&format=csv&date=${dateValue}`);
   expect(dayResponse.ok()).toBeTruthy();
   expect(dayResponse.headers()['content-type']).toContain('text/csv');
   const dayCsv = await dayResponse.text();

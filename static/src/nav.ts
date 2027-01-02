@@ -1,4 +1,4 @@
-import { showToast } from "./ui";
+import { showToast, applyActionDeepLink } from "./ui";
 import { t } from "./i18n";
 import { markSettingsClean, setupSettingsTabs } from "./settings";
 import { pushCard, refreshPushState } from "./push";
@@ -126,6 +126,7 @@ export const renderContent = (html: string, focusMain: boolean): void => {
   setupSettingsTabs();
   if (pushCard()) refreshPushState();
   syncHomeTimers();
+  applyActionDeepLink();
   if (focusMain) {
     try {
       main.focus({ preventScroll: true });
