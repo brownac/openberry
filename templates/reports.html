@@ -179,6 +179,9 @@
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose_avg", reports.week_medicines_total, avg=reports.week_medicines_avg) }}</span>{% endif %}
       {% if reports.tracking.vaccination %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_vaccination_avg", reports.week_vaccinations_total, avg=reports.week_vaccinations_avg) }}</span>{% endif %}
     </p>
+    {% if reports.tracking.bottle and reports.week_bottle_breakdown | length > 0 %}
+    <p class="field-hint visit-bottle-breakdown">{% for row in reports.week_bottle_breakdown %}<span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
     {% endif %}
   </section>
   {% elif reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine or reports.tracking.vaccination %}
@@ -195,6 +198,9 @@
       {% if reports.tracking.medicine %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_medicine_dose_avg", reports.week_medicines_total, avg=reports.week_medicines_avg) }}</span>{% endif %}
       {% if reports.tracking.vaccination %}{% if reports.tracking.feeds or reports.tracking.diaper or reports.tracking.pumping or reports.tracking.solids or reports.tracking.medicine %}<span aria-hidden="true">·</span>{% endif %}<span>{{ tn("reports.count_vaccination_avg", reports.week_vaccinations_total, avg=reports.week_vaccinations_avg) }}</span>{% endif %}
     </p>
+    {% if reports.tracking.bottle and reports.week_bottle_breakdown | length > 0 %}
+    <p class="field-hint visit-bottle-breakdown">{% for row in reports.week_bottle_breakdown %}<span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
   </section>
   {% endif %}
 
