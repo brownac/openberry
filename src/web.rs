@@ -44,7 +44,7 @@ use events::{create_event, delete_event, edit_event_page, serve_attachment_photo
 use helpers::{htmx_redirect, is_htmx};
 use home::{app_home, create_child, select_child};
 use import::{import_cancel, import_confirm, import_csv, import_jobs_partial};
-use insights::{export_insights_json, export_insights_summary_txt, insights_page};
+use insights::{export_insights_csv, export_insights_json, export_insights_summary_txt, insights_page};
 use reports::{
     export_csv, export_json, export_summary_txt, export_visit_csv, export_visit_json,
     export_visit_summary_txt, reports_export_page, reports_page, reports_visit_page,
@@ -160,6 +160,7 @@ pub fn router(state: AppState) -> Router {
         .route("/insights", get(insights_page))
         .route("/insights/summary.txt", get(export_insights_summary_txt))
         .route("/insights/export.json", get(export_insights_json))
+        .route("/insights/export.csv", get(export_insights_csv))
         .route("/attachments/{id}/photo", get(serve_attachment_photo))
         .route("/notifications", get(notifications_page))
         .route("/settings", get(settings_page))
