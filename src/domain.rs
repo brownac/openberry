@@ -2335,6 +2335,7 @@ pub fn today_summary_text(
     tracking: &TrackingFlags,
     sleep_goal_line: &str,
     feed_goal_line: &str,
+    bottle_breakdown_lines: &[String],
 ) -> String {
     let mut lines = Vec::new();
     lines.push(i18n::trf(
@@ -2366,6 +2367,13 @@ pub fn today_summary_text(
                 "common.bottle_goal_goal",
                 &[("goal", feed_goal_line.to_string())],
             ));
+        }
+        if tracking.bottle {
+            for line in bottle_breakdown_lines {
+                if !line.trim().is_empty() {
+                    lines.push(line.clone());
+                }
+            }
         }
     }
     if tracking.diaper {
@@ -4596,12 +4604,14 @@ mod tests {
             &tracking,
             "Day goal 12h · 2h done",
             "4 oz / 20 oz today",
+            &["• Formula: 2 (4 oz)".to_string()],
         );
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(text.contains("Sleep: 2h 30m (2 naps)"));
         assert!(text.contains("🌙 Goal: Day goal 12h · 2h done"));
         assert!(text.contains("Feeds: 3 (120 ml total)"));
         assert!(text.contains("🍼 Bottle goal: 4 oz / 20 oz today"));
+        assert!(text.contains("• Formula: 2 (4 oz)"));
         assert!(text.contains("Diapers: 2 (1 wet, 1 dirty)"));
         assert!(text.contains("Solids: 2 (2 meals)"));
         assert!(!text.contains("Pumping"));
@@ -4613,7 +4623,7 @@ mod tests {
     fn today_summary_text_does_not_claim_no_trackers_when_only_growth_is_enabled() {
         let summary = TodaySummary::default();
         let tracking = TrackingFlags::from_kinds(&["growth".to_string()]);
-        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "", "");
+        let text = today_summary_text("Berry", "Friday, December 25", &summary, &tracking, "", "", &[]);
         assert!(text.contains("Berry — Today so far (Friday, December 25)"));
         assert!(!text.contains("No trackers enabled."));
         assert!(!text.contains("Bottle goal"));

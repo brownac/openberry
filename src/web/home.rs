@@ -650,6 +650,11 @@ pub(crate) async fn build_home_view(
         (String::new(), false)
     };
 
+    let bottle_breakdown_lines: Vec<String> = if tracking.bottle {
+        bottle_breakdown.iter().map(|row| row.text.clone()).collect()
+    } else {
+        Vec::new()
+    };
     let today_summary_text = today_summary_text(
         &child.name,
         &format_date_long(today),
@@ -657,6 +662,7 @@ pub(crate) async fn build_home_view(
         &tracking,
         if tracking.sleep { sleep_goal_line.as_str() } else { "" },
         if tracking.bottle { feed_goal_line.as_str() } else { "" },
+        &bottle_breakdown_lines,
     );
 
     Ok(HomeView {
