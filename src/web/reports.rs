@@ -940,7 +940,14 @@ async fn render_reports_export_page(
         None => None,
     };
     let all_logs_count = match selected.as_ref() {
-        Some(child) => db::count_events_for_child(&conn, user.family_id, child.id).await?,
+        Some(child) => {
+            let tracking = TrackingFlags::from_kinds(&user.tracked_kinds);
+            filter_tracked_events(
+                &db::events_for_child(&conn, user.family_id, child.id).await?,
+                &tracking,
+            )
+            .len() as i64
+        }
         None => 0,
     };
     let ctx = context! {

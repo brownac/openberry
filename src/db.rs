@@ -1885,22 +1885,6 @@ pub async fn recent_sleeps(
     collect_events(rows).await
 }
 
-pub async fn count_events_for_child(
-    conn: &Connection,
-    family_id: i64,
-    child_id: i64,
-) -> libsql::Result<i64> {
-    let mut rows = conn
-        .query(
-            "SELECT COUNT(*) FROM events WHERE family_id = ?1 AND child_id = ?2",
-            params![family_id, child_id],
-        )
-        .await?;
-    let Some(row) = rows.next().await? else {
-        return Ok(0);
-    };
-    row.get(0)
-}
 
 pub async fn list_events_overlapping_day(
     conn: &Connection,
