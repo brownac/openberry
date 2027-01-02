@@ -643,6 +643,9 @@ msgstr "Time"
 msgid "common.today"
 msgstr "Today"
 
+msgid "common.retry"
+msgstr "Retry"
+
 msgid "common.tracker_tracking_is_turned_off_turn_it_on_in_settings_to_log_one"
 msgstr "{tracker} tracking is turned off. Turn it on in Settings to log one."
 
@@ -2296,8 +2299,14 @@ msgstr "Log a past sleep"
 msgid "manifest.shortcut_sleep_name"
 msgstr "Log sleep"
 
+msgid "nav.check_your_connection_and_try_again"
+msgstr "Check your connection and try again."
+
 msgid "nav.couldn_t_load_that_page_check_your_connection_and_try_again"
 msgstr "Couldn't load that page. Check your connection and try again."
+
+msgid "nav.couldn_t_load_this_page"
+msgstr "Couldn't load this page"
 
 msgid "notifications.activities_and_delays"
 msgstr "Activities and delays"
