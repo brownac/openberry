@@ -25,6 +25,8 @@
     <a class="btn btn-small {% if visit.preset_14 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=14">{{ t("reports_visit.last_14_days") }}</a>
     <a class="btn btn-small {% if visit.preset_30 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=30">{{ t("reports_visit.last_30_days") }}</a>
     <a class="btn btn-small {% if visit.preset_90 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=90">{{ t("reports_visit.last_90_days") }}</a>
+    <a class="btn btn-small {% if visit.preset_180 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=180">{{ t("reports_export.range_last_180_days") }}</a>
+    <a class="btn btn-small {% if visit.preset_365 %}btn-primary{% else %}btn-secondary{% endif %}" href="/reports/visit?range=365">{{ t("reports_export.range_last_365_days") }}</a>
   </div>
   <form class="visit-range-form" method="get" action="/reports/visit">
     <label class="visit-range-field">

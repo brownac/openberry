@@ -1504,6 +1504,8 @@ pub(crate) struct VisitSummaryView {
     pub(crate) preset_14: bool,
     pub(crate) preset_30: bool,
     pub(crate) preset_90: bool,
+    pub(crate) preset_180: bool,
+    pub(crate) preset_365: bool,
     pub(crate) custom_range: bool,
     pub(crate) tracking: TrackingFlags,
     pub(crate) sleep_total: String,
@@ -1544,6 +1546,8 @@ fn parse_range_days(raw: Option<&str>) -> Option<i64> {
         "14" => Some(14),
         "30" => Some(30),
         "90" => Some(90),
+        "180" => Some(180),
+        "365" => Some(365),
         _ => None,
     }
 }
@@ -1561,8 +1565,8 @@ fn resolve_visit_range(
     let (start, end, custom) = if let (Some(s), Some(e)) = (custom_start, custom_end) {
         let end = e.min(today);
         let mut start = s.min(end);
-        // clamp max range to 90 days
-        let max_days = 90i64;
+        // clamp max range to 365 days
+        let max_days = 365i64;
         let days = (end - start).num_days() + 1;
         if days > max_days {
             start = end - Duration::days(max_days - 1);
@@ -1571,7 +1575,7 @@ fn resolve_visit_range(
     } else if let (Some(s), None) = (custom_start, custom_end) {
         let start = s.min(today);
         let end = today;
-        let max_days = 90i64;
+        let max_days = 365i64;
         let days = (end - start).num_days() + 1;
         let start = if days > max_days { end - Duration::days(max_days - 1) } else { start };
         (start, end, true)
@@ -1860,8 +1864,8 @@ pub(crate) async fn build_visit_summary_view(
         milestone_count,
     );
 
-    let preset = if !matches!(range_days, 3 | 7 | 14 | 30 | 90) { 0 } else { range_days };
-    let custom_range = !matches!(preset, 3 | 7 | 14 | 30 | 90) || (end_date != today);
+    let preset = if !matches!(range_days, 3 | 7 | 14 | 30 | 90 | 180 | 365) { 0 } else { range_days };
+    let custom_range = !matches!(preset, 3 | 7 | 14 | 30 | 90 | 180 | 365) || (end_date != today);
 
     Ok(VisitSummaryView {
         start_date: start_date.format("%Y-%m-%d").to_string(),
@@ -1874,6 +1878,8 @@ pub(crate) async fn build_visit_summary_view(
         preset_14: preset == 14 && end_date == today,
         preset_30: preset == 30 && end_date == today,
         preset_90: preset == 90 && end_date == today,
+        preset_180: preset == 180 && end_date == today,
+        preset_365: preset == 365 && end_date == today,
         custom_range,
         tracking,
         sleep_total,
@@ -3103,16 +3109,22 @@ mod tests {
         assert_eq!(start, NaiveDate::from_ymd_opt(2026, 2, 25).unwrap());
         assert_eq!(days, 14);
 
-        // custom range clamps to today and max 90 days
+        let (start, end, days, custom) = resolve_visit_range(today, Some("180"), None, None);
+        assert_eq!(end, today);
+        assert_eq!(start, NaiveDate::from_ymd_opt(2025, 9, 12).unwrap());
+        assert_eq!(days, 180);
+        assert!(!custom);
+
+        // custom range clamps to today and max 365 days
         let (start, end, days, custom) = resolve_visit_range(
             today,
             None,
-            Some("2025-01-01"),
+            Some("2024-01-01"),
             Some("2026-12-01"),
         );
         assert_eq!(end, today);
-        assert_eq!(days, 90);
-        assert_eq!(start, NaiveDate::from_ymd_opt(2025, 12, 11).unwrap());
+        assert_eq!(days, 365);
+        assert_eq!(start, NaiveDate::from_ymd_opt(2025, 3, 11).unwrap());
         assert!(custom);
     }
 
