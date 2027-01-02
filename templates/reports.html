@@ -42,6 +42,7 @@
     <strong>{{ reports.summary.sleep }}</strong>
     <small>{{ reports.summary.sleep_hint }}</small>
     {% if reports.sleep_goal_line %}<small class="sleep-goal-line">{{ reports.sleep_goal_line }}</small>{% endif %}
+    {% if reports.sleep_longest %}<small>{{ t("reports.longest_stretch", duration=reports.sleep_longest) }}</small>{% endif %}
   </div>
   {% endif %}
   {% if reports.tracking.feeds %}

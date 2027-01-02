@@ -3152,6 +3152,9 @@ msgstr "Logs"
 msgid "reports.logs_count"
 msgstr "📋 Logs ({count}):"
 
+msgid "reports.longest_stretch"
+msgstr "Longest stretch {duration}"
+
 msgid "reports.longest_stretch_duration"
 msgstr " · Longest stretch {duration}"
 
