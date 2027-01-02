@@ -275,6 +275,11 @@
   margin-bottom: 0;
 }
 
+/* Vertical rhythm for stacked cards at the content level. */
+.content > .card + .card {
+  margin-top: var(--gap-section);
+}
+
 .summary-card,
 .stat-card {
   min-width: 0;
