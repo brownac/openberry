@@ -147,14 +147,28 @@ const skeletonHtml = (): string => {
   );
 }
 
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 const navErrorHtml = (key: string): string => {
   const escaped = key.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   return (
-    '<div class="empty-card card"><h2>Couldn\'t load this page</h2>' +
-    "<p>Check your connection and try again.</p>" +
+    '<div class="empty-card card"><h2>' +
+    escapeHtml(t("nav.couldn_t_load_this_page")) +
+    "</h2>" +
+    "<p>" +
+    escapeHtml(t("nav.check_your_connection_and_try_again")) +
+    "</p>" +
     '<button type="button" class="btn btn-primary" data-nav-retry="' +
     escaped +
-    '">Retry</button></div>'
+    '">' +
+    escapeHtml(t("common.retry")) +
+    "</button></div>"
   );
 }
 
