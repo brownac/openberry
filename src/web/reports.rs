@@ -1493,6 +1493,14 @@ pub(crate) struct BottleBreakdownRow {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct VisitGrowthPercentile {
+    pub(crate) label: String,
+    pub(crate) value: String,
+    pub(crate) date_label: String,
+    pub(crate) percentile: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct VisitSummaryView {
     pub(crate) start_date: String,
     pub(crate) end_date: String,
@@ -1533,10 +1541,94 @@ pub(crate) struct VisitSummaryView {
     pub(crate) milestone_count: i64,
     pub(crate) milestones: Vec<EventView>,
     pub(crate) growth_items: Vec<EventView>,
+    pub(crate) growth_percentiles: Vec<VisitGrowthPercentile>,
+    pub(crate) growth_percentile_hint: Option<String>,
     pub(crate) days: Vec<VisitDayRow>,
     pub(crate) has_any_data: bool,
     pub(crate) generated_at: String,
     pub(crate) summary_text: String,
+}
+
+fn growth_percentile_text(estimate: crate::growth_percentiles::Estimate) -> String {
+    use crate::growth_percentiles::EstimateBand;
+    match estimate.band {
+        EstimateBand::Below5 => i18n::tr("growth.percentile_below_5"),
+        EstimateBand::Above95 => i18n::tr("growth.percentile_above_95"),
+        _ => i18n::trf(
+            "growth.percentile_approx",
+            &[("percentile", format!("{:.0}", estimate.percentile.round()))],
+        ),
+    }
+}
+
+/// Latest measurement for each growth metric in the visit range, with an
+/// approximate WHO percentile when the child has a sex and the measurement
+/// is within the 0-24 month reference range.
+fn latest_growth_percentiles(
+    growth_events: &[&Event],
+    sex: Option<&str>,
+    birth_date: &str,
+    metric: bool,
+    offset: i32,
+) -> (Vec<VisitGrowthPercentile>, Option<String>) {
+    if growth_events.is_empty() {
+        return (Vec::new(), None);
+    }
+    let Some(sex) = sex.map(str::trim).filter(|value| !value.is_empty()) else {
+        return (
+            Vec::new(),
+            Some(i18n::tr("growth.visit_percentile_hint_set_sex")),
+        );
+    };
+    let Some(birth) = domain::parse_date(birth_date) else {
+        return (
+            Vec::new(),
+            Some(i18n::tr("growth.visit_percentile_hint_set_birth_date")),
+        );
+    };
+    let specs: [(&str, &str, fn(&Event) -> Option<i64>, fn(i64, bool) -> String); 3] = [
+        ("growth.weight", "weight", |event| event.weight_g, domain::weight_text),
+        ("growth.height", "height", |event| event.height_mm, domain::length_text),
+        ("growth.head", "head", |event| event.head_mm, domain::length_text),
+    ];
+    let mut rows = Vec::new();
+    let mut had_measurement = false;
+    let mut any_shown = false;
+    for (label_key, table_metric, field, format) in specs {
+        let Some(event) = growth_events.iter().find(|event| field(event).is_some()) else {
+            continue;
+        };
+        had_measurement = true;
+        let Some(value) = field(event) else { continue };
+        let at = domain::local_date(event.started_at, offset);
+        let age_months = crate::growth_percentiles::age_months_at(birth, at);
+        let raw_value = if table_metric == "weight" {
+            value as f64 / 1000.0
+        } else {
+            value as f64 / 10.0
+        };
+        let Some(estimate) = crate::growth_percentiles::estimate(
+            table_metric,
+            sex,
+            age_months,
+            raw_value,
+        ) else {
+            continue;
+        };
+        any_shown = true;
+        rows.push(VisitGrowthPercentile {
+            label: i18n::tr(label_key),
+            value: format(value, metric),
+            date_label: domain::format_date_short(at),
+            percentile: growth_percentile_text(estimate),
+        });
+    }
+    let hint = if had_measurement && !any_shown {
+        Some(i18n::tr("growth.visit_percentile_hint_age_range"))
+    } else {
+        None
+    };
+    (rows, hint)
 }
 
 fn parse_range_days(raw: Option<&str>) -> Option<i64> {
@@ -1709,6 +1801,21 @@ pub(crate) async fn build_visit_summary_view(
         }
     }
 
+    let mut growth_events_in_range: Vec<&Event> = tracked
+        .iter()
+        .filter(|event| {
+            event.kind == "growth"
+                && event.started_at >= range_start_ts
+                && event.started_at < range_end_ts
+        })
+        .collect();
+    growth_events_in_range.sort_by(|left, right| {
+        right
+            .started_at
+            .cmp(&left.started_at)
+            .then(right.id.cmp(&left.id))
+    });
+
     // Daily breakdown (oldest to newest).
     let mut days: Vec<VisitDayRow> = Vec::new();
     for i in 0..range_days {
@@ -1801,6 +1908,16 @@ pub(crate) async fn build_visit_summary_view(
 
     let growth_count = growth_items.len() as i64;
     let milestone_count = milestones.len() as i64;
+    let (growth_percentiles, growth_percentile_hint) = if tracking.growth {
+        let sex = child
+            .sex
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        latest_growth_percentiles(&growth_events_in_range, sex, &child.birth_date, metric, offset)
+    } else {
+        (Vec::new(), None)
+    };
 
     let has_any_data = sleep_total_secs > 0
         || feed_total > 0
@@ -1834,7 +1951,7 @@ pub(crate) async fn build_visit_summary_view(
 
     let generated_at = domain::format_local_input(now, offset);
     let age_label = domain::age_label(&child.birth_date, today);
-    let summary_text = build_visit_summary_text(
+    let mut summary_text = build_visit_summary_text(
         &child.name,
         &age_label,
         &range_label,
@@ -1863,6 +1980,21 @@ pub(crate) async fn build_visit_summary_view(
         growth_count,
         milestone_count,
     );
+    if !growth_percentiles.is_empty() {
+        for row in &growth_percentiles {
+            summary_text.push('\n');
+            summary_text.push_str(&i18n::trf(
+                "reports_visit.growth_percentile_line",
+                &[
+                    ("label", row.label.clone()),
+                    ("value", row.value.clone()),
+                    ("percentile", row.percentile.clone()),
+                ],
+            ));
+        }
+        summary_text.push('\n');
+        summary_text.push_str(&i18n::tr("growth.visit_percentile_note"));
+    }
 
     let preset = if !matches!(range_days, 3 | 7 | 14 | 30 | 90 | 180 | 365) { 0 } else { range_days };
     let custom_range = !matches!(preset, 3 | 7 | 14 | 30 | 90 | 180 | 365) || (end_date != today);
@@ -1915,6 +2047,8 @@ pub(crate) async fn build_visit_summary_view(
         milestone_count,
         milestones,
         growth_items,
+        growth_percentiles,
+        growth_percentile_hint,
         days,
         has_any_data,
         generated_at,
@@ -3393,5 +3527,68 @@ mod tests {
         assert!(text.contains("Bottle 180 ml"));
         assert!(text.contains("Breast milk: 2 (120 ml)"));
         assert!(text.contains("Formula: 1 (60 ml)"));
+    }
+}
+
+#[cfg(test)]
+mod visit_growth_percentile_tests {
+    use super::latest_growth_percentiles;
+    use crate::db::Event;
+
+    fn growth_event(id: i64, started_at: i64, weight_g: Option<i64>, height_mm: Option<i64>) -> Event {
+        Event {
+            id,
+            family_id: 1,
+            child_id: 10,
+            kind: "growth".to_string(),
+            started_at,
+            ended_at: None,
+            amount_ml: None,
+            duration_minutes: None,
+            left_minutes: None,
+            right_minutes: None,
+            label: None,
+            dose: None,
+            subtype: None,
+            note: None,
+            weight_g,
+            height_mm,
+            head_mm: None,
+            temperature_c: None,
+            created_by: 1,
+            created_at: started_at,
+            created_by_name: "Caregiver".to_string(),
+        }
+    }
+
+    #[test]
+    fn latest_measurements_get_approximate_percentiles() {
+        let first = growth_event(1, 1_743_000_000, Some(6_500), Some(640));
+        let latest = growth_event(2, 1_744_000_000, Some(7_200), Some(670));
+        let events = vec![&latest, &first];
+        let (rows, hint) = latest_growth_percentiles(&events, Some("male"), "2025-01-15", true, 0);
+        assert!(hint.is_none());
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Weight");
+        assert_eq!(rows[0].value, "7.20 kg");
+        assert!(rows[0].percentile.contains("percentile"), "{}", rows[0].percentile);
+        assert_eq!(rows[1].label, "Height");
+        assert!(rows[1].value.contains("cm"));
+    }
+
+    #[test]
+    fn missing_sex_or_out_of_range_age_shows_hint_instead_of_percentiles() {
+        let event = growth_event(1, 1_744_000_000, Some(7_200), None);
+        let events = vec![&event];
+        let (rows, hint) = latest_growth_percentiles(&events, None, "2025-01-15", true, 0);
+        assert!(rows.is_empty());
+        assert!(hint.unwrap().contains("sex"));
+
+        let (rows, hint) = latest_growth_percentiles(&events, Some("male"), "2020-01-01", true, 0);
+        assert!(rows.is_empty());
+        assert!(hint.unwrap().contains("0-24"));
+        let (rows, hint) = latest_growth_percentiles(&[], Some("male"), "2025-01-15", true, 0);
+        assert!(rows.is_empty());
+        assert!(hint.is_none());
     }
 }
