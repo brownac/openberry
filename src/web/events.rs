@@ -1366,7 +1366,10 @@ pub(super) async fn delete_event(
         Ok(conn) => conn,
         Err(err) => return AppError::from(err).into_response(),
     };
-    let existing = db::get_event(&conn, user.family_id, id).await.ok().flatten();
+    let existing = match db::get_event(&conn, user.family_id, id).await {
+        Ok(event) => event,
+        Err(err) => return AppError::from(err).into_response(),
+    };
     if let Some(event) = &existing {
         match db::user_can_access_child(&conn, user.family_id, user.id, &user.role, event.child_id).await {
             Ok(true) => {}
