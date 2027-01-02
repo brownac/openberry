@@ -64,8 +64,15 @@
   .empty-hero {
     margin-top: var(--space-sm);
   }
+  .empty-hero h1 {
+    font-size: var(--text-2xl);
+  }
   .empty-card {
     margin: var(--space-xl) auto;
+    padding: var(--space-lg);
+  }
+  .empty-card h2 {
+    font-size: var(--text-xl);
   }
 }
 
