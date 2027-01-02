@@ -1516,8 +1516,15 @@ button, input, select, textarea {
   .empty-hero {
     margin-top: var(--space-sm);
   }
+  .empty-hero h1 {
+    font-size: var(--text-2xl);
+  }
   .empty-card {
     margin: var(--space-xl) auto;
+    padding: var(--space-lg);
+  }
+  .empty-card h2 {
+    font-size: var(--text-xl);
   }
 }
 @media (max-width: 440px) {
@@ -3600,7 +3607,6 @@ button.tile .tile-plus {
   }
   .sleep-action {
     padding: var(--space-sm) var(--space-md);
-    font-size: var(--text-sm);
   }
 }
 @media (max-width: 440px) {
@@ -3620,9 +3626,6 @@ button.tile .tile-plus {
   .sleep-body,
   .nursing-body {
     gap: var(--space-xs);
-  }
-  .sleep-headline {
-    font-size: var(--text-xl);
   }
   .sleep-action {
     padding: var(--space-sm);

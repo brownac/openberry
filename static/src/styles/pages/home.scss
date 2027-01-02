@@ -511,7 +511,6 @@ button.tile .tile-plus {
   }
   .sleep-action {
     padding: var(--space-sm) var(--space-md);
-    font-size: var(--text-sm);
   }
 }
 
@@ -532,9 +531,6 @@ button.tile .tile-plus {
   .sleep-body,
   .nursing-body {
     gap: var(--space-xs);
-  }
-  .sleep-headline {
-    font-size: var(--text-xl);
   }
   .sleep-action {
     padding: var(--space-sm);
