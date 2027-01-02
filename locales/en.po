@@ -1462,6 +1462,9 @@ msgstr "That pumping amount looks too large. Check the amount."
 msgid "events.this_log_can_t_be_duplicated"
 msgstr "This log can't be duplicated."
 
+msgid "events.this_log_was_already_saved_for_a_different_child"
+msgstr "This log was already saved for a different child."
+
 msgid "events.time_cannot_be_before_the_birth_date"
 msgstr "Time cannot be before the birth date."
 
