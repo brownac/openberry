@@ -318,8 +318,12 @@ fn build_event(
             if left > 600 || right > 600 {
                 return Err(i18n::tr("common.nursing_time_must_be_600_minutes_or_less_per_side"));
             }
+            // The start time is already validated. Do not reject a plausible
+            // in-progress or estimated session just because the derived end
+            // lands slightly after "now" (the duration is a caregiver estimate).
+            // Still reject clearly bogus ends far in the future.
             let ended_at = start + (left + right) * 60;
-            if ended_at > now + 300 {
+            if ended_at > now + 3600 {
                 return Err(i18n::tr("events.nursing_end_time_cannot_be_in_the_future"));
             }
             out.started_at = start;
@@ -1684,6 +1688,30 @@ mod tests {
         assert_eq!(event.left_minutes, Some(10));
         assert_eq!(event.right_minutes, Some(0));
         assert_eq!(event.ended_at, Some(start_ts + 10 * 60));
+    }
+
+    #[test]
+    fn nursing_manual_allows_estimated_duration_that_ends_well_after_now() {
+        // Realistic in-progress case: started 2 minutes ago, caregiver logs an
+        // estimated 20 minute session. The derived end is 18 minutes in the
+        // future, which must be accepted (start is valid; duration is an estimate).
+        let now = 1_800_000_000_i64;
+        let offset = 0_i32;
+        let start_ts = now - 120; // started 2 minutes ago
+        let start_str = crate::domain::format_local_input(start_ts, offset);
+        let form = EventForm {
+            kind: Some("nursing".to_string()),
+            started_at: Some(start_str),
+            left_minutes: Some("15".to_string()),
+            right_minutes: Some("5".to_string()),
+            ..Default::default()
+        };
+        let event = build_event(&form, "nursing", &test_user(), &test_child(), offset, now, true)
+            .unwrap();
+        assert_eq!(event.started_at, start_ts);
+        assert_eq!(event.left_minutes, Some(15));
+        assert_eq!(event.right_minutes, Some(5));
+        assert_eq!(event.ended_at, Some(start_ts + 20 * 60));
     }
 
     #[test]
