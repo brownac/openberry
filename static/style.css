@@ -1455,7 +1455,7 @@ button, input, select, textarea {
     max-height: 94vh;
   }
   .dialog-card {
-    padding: var(--space-lg) var(--card-pad) calc(var(--space-xl) + env(safe-area-inset-bottom));
+    padding: var(--card-pad) var(--card-pad) calc(var(--space-xl) + env(safe-area-inset-bottom));
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     max-height: 94vh;
   }
@@ -1574,6 +1574,7 @@ textarea {
      shrink to their container instead of forcing the page wider. */
   min-width: 0;
   max-width: 100%;
+  min-height: var(--touch-target);
   border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
@@ -1596,7 +1597,6 @@ input[type=time] {
      date and time controls, so they overlap in rows unless appearance is
      removed. Removing it also drops the native height; keep a
      touch-sized box even when the field is empty. */
-  min-height: var(--touch-target);
   line-height: var(--leading-snug);
   overflow: hidden;
   -webkit-appearance: none;
@@ -1989,7 +1989,6 @@ input[type=radio]:focus-visible {
   flex: 1 1 var(--search-input-min-width);
   width: auto;
   min-width: 0;
-  min-height: var(--touch-target);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
   font-size: var(--text-sm);
@@ -2000,14 +1999,9 @@ input[type=radio]:focus-visible {
   flex: 0 1 11rem;
   width: auto;
   min-width: 0;
-  min-height: var(--touch-target);
-  border: var(--border-width) solid var(--color-field-border);
   border-radius: var(--radius-pill);
   padding: var(--space-xs) var(--space-md);
-  background: var(--color-field);
-  color: var(--color-text-strong);
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
 }
 
