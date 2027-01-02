@@ -187,6 +187,15 @@ fn build_summary_text(
             ],
         ));
     }
+    if tracking.vaccination {
+        totals.push(i18n::trf(
+            "common.vaccinations_value_hint",
+            &[
+                ("value", summary.vaccinations.clone()),
+                ("hint", summary.vaccinations_hint.clone()),
+            ],
+        ));
+    }
     if tracking.temperature {
         totals.push(i18n::trf(
             "common.temperature_value_hint",
@@ -2710,6 +2719,24 @@ mod tests {
         assert!(text.contains("📋 Logs (1):"));
         assert!(text.contains("First smile"));
         assert!(text.contains("(2 wk old)"));
+    }
+
+    #[test]
+    fn build_summary_text_includes_vaccinations() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let tracking = TrackingFlags::from_kinds(&["vaccination".to_string()]);
+        let (day_start, day_end) = crate::domain::day_bounds(date, 0);
+        let events = vec![Event {
+            id: 1,
+            kind: "vaccination".to_string(),
+            started_at: day_start + 3600,
+            label: Some("DTaP".to_string()),
+            ..Default::default()
+        }];
+        let summary = crate::domain::today_summary(&events, day_start, day_end, day_end, true);
+        let text = build_summary_text("Berry", date, &tracking, &summary, &events, 0, day_end, true, None, "", "");
+        assert!(text.contains("Vaccinations: 1"), "summary should include vaccination total: {text}");
+        assert!(text.contains("DTaP"), "summary should include vaccination log: {text}");
     }
 
     #[test]
