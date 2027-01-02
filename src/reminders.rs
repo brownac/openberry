@@ -25,6 +25,7 @@ pub struct ReminderSettings {
     pub feeding_interval_minutes: i64,
     pub sleep_enabled: bool,
     pub delay_minutes: i64,
+    pub backup_reminder_enabled: bool,
 }
 
 impl Default for ReminderSettings {
@@ -34,6 +35,7 @@ impl Default for ReminderSettings {
             feeding_interval_minutes: DEFAULT_FEEDING_INTERVAL_MINUTES,
             sleep_enabled: false,
             delay_minutes: 0,
+            backup_reminder_enabled: false,
         }
     }
 }
@@ -62,7 +64,7 @@ pub async fn load_settings(
 ) -> Result<ReminderSettings, String> {
     let mut rows = conn
         .query(
-            "SELECT feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes
+            "SELECT feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, backup_reminder_enabled
              FROM reminder_settings WHERE family_id = ?1 LIMIT 1",
             [family_id],
         )
@@ -74,6 +76,7 @@ pub async fn load_settings(
             feeding_interval_minutes: row.get::<i64>(1).unwrap_or(DEFAULT_FEEDING_INTERVAL_MINUTES),
             sleep_enabled: row.get::<i64>(2).unwrap_or(0) != 0,
             delay_minutes: row.get::<i64>(3).unwrap_or(0),
+            backup_reminder_enabled: row.get::<i64>(4).unwrap_or(0) != 0,
         }),
         None => Ok(ReminderSettings::default()),
     }
@@ -89,13 +92,14 @@ pub async fn save_settings(
         return Err(i18n::tr("reminders.choose_a_feeding_reminder_interval_between_1_and_12_hours"));
     }
     conn.execute(
-        "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "INSERT INTO reminder_settings (family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, backup_reminder_enabled, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(family_id) DO UPDATE SET
            feeding_enabled = excluded.feeding_enabled,
            feeding_interval_minutes = excluded.feeding_interval_minutes,
            sleep_enabled = excluded.sleep_enabled,
            delay_minutes = excluded.delay_minutes,
+           backup_reminder_enabled = excluded.backup_reminder_enabled,
            updated_at = excluded.updated_at",
         params![
             family_id,
@@ -103,6 +107,7 @@ pub async fn save_settings(
             settings.feeding_interval_minutes,
             settings.sleep_enabled as i64,
             settings.delay_minutes,
+            settings.backup_reminder_enabled as i64,
             now,
         ],
     )
@@ -377,6 +382,34 @@ async fn check_family(
             }
         }
     }
+
+    // Family-wide weekly reminder to download a backup. No data leaves the
+    // server; this only queues a push notification. Dedupe by ISO week in the
+    // family's local time zone so the worker only sends it once per week.
+    if settings.backup_reminder_enabled {
+        let local_date = domain::local_date(now, offset);
+        let week = local_date.format("%G-%V").to_string();
+        let dedupe = format!("remind-backup-{family_id}-{week}");
+        let message = i18n::tr("reminders.time_to_download_a_backup");
+        match push::enqueue_reminder(
+            conn,
+            family_id,
+            0,
+            "",
+            push::ACTION_REMINDER_BACKUP,
+            &message,
+            &dedupe,
+            now,
+            settings.delay_minutes,
+        )
+        .await
+        {
+            Ok(count) => enqueued += count,
+            Err(err) => {
+                tracing::warn!(error = %err, family = family_id, "backup reminder failed")
+            }
+        }
+    }
     Ok(enqueued)
 }
 
@@ -389,9 +422,9 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
     // Families with family-level sleep/feeding settings.
     let mut rows = conn
         .query(
-            "SELECT family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes
+            "SELECT family_id, feeding_enabled, feeding_interval_minutes, sleep_enabled, delay_minutes, backup_reminder_enabled
              FROM reminder_settings
-             WHERE feeding_enabled = 1 OR sleep_enabled = 1",
+             WHERE feeding_enabled = 1 OR sleep_enabled = 1 OR backup_reminder_enabled = 1",
             (),
         )
         .await
@@ -408,6 +441,7 @@ pub async fn check_due_reminders(db: &Db, now: i64) -> Result<usize, String> {
                     .unwrap_or(DEFAULT_FEEDING_INTERVAL_MINUTES),
                 sleep_enabled: row.get::<i64>(3).unwrap_or(0) != 0,
                 delay_minutes: row.get::<i64>(4).unwrap_or(0),
+                backup_reminder_enabled: row.get::<i64>(5).unwrap_or(0) != 0,
             },
         );
     }
@@ -538,6 +572,7 @@ mod tests {
             feeding_interval_minutes: 180,
             sleep_enabled: true,
             delay_minutes: 0,
+            backup_reminder_enabled: false,
         };
         save_settings(&conn, 1, &settings, now).await.unwrap();
         let loaded = load_settings(&conn, 1).await.unwrap();
@@ -644,5 +679,76 @@ mod tests {
         assert_eq!(action, "medicine");
         assert!(snapshot.contains("since the last medicine dose"));
         assert!(snapshot.contains("Reminder aid, not medical advice"));
+    }
+
+    #[tokio::test]
+    async fn backup_reminder_is_queued_once_per_week_for_every_device() {
+        let path = format!(
+            "file:/tmp/openberry-reminders-backup-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        let now = 1_700_000_000i64;
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'c1', 'imperial', 'diaper', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        // Device only wants child 99, but backup reminders are family-wide.
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, child_ids, created_at, last_seen_at) VALUES (5, 1, 1, 'device-1', 'https://example.com/push', 'x', 'y', '99', ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        let settings = ReminderSettings {
+            backup_reminder_enabled: true,
+            ..ReminderSettings::default()
+        };
+        save_settings(&conn, 1, &settings, now).await.unwrap();
+        let loaded = load_settings(&conn, 1).await.unwrap();
+        assert!(loaded.backup_reminder_enabled);
+
+        assert_eq!(check_due_reminders(&db, now).await.unwrap(), 1);
+        assert_eq!(
+            check_due_reminders(&db, now + 60).await.unwrap(),
+            0,
+            "dedupe should prevent a second reminder in the same week"
+        );
+        assert_eq!(
+            check_due_reminders(&db, now + 7 * 86400).await.unwrap(),
+            1,
+            "next week queues a new reminder"
+        );
+
+        let mut rows = conn
+            .query(
+                "SELECT kind, action, snapshot_json FROM push_deliveries WHERE family_id = 1 ORDER BY id LIMIT 1",
+                (),
+            )
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().unwrap();
+        assert_eq!(row.get::<String>(0).unwrap(), "reminder");
+        assert_eq!(row.get::<String>(1).unwrap(), "backup");
+        let snapshot: String = row.get(2).unwrap();
+        assert!(snapshot.contains("download a full family backup"));
+
+        // Turning the reminder off stops new reminders.
+        let off = ReminderSettings::default();
+        save_settings(&conn, 1, &off, now).await.unwrap();
+        assert_eq!(
+            check_due_reminders(&db, now + 14 * 86400).await.unwrap(),
+            0
+        );
     }
 }

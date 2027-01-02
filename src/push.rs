@@ -24,6 +24,7 @@ pub const KIND_REMINDER: &str = "reminder";
 pub const ACTION_REMINDER_FEED: &str = "feed";
 pub const ACTION_REMINDER_SLEEP: &str = "sleep";
 pub const ACTION_REMINDER_MEDICINE: &str = "medicine";
+pub const ACTION_REMINDER_BACKUP: &str = "backup";
 pub const ACTION_DAILY_RECAP: &str = "daily_recap";
 
 pub const ACTION_STARTED: &str = "started";
@@ -1274,7 +1275,8 @@ async fn enqueue_context_conn(conn: &Connection, context: &NotificationContext) 
 
     let mut inserted = 0;
     for subscription in &subscriptions {
-        if !subscription.wants_child(context.child_id) {
+        // child_id 0 is a family-wide notification (for example a backup reminder).
+        if context.child_id > 0 && !subscription.wants_child(context.child_id) {
             continue;
         }
         // Restricted caregivers only receive notifications for children they
@@ -1707,6 +1709,7 @@ pub fn render_notification(
             ACTION_REMINDER_FEED => i18n::tr("push.time_for_a_feed"),
             ACTION_REMINDER_SLEEP => i18n::tr("push.wake_window_is_open"),
             ACTION_REMINDER_MEDICINE => i18n::tr("push.time_for_medicine"),
+            ACTION_REMINDER_BACKUP => i18n::tr("push.time_to_download_a_backup"),
             _ => i18n::tr("push.reminder_from_openberry"),
         });
         return (title, body);
@@ -1883,7 +1886,10 @@ async fn process_delivery(
         tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "subscription paused", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "subscription paused").await;
     }
-    if !subscription.wants_child(delivery.child_id) && delivery.action != ACTION_TEST {
+    if delivery.child_id > 0
+        && !subscription.wants_child(delivery.child_id)
+        && delivery.action != ACTION_TEST
+    {
         tracing::info!(delivery_id = delivery.id, subscription_id = subscription.id, reason = "child muted", "push delivery dropped");
         return finish_delivery_failed(&conn, delivery.id, delivery.attempts, "dropped", "child muted").await;
     }

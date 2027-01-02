@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
     feeding_interval_minutes INTEGER NOT NULL DEFAULT 180,
     sleep_enabled INTEGER NOT NULL DEFAULT 0,
     delay_minutes INTEGER NOT NULL DEFAULT 0,
+    backup_reminder_enabled INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
 );
 
@@ -836,6 +837,32 @@ impl Db {
             .map_err(|err| {
                 format!(
                     "could not add push_subscriptions.daily_recap_time_minutes column: {err}"
+                )
+            })?;
+        }
+        let mut reminder_columns: Vec<String> = Vec::new();
+        let mut columns = conn
+            .query("PRAGMA table_info(reminder_settings)", ())
+            .await
+            .map_err(|err| format!("could not inspect reminder_settings table: {err}"))?;
+        while let Some(row) = columns
+            .next()
+            .await
+            .map_err(|err| format!("could not inspect reminder_settings table: {err}"))?
+        {
+            reminder_columns.push(row.get(1).unwrap_or_default());
+        }
+        if !reminder_columns
+            .iter()
+            .any(|name| name == "backup_reminder_enabled")
+        {
+            conn.execute_batch(
+                "ALTER TABLE reminder_settings ADD COLUMN backup_reminder_enabled INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| {
+                format!(
+                    "could not add reminder_settings.backup_reminder_enabled column: {err}"
                 )
             })?;
         }
