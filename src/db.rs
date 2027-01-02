@@ -1795,48 +1795,63 @@ pub async fn finish_nursing(
     let Some(session) = active_nursing(conn, family_id, child_id).await? else {
         return Ok(NursingFinishOutcome::None);
     };
-    if now < session.started_at {
-        delete_nursing_for_child(conn, family_id, child_id).await?;
-        return Ok(NursingFinishOutcome::EndedBeforeStart);
+    let outcome = if now < session.started_at {
+        NursingFinishOutcome::EndedBeforeStart
+    } else {
+        let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
+        if left_seconds + right_seconds <= 0 || now == session.started_at {
+            NursingFinishOutcome::Empty
+        } else {
+            let left_minutes = seconds_to_minutes(left_seconds);
+            let right_minutes = seconds_to_minutes(right_seconds);
+            if left_minutes > 600 || right_minutes > 600 {
+                NursingFinishOutcome::TooLong
+            } else if now - session.started_at > 24 * 3600 {
+                NursingFinishOutcome::SpanTooLong
+            } else {
+                NursingFinishOutcome::Saved(0)
+            }
+        }
+    };
+
+    // Claim the session before writing the event so concurrent finishers cannot
+    // both log the same timer.
+    let claimed = conn
+        .execute(
+            "DELETE FROM nursing_sessions WHERE family_id = ?1 AND child_id = ?2 AND started_at = ?3",
+            params![family_id, child_id, session.started_at],
+        )
+        .await?;
+    if claimed == 0 {
+        return Ok(NursingFinishOutcome::None);
     }
-    let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
-    if left_seconds + right_seconds <= 0 {
-        delete_nursing_for_child(conn, family_id, child_id).await?;
-        return Ok(NursingFinishOutcome::Empty);
+
+    match outcome {
+        NursingFinishOutcome::Saved(_) => {
+            let (left_seconds, right_seconds) = nursing_accumulated(&session, now);
+            let left_minutes = seconds_to_minutes(left_seconds);
+            let right_minutes = seconds_to_minutes(right_seconds);
+            let event_id = insert_event(
+                conn,
+                &NewEvent {
+                    family_id,
+                    child_id,
+                    kind: "nursing".to_string(),
+                    started_at: session.started_at,
+                    ended_at: Some(now),
+                    left_minutes: Some(left_minutes),
+                    right_minutes: Some(right_minutes),
+                    note,
+                    created_by: user_id,
+                    created_at: now,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            Ok(NursingFinishOutcome::Saved(event_id))
+        }
+        other => Ok(other),
     }
-    if now == session.started_at {
-        delete_nursing_for_child(conn, family_id, child_id).await?;
-        return Ok(NursingFinishOutcome::Empty);
-    }
-    let left_minutes = seconds_to_minutes(left_seconds);
-    let right_minutes = seconds_to_minutes(right_seconds);
-    if left_minutes > 600 || right_minutes > 600 {
-        delete_nursing_for_child(conn, family_id, child_id).await?;
-        return Ok(NursingFinishOutcome::TooLong);
-    }
-    if now - session.started_at > 24 * 3600 {
-        delete_nursing_for_child(conn, family_id, child_id).await?;
-        return Ok(NursingFinishOutcome::SpanTooLong);
-    }
-    let event_id = insert_event(
-        conn,
-        &NewEvent {
-            family_id,
-            child_id,
-            kind: "nursing".to_string(),
-            started_at: session.started_at,
-            ended_at: Some(now),
-            left_minutes: Some(left_minutes),
-            right_minutes: Some(right_minutes),
-            note,
-            created_by: user_id,
-            created_at: now,
-            ..Default::default()
-        },
-    )
-    .await?;
-    delete_nursing_for_child(conn, family_id, child_id).await?;
-    Ok(NursingFinishOutcome::Saved(event_id))
 }
 
 pub async fn delete_nursing_for_child(
