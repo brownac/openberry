@@ -172,6 +172,26 @@
         </div>
       </details>
 
+      <details class="push-details">
+        <summary>{{ t("notifications.weekly_digest") }}</summary>
+        <div class="push-details-body">
+          <p class="field-hint">{{ t("notifications.weekly_digest_hint") }}</p>
+          <div class="push-check-group">
+            <label class="push-check"><input type="checkbox" id="push-weekly-digest-enabled" {% if push.prefs.weekly_digest_enabled %}checked{% endif %}> <span>{{ t("notifications.send_weekly_digest") }}</span></label>
+          </div>
+          <div class="field-row">
+            <label>{{ t("notifications.weekly_digest_day") }}
+              <select id="push-weekly-digest-day">
+                {% for day in weekdays %}
+                <option value="{{ day.value }}" {% if push.prefs.weekly_digest_day == day.value %}selected{% endif %}>{{ day.label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>{{ t("notifications.weekly_digest_time") }} <input type="time" id="push-weekly-digest-time" value="{{ push.weekly_digest_time_label }}"></label>
+          </div>
+        </div>
+      </details>
+
       <div class="push-actions">
         <button type="submit" class="btn btn-primary" id="push-save-btn">{{ t("notifications.save_notification_settings") }}</button>
         <button type="button" class="btn btn-secondary" id="push-copy-btn" {% if not push.subscribed %}hidden{% endif %}>{{ t("notifications.copy_to_my_other_devices") }}</button>

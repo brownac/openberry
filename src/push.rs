@@ -26,6 +26,7 @@ pub const ACTION_REMINDER_SLEEP: &str = "sleep";
 pub const ACTION_REMINDER_MEDICINE: &str = "medicine";
 pub const ACTION_REMINDER_BACKUP: &str = "backup";
 pub const ACTION_DAILY_RECAP: &str = "daily_recap";
+pub const ACTION_WEEKLY_DIGEST: &str = "weekly_digest";
 
 pub const ACTION_STARTED: &str = "started";
 pub const ACTION_FINISHED: &str = "finished";
@@ -225,6 +226,10 @@ pub struct PushSubscription {
     pub tz_offset_minutes: i32,
     pub daily_recap_enabled: bool,
     pub daily_recap_time_minutes: i64,
+    pub weekly_digest_enabled: bool,
+    /// 0 = Sunday, 1 = Monday, ... 6 = Saturday.
+    pub weekly_digest_day: i64,
+    pub weekly_digest_time_minutes: i64,
     pub created_at: i64,
     pub last_seen_at: i64,
     #[serde(default)]
@@ -254,6 +259,9 @@ impl PushSubscription {
             tz_offset_minutes: self.tz_offset_minutes,
             daily_recap_enabled: self.daily_recap_enabled,
             daily_recap_time_minutes: self.daily_recap_time_minutes,
+            weekly_digest_enabled: self.weekly_digest_enabled,
+            weekly_digest_day: self.weekly_digest_day,
+            weekly_digest_time_minutes: self.weekly_digest_time_minutes,
         }
     }
 
@@ -290,6 +298,9 @@ pub struct PushPreferences {
     pub tz_offset_minutes: i32,
     pub daily_recap_enabled: bool,
     pub daily_recap_time_minutes: i64,
+    pub weekly_digest_enabled: bool,
+    pub weekly_digest_day: i64,
+    pub weekly_digest_time_minutes: i64,
 }
 
 impl Default for PushPreferences {
@@ -315,6 +326,9 @@ impl Default for PushPreferences {
             tz_offset_minutes: 0,
             daily_recap_enabled: false,
             daily_recap_time_minutes: 19 * 60,
+            weekly_digest_enabled: false,
+            weekly_digest_day: 1,
+            weekly_digest_time_minutes: 9 * 60,
         }
     }
 }
@@ -478,7 +492,7 @@ pub struct PushDelivery {
 // Database access
 // ---------------------------------------------------------------------------
 
-const SUBSCRIPTION_SELECT: &str = "SELECT id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, enabled, notify_others, notify_self_other_devices, notify_origin_device, notify_external_self, notify_import_summary, child_ids, detail_level, show_child_name, show_actor_name, show_details, show_free_text, time_style, badge_mode, badge_count, quiet_start_minutes, quiet_end_minutes, quiet_mode, tz_offset_minutes, daily_recap_enabled, daily_recap_time_minutes, created_at, last_seen_at FROM push_subscriptions";
+const SUBSCRIPTION_SELECT: &str = "SELECT id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, label, enabled, notify_others, notify_self_other_devices, notify_origin_device, notify_external_self, notify_import_summary, child_ids, detail_level, show_child_name, show_actor_name, show_details, show_free_text, time_style, badge_mode, badge_count, quiet_start_minutes, quiet_end_minutes, quiet_mode, tz_offset_minutes, daily_recap_enabled, daily_recap_time_minutes, weekly_digest_enabled, weekly_digest_day, weekly_digest_time_minutes, created_at, last_seen_at FROM push_subscriptions";
 
 fn bool_from(row: &libsql::Row, index: usize) -> bool {
     let index = i32::try_from(index).unwrap_or(i32::MAX);
@@ -529,8 +543,11 @@ fn subscription_from_row(row: &libsql::Row) -> libsql::Result<PushSubscription> 
         tz_offset_minutes: row.get::<i64>(26).unwrap_or(0) as i32,
         daily_recap_enabled: bool_from(row, 27),
         daily_recap_time_minutes: row.get::<i64>(28).unwrap_or(19 * 60),
-        created_at: row.get(29)?,
-        last_seen_at: row.get(30)?,
+        weekly_digest_enabled: bool_from(row, 29),
+        weekly_digest_day: row.get::<i64>(30).unwrap_or(1),
+        weekly_digest_time_minutes: row.get::<i64>(31).unwrap_or(9 * 60),
+        created_at: row.get(32)?,
+        last_seen_at: row.get(33)?,
         rules: Vec::new(),
     })
 }
@@ -853,9 +870,9 @@ async fn update_preferences_columns(
     reset_badge: bool,
 ) -> libsql::Result<u64> {
     let sql = if reset_badge {
-        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, badge_count = 0, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20 WHERE id = ?21"
+        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, badge_count = 0, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20, weekly_digest_enabled = ?21, weekly_digest_day = ?22, weekly_digest_time_minutes = ?23 WHERE id = ?24"
     } else {
-        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20 WHERE id = ?21"
+        "UPDATE push_subscriptions SET enabled = ?1, notify_others = ?2, notify_self_other_devices = ?3, notify_origin_device = ?4, notify_external_self = ?5, notify_import_summary = ?6, child_ids = ?7, detail_level = ?8, show_child_name = ?9, show_actor_name = ?10, show_details = ?11, show_free_text = ?12, time_style = ?13, badge_mode = ?14, quiet_start_minutes = ?15, quiet_end_minutes = ?16, quiet_mode = ?17, tz_offset_minutes = ?18, daily_recap_enabled = ?19, daily_recap_time_minutes = ?20, weekly_digest_enabled = ?21, weekly_digest_day = ?22, weekly_digest_time_minutes = ?23 WHERE id = ?24"
     };
     conn.execute(
         sql,
@@ -880,6 +897,9 @@ async fn update_preferences_columns(
             prefs.tz_offset_minutes,
             prefs.daily_recap_enabled as i64,
             prefs.daily_recap_time_minutes,
+            prefs.weekly_digest_enabled as i64,
+            prefs.weekly_digest_day.clamp(0, 6),
+            prefs.weekly_digest_time_minutes.clamp(0, 23 * 60 + 59),
             subscription_id
         ],
     )
@@ -1437,6 +1457,60 @@ pub async fn enqueue_daily_recap_for_subscription(
         },
         occurred_at,
         dedupe_seed: Some(format!("recap-{child_id}-{local_date}")),
+        delay_minutes: 0,
+    };
+    let Some(deliver_at) = quiet_adjust(occurred_at, subscription) else {
+        return Ok(false);
+    };
+    let key = dedupe_key(subscription.id, &context);
+    insert_delivery(conn, subscription.id, &context, deliver_at, &key).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_weekly_digest_for_subscription(
+    conn: &Connection,
+    subscription: &PushSubscription,
+    family_id: i64,
+    child_id: i64,
+    child_name: &str,
+    message: &str,
+    local_date: &str,
+    occurred_at: i64,
+) -> Result<bool, String> {
+    if !subscription.enabled || !subscription.weekly_digest_enabled {
+        return Ok(false);
+    }
+    if !subscription.wants_child(child_id) {
+        return Ok(false);
+    }
+    if !db::user_id_can_access_child(conn, family_id, subscription.user_id, child_id)
+        .await
+        .map_err(|err| err.to_string())?
+    {
+        return Ok(false);
+    }
+    let context = NotificationContext {
+        family_id,
+        child_id,
+        actor_user_id: 0,
+        kind: KIND_REMINDER.to_string(),
+        action: ACTION_WEEKLY_DIGEST.to_string(),
+        source: SOURCE_REMINDER.to_string(),
+        origin_device_id: None,
+        snapshot: EventSnapshot {
+            event_id: None,
+            child_id,
+            child_name: child_name.to_string(),
+            actor_user_id: 0,
+            actor_name: String::new(),
+            kind: KIND_REMINDER.to_string(),
+            started_at: occurred_at,
+            label: Some(message.to_string()),
+            url: Some("/insights".to_string()),
+            ..Default::default()
+        },
+        occurred_at,
+        dedupe_seed: Some(format!("weekly-digest-{child_id}-{local_date}")),
         delay_minutes: 0,
     };
     let Some(deliver_at) = quiet_adjust(occurred_at, subscription) else {
@@ -2250,6 +2324,205 @@ pub async fn check_due_daily_recaps(db: &Db, now: i64) -> Result<usize, String> 
     Ok(enqueued)
 }
 
+/// Summary text for a child's last 7 days. Only tracked categories with data
+/// are included, and an empty string means there is nothing worth sending.
+fn build_weekly_digest_message(
+    tracking: &domain::TrackingFlags,
+    events: &[db::Event],
+    start_date: chrono::NaiveDate,
+    week_start: i64,
+    week_end: i64,
+    offset: i32,
+    now: i64,
+    day_start_hour: u32,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if tracking.sleep {
+        let sleep_secs =
+            domain::sleep_total_secs_for_week(events, start_date, offset, now, day_start_hour);
+        if sleep_secs > 0 {
+            parts.push(i18n::trf(
+                "reminders.digest_sleep",
+                &[
+                    ("duration", domain::format_duration_short(sleep_secs)),
+                    ("avg", domain::format_duration_short(sleep_secs / 7)),
+                ],
+            ));
+        }
+    }
+    if tracking.feeds {
+        let count = events
+            .iter()
+            .filter(|event| {
+                (event.kind == "bottle" || event.kind == "nursing")
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count();
+        if count > 0 {
+            parts.push(i18n::trnf("reminders.digest_feeds", count as i64, &[]));
+        }
+    }
+    if tracking.diaper {
+        let count = events
+            .iter()
+            .filter(|event| {
+                event.kind == "diaper"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count();
+        if count > 0 {
+            parts.push(i18n::trnf("reminders.digest_diapers", count as i64, &[]));
+        }
+    }
+    if tracking.milestone {
+        let count = events
+            .iter()
+            .filter(|event| {
+                event.kind == "milestone"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count();
+        if count > 0 {
+            parts.push(i18n::trnf("reminders.digest_milestones", count as i64, &[]));
+        }
+    }
+    if tracking.growth {
+        let count = events
+            .iter()
+            .filter(|event| {
+                event.kind == "growth"
+                    && event.started_at >= week_start
+                    && event.started_at < week_end
+            })
+            .count();
+        if count > 0 {
+            parts.push(i18n::trnf("reminders.digest_growth", count as i64, &[]));
+        }
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    i18n::trf(
+        "reminders.weekly_digest_body",
+        &[(
+            "summary",
+            parts.join(&i18n::tr("common.separator_comma_space")),
+        )],
+    )
+}
+
+pub async fn check_due_weekly_digests(db: &Db, now: i64) -> Result<usize, String> {
+    let conn = db.conn().map_err(|err| err.to_string())?;
+    let sql = format!(
+        "{SUBSCRIPTION_SELECT} WHERE weekly_digest_enabled = 1 AND enabled = 1 ORDER BY family_id, id"
+    );
+    let mut rows = conn.query(&sql, ()).await.map_err(|err| err.to_string())?;
+    let mut subscriptions = Vec::new();
+    while let Some(row) = rows.next().await.map_err(|err| err.to_string())? {
+        subscriptions.push(subscription_from_row(&row).map_err(|err| err.to_string())?);
+    }
+    drop(rows);
+
+    let mut enqueued = 0;
+    for subscription in subscriptions {
+        let offset = subscription.tz_offset_minutes;
+        let local = domain::local_dt(now, offset);
+        let weekday = {
+            use chrono::Datelike;
+            local.weekday().num_days_from_sunday() as i64
+        };
+        if weekday != subscription.weekly_digest_day.clamp(0, 6) {
+            continue;
+        }
+        let local_minutes = local.format("%H").to_string().parse::<i64>().unwrap_or(0) * 60
+            + local.format("%M").to_string().parse::<i64>().unwrap_or(0);
+        let target_minutes = subscription
+            .weekly_digest_time_minutes
+            .clamp(0, 23 * 60 + 59);
+        if local_minutes < target_minutes {
+            continue;
+        }
+
+        let day_start_hour = db::get_family_day_start_hour(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        let today = domain::logical_local_date(now, offset, day_start_hour);
+        let start_date = today - chrono::Duration::days(6);
+        let (week_start, _) = domain::day_bounds_with_start(start_date, offset, day_start_hour);
+        let (_, week_end) = domain::day_bounds_with_start(today, offset, day_start_hour);
+        let local_date = today.format("%Y-%m-%d").to_string();
+
+        let tracked = db::get_family_tracked_kinds(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        let tracking = domain::TrackingFlags::from_kinds(&tracked);
+
+        let children = db::list_children(&conn, subscription.family_id)
+            .await
+            .map_err(|err| err.to_string())?;
+        for child in children {
+            if !subscription.wants_child(child.id) {
+                continue;
+            }
+            if !db::user_id_can_access_child(
+                &conn,
+                subscription.family_id,
+                subscription.user_id,
+                child.id,
+            )
+            .await
+            .unwrap_or(false)
+            {
+                continue;
+            }
+            let events = db::events_in_range(
+                &conn,
+                subscription.family_id,
+                child.id,
+                week_start - 14 * 86400,
+                week_end + 60,
+            )
+            .await
+            .map_err(|err| err.to_string())?;
+            let message = build_weekly_digest_message(
+                &tracking,
+                &events,
+                start_date,
+                week_start,
+                week_end,
+                offset,
+                now,
+                day_start_hour,
+            );
+            if message.is_empty() {
+                continue;
+            }
+            match enqueue_weekly_digest_for_subscription(
+                &conn,
+                &subscription,
+                subscription.family_id,
+                child.id,
+                &child.name,
+                &message,
+                &local_date,
+                now,
+            )
+            .await
+            {
+                Ok(true) => enqueued += 1,
+                Ok(false) => {}
+                Err(err) => {
+                    tracing::warn!(error = %err, child = child.id, "weekly digest enqueue failed")
+                }
+            }
+        }
+    }
+    Ok(enqueued)
+}
+
 pub fn spawn_worker(db: Db, config: Arc<PushConfig>) {
     tokio::spawn(async move {
         if let Ok(conn) = db.conn() {
@@ -2267,6 +2540,9 @@ pub fn spawn_worker(db: Db, config: Arc<PushConfig>) {
                 last_recap_check = now;
                 if let Err(err) = check_due_daily_recaps(&db, now).await {
                     tracing::warn!(error = %err, "daily recap check failed");
+                }
+                if let Err(err) = check_due_weekly_digests(&db, now).await {
+                    tracing::warn!(error = %err, "weekly digest check failed");
                 }
             }
             match run_worker_once(&db, &config).await {
@@ -2312,6 +2588,9 @@ pub fn default_subscription_view() -> PushSubscription {
         tz_offset_minutes: 0,
         daily_recap_enabled: false,
         daily_recap_time_minutes: 19 * 60,
+        weekly_digest_enabled: false,
+        weekly_digest_day: 1,
+        weekly_digest_time_minutes: 9 * 60,
         created_at: 0,
         last_seen_at: 0,
         rules: default_rules(),
@@ -2614,5 +2893,128 @@ mod tests {
         assert!(snapshot.contains("Today:"), "{snapshot}");
         assert!(snapshot.contains("/reports?date="), "{snapshot}");
         assert!(rows.next().await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn weekly_digest_sends_once_on_configured_day_and_respects_access() {
+        let path = format!(
+            "file:/tmp/openberry-push-digest-test-{}-{}.db",
+            std::process::id(),
+            crate::auth::now_ts()
+        );
+        let db = Db::connect(&path, "").await.expect("db");
+        let conn = db.conn().expect("conn");
+        // Monday 2027-01-04 09:00 UTC.
+        let now = 1_799_053_200i64;
+        conn.execute(
+            "INSERT INTO families (id, name, invite_code, units, tracked_kinds, created_at) VALUES (1, 'F', 'c1', 'imperial', 'sleep,nursing,bottle,diaper,growth,milestone', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, role, created_at) VALUES (1, 1, 'U', 'u@example.com', 'x', 'owner', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (id, family_id, name, email, password_hash, role, created_at) VALUES (2, 1, 'R', 'r@example.com', 'x', 'editor', ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        for (id, name) in [(10, "Berry"), (11, "Empty")] {
+            conn.execute(
+                "INSERT INTO children (id, family_id, name, birth_date, created_at) VALUES (?1, 1, ?2, '2025-01-01', ?3)",
+                libsql::params![id, name, now],
+            )
+            .await
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO child_access (family_id, user_id, child_id, created_at) VALUES (1, 2, 11, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, ended_at, created_by, created_at) VALUES (1, 10, 'sleep', ?1, ?2, 1, ?3)",
+            libsql::params![now - 3 * 3600, now - 2 * 3600, now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, amount_ml, created_by, created_at) VALUES (1, 10, 'bottle', ?1, 120, 1, ?1)",
+            [now - 3600],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, created_by, created_at) VALUES (1, 10, 'growth', ?1, 1, ?1)",
+            [now - 1800],
+        )
+        .await
+        .unwrap();
+        // Device 1 is due Monday 09:00. Device 2 is Tuesday. Device 3 is later
+        // on Monday. Device 4 belongs to a caregiver who cannot access child 10.
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, weekly_digest_enabled, weekly_digest_day, weekly_digest_time_minutes, created_at, last_seen_at) VALUES (1, 1, 1, 'dev1', 'https://example.test/sub1', 'p', 'a', 1, 1, 540, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, weekly_digest_enabled, weekly_digest_day, weekly_digest_time_minutes, created_at, last_seen_at) VALUES (2, 1, 1, 'dev2', 'https://example.test/sub2', 'p', 'a', 1, 2, 540, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, weekly_digest_enabled, weekly_digest_day, weekly_digest_time_minutes, created_at, last_seen_at) VALUES (3, 1, 1, 'dev3', 'https://example.test/sub3', 'p', 'a', 1, 1, 600, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO push_subscriptions (id, user_id, family_id, device_id, endpoint, p256dh, auth_secret, weekly_digest_enabled, weekly_digest_day, weekly_digest_time_minutes, created_at, last_seen_at) VALUES (4, 2, 1, 'dev4', 'https://example.test/sub4', 'p', 'a', 1, 1, 540, ?1, ?1)",
+            [now],
+        )
+        .await
+        .unwrap();
+
+        let first = check_due_weekly_digests(&db, now).await.unwrap();
+        assert_eq!(first, 1, "only the due device gets a digest");
+        let second = check_due_weekly_digests(&db, now + 60).await.unwrap();
+        assert_eq!(second, 0, "dedupe prevents repeats for the same child and day");
+
+        let mut rows = conn
+            .query(
+                "SELECT subscription_id, child_id, snapshot_json FROM push_deliveries WHERE action = ?1",
+                [ACTION_WEEKLY_DIGEST],
+            )
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().expect("weekly digest delivery");
+        assert_eq!(row.get::<i64>(0).unwrap(), 1);
+        assert_eq!(row.get::<i64>(1).unwrap(), 10);
+        let snapshot: String = row.get(2).unwrap();
+        assert!(snapshot.contains("This week:"), "{snapshot}");
+        assert!(snapshot.contains("1 feed"), "{snapshot}");
+        assert!(snapshot.contains("1 growth measurement"), "{snapshot}");
+        assert!(snapshot.contains("/insights"), "{snapshot}");
+        assert!(rows.next().await.unwrap().is_none());
+
+        // Next Monday sends again when there is activity in that week.
+        conn.execute(
+            "INSERT INTO events (family_id, child_id, kind, started_at, amount_ml, created_by, created_at) VALUES (1, 10, 'bottle', ?1, 120, 1, ?1)",
+            [now + 7 * 86400 - 3600],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            check_due_weekly_digests(&db, now + 7 * 86400).await.unwrap(),
+            1
+        );
     }
 }

@@ -161,6 +161,9 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     tz_offset_minutes INTEGER NOT NULL DEFAULT 0,
     daily_recap_enabled INTEGER NOT NULL DEFAULT 0,
     daily_recap_time_minutes INTEGER NOT NULL DEFAULT 1140,
+    weekly_digest_enabled INTEGER NOT NULL DEFAULT 0,
+    weekly_digest_day INTEGER NOT NULL DEFAULT 1,
+    weekly_digest_time_minutes INTEGER NOT NULL DEFAULT 540,
     created_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL,
     UNIQUE(user_id, device_id)
@@ -863,6 +866,46 @@ impl Db {
             .map_err(|err| {
                 format!(
                     "could not add reminder_settings.backup_reminder_enabled column: {err}"
+                )
+            })?;
+        }
+        if !push_sub_columns
+            .iter()
+            .any(|name| name == "weekly_digest_enabled")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN weekly_digest_enabled INTEGER NOT NULL DEFAULT 0",
+            )
+            .await
+            .map_err(|err| {
+                format!(
+                    "could not add push_subscriptions.weekly_digest_enabled column: {err}"
+                )
+            })?;
+        }
+        if !push_sub_columns
+            .iter()
+            .any(|name| name == "weekly_digest_day")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN weekly_digest_day INTEGER NOT NULL DEFAULT 1",
+            )
+            .await
+            .map_err(|err| {
+                format!("could not add push_subscriptions.weekly_digest_day column: {err}")
+            })?;
+        }
+        if !push_sub_columns
+            .iter()
+            .any(|name| name == "weekly_digest_time_minutes")
+        {
+            conn.execute_batch(
+                "ALTER TABLE push_subscriptions ADD COLUMN weekly_digest_time_minutes INTEGER NOT NULL DEFAULT 540",
+            )
+            .await
+            .map_err(|err| {
+                format!(
+                    "could not add push_subscriptions.weekly_digest_time_minutes column: {err}"
                 )
             })?;
         }

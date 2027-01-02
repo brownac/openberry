@@ -157,6 +157,9 @@ const collectPushPrefs = (): PushPrefs => {
     tz_offset_minutes: pushTzOffset(),
     daily_recap_enabled: checked("push-daily-recap-enabled"),
     daily_recap_time: value("push-daily-recap-time") || null,
+    weekly_digest_enabled: checked("push-weekly-digest-enabled"),
+    weekly_digest_day: Number(value("push-weekly-digest-day") || "1"),
+    weekly_digest_time: value("push-weekly-digest-time") || null,
     rules: rules
   };
 }
@@ -191,6 +194,9 @@ const applyPushPrefs = (sub: PushSubscriptionPrefs): void => {
   setValue("push-quiet-end", minutesToTime(sub.quiet_end_minutes));
   setChecked("push-daily-recap-enabled", sub.daily_recap_enabled);
   setValue("push-daily-recap-time", minutesToTime(sub.daily_recap_time_minutes ?? 19 * 60));
+  setChecked("push-weekly-digest-enabled", sub.weekly_digest_enabled);
+  setValue("push-weekly-digest-day", String(sub.weekly_digest_day ?? 1));
+  setValue("push-weekly-digest-time", minutesToTime(sub.weekly_digest_time_minutes ?? 9 * 60));
   const all = document.getElementById("push-child-all") as HTMLInputElement | null;
   const ids = sub.child_ids || [];
   if (all) all.checked = ids.length === 0;

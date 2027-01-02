@@ -80,6 +80,9 @@ export interface PushPrefs {
   tz_offset_minutes: number;
   daily_recap_enabled: boolean;
   daily_recap_time: string | null;
+  weekly_digest_enabled: boolean;
+  weekly_digest_day: number;
+  weekly_digest_time: string | null;
   rules: PushRule[];
 }
 
@@ -103,6 +106,9 @@ export interface PushSubscriptionPrefs {
   quiet_end_minutes?: number | null;
   daily_recap_enabled?: boolean;
   daily_recap_time_minutes?: number | null;
+  weekly_digest_enabled?: boolean;
+  weekly_digest_day?: number;
+  weekly_digest_time_minutes?: number | null;
   child_ids?: number[];
   rules?: PushRule[];
 }
