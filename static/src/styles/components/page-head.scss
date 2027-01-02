@@ -87,15 +87,7 @@
 
 .date-input {
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-md);
-  border: var(--border-width) solid var(--color-field-border);
-  background: var(--color-field);
-  color: var(--color-text-strong);
-  font: inherit;
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
-  min-height: var(--touch-target);
   min-width: var(--date-input-min-width);
 }
 
