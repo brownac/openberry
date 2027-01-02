@@ -1797,7 +1797,7 @@ fn bottle_subtype_label(key: &str) -> String {
     }
 }
 
-fn bottle_breakdown_for_events(events: &[Event], metric: bool) -> Vec<BottleBreakdownRow> {
+pub(crate) fn bottle_breakdown_for_events(events: &[Event], metric: bool) -> Vec<BottleBreakdownRow> {
     let mut by_type: std::collections::BTreeMap<String, (i64, i64)> =
         std::collections::BTreeMap::new();
     for event in events.iter().filter(|e| e.kind == "bottle") {

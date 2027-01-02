@@ -183,6 +183,13 @@
             <strong>{{ home.today.feeds }}</strong>
             <small>{{ home.today.feeds_hint }}</small>
             {% if home.feed_goal_line %}<small class="feed-goal-line">{{ home.feed_goal_line }}</small>{% endif %}
+            {% if home.tracking.bottle and home.bottle_breakdown | length > 0 %}
+            <small class="visit-bottle-breakdown">
+              {% for row in home.bottle_breakdown %}
+              <span class="visit-bottle-breakdown-row">{% if row.volume %}{{ t("reports_visit.bottle_breakdown_item", label=row.label, count=row.count, volume=row.volume) }}{% else %}{{ t("reports_visit.bottle_breakdown_item_no_volume", label=row.label, count=row.count) }}{% endif %}</span>{% if not loop.last %}<br>{% endif %}
+              {% endfor %}
+            </small>
+            {% endif %}
             {% if home.feed_reminder_line %}<small class="feed-reminder{% if home.feed_reminder_due %} is-due{% endif %}">{{ home.feed_reminder_line }}</small>{% endif %}
           </div>
           {% endif %}
