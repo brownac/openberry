@@ -211,12 +211,16 @@
         <label class="push-check"><input type="checkbox" name="sleep_enabled" value="1" {% if reminders.sleep_enabled %}checked{% endif %}> <span>{{ t("notifications.sleep_reminder") }}</span></label>
         <p class="field-hint">{{ t("notifications.sends_one_nudge_when_the_sweetspot_wake_window_opens_uses_your_2870f7") }}</p>
       </div>
+      <div class="push-fieldset">
+        <label class="push-check"><input type="checkbox" name="backup_reminder_enabled" value="1" {% if reminders.backup_reminder_enabled %}checked{% endif %}> <span>{{ t("notifications.backup_reminder") }}</span></label>
+        <p class="field-hint">{{ t("notifications.backup_reminder_hint") }}</p>
+      </div>
       <div class="push-actions">
         <button type="submit" class="btn btn-primary">{{ t("notifications.save_reminders") }}</button>
       </div>
     </form>
     {% else %}
-    <p class="field-hint">{{ t("notifications.feeding_reminder_2") }} {% if reminders.feeding_enabled %}{{ t("notifications.on_every_minutes_minutes", minutes=reminders.feeding_interval_minutes) }}{% else %}{{ t("notifications.off") }}{% endif %}. {{ t("notifications.sleep_reminder_2") }} {% if reminders.sleep_enabled %}{{ t("notifications.on") }}{% else %}{{ t("notifications.off") }}{% endif %}. {{ t("common.only_owners_and_editors_can_change_reminders") }}</p>
+    <p class="field-hint">{{ t("notifications.feeding_reminder_2") }} {% if reminders.feeding_enabled %}{{ t("notifications.on_every_minutes_minutes", minutes=reminders.feeding_interval_minutes) }}{% else %}{{ t("notifications.off") }}{% endif %}. {{ t("notifications.sleep_reminder_2") }} {% if reminders.sleep_enabled %}{{ t("notifications.on") }}{% else %}{{ t("notifications.off") }}{% endif %}. {{ t("notifications.backup_reminder") }} {% if reminders.backup_reminder_enabled %}{{ t("notifications.on") }}{% else %}{{ t("notifications.off") }}{% endif %}. {{ t("common.only_owners_and_editors_can_change_reminders") }}</p>
     {% endif %}
   </section>
 

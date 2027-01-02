@@ -3027,6 +3027,18 @@ msgstr "It's been {elapsed} since the last medicine dose. Reminder aid, not medi
 msgid "reminders.wake_window_is_open_watch_for_tired_signs"
 msgstr "Wake window is open. Watch for tired signs."
 
+msgid "reminders.time_to_download_a_backup"
+msgstr "Time to download a full family backup."
+
+msgid "push.time_to_download_a_backup"
+msgstr "Time to download a full family backup."
+
+msgid "notifications.backup_reminder"
+msgstr "Weekly backup reminder"
+
+msgid "notifications.backup_reminder_hint"
+msgstr "Sends a weekly reminder to download a full family backup. No data is sent anywhere."
+
 msgid "reports.0_day"
 msgstr "0/day"
 
