@@ -4301,6 +4301,10 @@ button.tile .tile-plus {
   margin-top: var(--space-xs);
 }
 
+.export-actions + .field-hint {
+  margin-top: var(--space-sm);
+}
+
 @media (max-width: 760px) {
   .export-field,
   .export-field select,
