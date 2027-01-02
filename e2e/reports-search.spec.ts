@@ -37,7 +37,7 @@ test('caregiver searches the day logs on Reports', async ({ page }) => {
   // Search by note text.
   await page.locator('#log-search').fill('rash');
   await page.locator('.log-search').getByRole('button', { name: 'Search' }).click();
-  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash$/);
+  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash(&kind=)?$/);
   await expect(page.locator('.log-list .log-row')).toHaveCount(1);
   await expect(page.locator('.log-list')).toContainText('Rash cream applied');
   await expect(page.locator('.log-list')).not.toContainText('Left side leak');
@@ -94,7 +94,7 @@ test('editing a filtered reports log keeps the search filter', async ({ page }) 
   await page.goto('/reports');
   await page.locator('#log-search').fill('rash');
   await page.locator('.log-search').getByRole('button', { name: 'Search' }).click();
-  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash$/);
+  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash(&kind=)?$/);
   await expect(page.locator('.log-list .log-row')).toHaveCount(1);
 
   await page.locator('.log-row').first().getByRole('button', { name: /Edit/ }).click();
@@ -102,7 +102,7 @@ test('editing a filtered reports log keeps the search filter', async ({ page }) 
   await page.locator('#edit-dialog textarea[name="note"]').fill('Rash cream applied twice');
   await page.locator('#edit-dialog').getByRole('button', { name: 'Save' }).click();
 
-  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash$/);
+  await expect(page).toHaveURL(/\/reports\?date=\d{4}-\d{2}-\d{2}&q=rash(&kind=)?$/);
   await expect(page.locator('.log-list .log-row')).toHaveCount(1);
   await expect(page.locator('.log-list')).toContainText('Rash cream applied twice');
   await expect(page.locator('.log-list')).not.toContainText('Left side leak');

@@ -3200,6 +3200,15 @@ msgstr "Search"
 msgid "reports.search_logs"
 msgstr "Search logs"
 
+msgid "reports.filter_by_type"
+msgstr "Filter by type"
+
+msgid "reports.all_types"
+msgstr "All types"
+
+msgid "reports.no_logs_match_your_filters_on_this_day"
+msgstr "No logs match your filters on this day."
+
 msgid "reports.search_notes_foods_medicine_caregiver"
 msgstr "Search notes, foods, medicine, caregiver..."
 
