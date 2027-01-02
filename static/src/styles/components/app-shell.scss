@@ -135,6 +135,7 @@
 .child-switch select {
   width: auto;
   max-width: var(--select-max-width);
+  min-height: var(--touch-target);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
   padding: var(--space-sm) var(--space-lg);
