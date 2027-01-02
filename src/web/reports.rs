@@ -80,6 +80,7 @@ pub(crate) struct ReportsView {
     pub(crate) week_nursing_total: String,
     pub(crate) week_bottle_count: i64,
     pub(crate) week_bottle_volume: String,
+    pub(crate) week_bottle_breakdown: Vec<BottleBreakdownRow>,
     pub(crate) week_diapers_total: i64,
     pub(crate) week_diapers_avg: String,
     pub(crate) week_diapers_wet: i64,
@@ -426,6 +427,20 @@ pub(crate) async fn build_reports_view(
 
     let (week_feeds_total, week_nursing_minutes, week_bottle_count, week_bottle_ml) =
         week_feed_totals(&sleep_raw, week_start, day_end, &tracking);
+    let week_bottle_breakdown = if tracking.bottle {
+        let week_bottles: Vec<Event> = sleep_raw
+            .iter()
+            .filter(|event| {
+                event.kind == "bottle"
+                    && event.started_at >= week_start
+                    && event.started_at < day_end
+            })
+            .cloned()
+            .collect();
+        bottle_breakdown_for_events(&week_bottles, metric)
+    } else {
+        Vec::new()
+    };
     let (week_diapers_total, week_diapers_wet, week_diapers_dirty) = if tracking.diaper {
         let week_diapers: Vec<&Event> = sleep_raw
             .iter()
@@ -655,6 +670,7 @@ pub(crate) async fn build_reports_view(
         } else {
             String::new()
         },
+        week_bottle_breakdown,
         week_diapers_total,
         week_diapers_avg: format_avg_per_day(week_diapers_total, 7),
         week_diapers_wet,
