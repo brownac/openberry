@@ -61,6 +61,7 @@ pub(crate) struct ReportsView {
     pub(crate) week_sleep_total: String,
     pub(crate) week_sleep_avg: String,
     pub(crate) week_sleep_avg_session: String,
+    pub(crate) week_sleep_longest: String,
     pub(crate) week_feeds_total: i64,
     pub(crate) week_feeds_avg: String,
     pub(crate) week_nursing_total: String,
@@ -481,7 +482,7 @@ pub(crate) async fn build_reports_view(
     } else {
         Vec::new()
     };
-    let (week_sleep_total, week_sleep_avg, week_sleep_avg_session) = if tracking.sleep {
+    let (week_sleep_total, week_sleep_avg, week_sleep_avg_session, week_sleep_longest) = if tracking.sleep {
         let total_secs: i64 = (0..7)
             .map(|index| {
                 let date = week_start_date + Duration::days(index);
@@ -517,9 +518,15 @@ pub(crate) async fn build_reports_view(
                 domain::format_duration_short(avg_session_secs)
             }
         };
-        (total, avg, avg_session)
+        let longest_secs = domain::longest_sleep_secs_in_range(&sleep_events, week_start, day_end, display_now);
+        let longest = if longest_secs <= 0 {
+            i18n::tr("domain.0m")
+        } else {
+            domain::format_duration_short(longest_secs)
+        };
+        (total, avg, avg_session, longest)
     } else {
-        (String::new(), String::new(), String::new())
+        (String::new(), String::new(), String::new(), String::new())
     };
 
     let now_pct = if selected_date == today {
@@ -593,6 +600,7 @@ pub(crate) async fn build_reports_view(
         week_sleep_total,
         week_sleep_avg,
         week_sleep_avg_session,
+        week_sleep_longest,
         week_feeds_total,
         week_feeds_avg: format_avg_per_day(week_feeds_total, 7),
         week_nursing_total: domain::format_minutes_short(week_nursing_minutes),

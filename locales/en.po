@@ -2230,6 +2230,9 @@ msgstr "Sleep rhythm"
 msgid "insights.sleep_week_total_total_avg_avg_day"
 msgstr "😴 Sleep week: {total} total · {avg} avg/day"
 
+msgid "insights.sleep_longest_stretch_value"
+msgstr "🛌 Longest stretch: {value}"
+
 msgid "insights.taller_bars_mean_more_logged_sleep_a_few_missing_logs_can_make_a_day_bbd058"
 msgstr "Taller bars mean more logged sleep. A few missing logs can make a day look short."
 
@@ -3189,7 +3192,7 @@ msgid "reports.pumping_count_session_s_vol"
 msgstr "Pumping: {count} session(s){vol}"
 
 msgid "reports.range_total_total_avg_avg_day_session_avg_session"
-msgstr "{range} · {total} total · {avg} avg/day · {session} avg/session"
+msgstr "{range} · {total} total · {avg} avg/day · {session} avg/session · {longest} longest"
 
 msgid "reports.search"
 msgstr "Search"

@@ -46,6 +46,7 @@ fn build_insights_summary_text(
     sleep_enabled: bool,
     week_sleep_total: &str,
     week_sleep_avg: &str,
+    week_sleep_longest: &str,
     sleep_goal_line: &str,
     comparison: &[WeekComparisonItem],
 ) -> String {
@@ -71,6 +72,12 @@ fn build_insights_summary_text(
                 ("total", week_sleep_total.to_string()),
                 ("avg", week_sleep_avg.to_string()),
             ],
+        ));
+    }
+    if sleep_enabled && !week_sleep_longest.is_empty() && week_sleep_longest != "0m" {
+        lines.push(i18n::trf(
+            "insights.sleep_longest_stretch_value",
+            &[("value", week_sleep_longest.to_string())],
         ));
     }
     if sleep_enabled && !sleep_goal_line.is_empty() {
@@ -174,7 +181,7 @@ pub(crate) async fn build_insights_view(
     } else {
         Vec::new()
     };
-    let (week_sleep_total, week_sleep_avg, week_sleep_total_secs) = if tracking.sleep {
+    let (week_sleep_total, week_sleep_avg, week_sleep_longest, week_sleep_total_secs) = if tracking.sleep {
         let total_secs = domain::sleep_total_secs_for_week(&sleep_events, start_date, offset, now, day_start_hour);
         let total = if total_secs <= 0 {
             "0m".to_string()
@@ -187,9 +194,15 @@ pub(crate) async fn build_insights_view(
         } else {
             domain::format_duration_short(avg_secs)
         };
-        (total, avg, total_secs)
+        let longest_secs = domain::longest_sleep_secs_in_range(&sleep_events, week_start, week_end, now);
+        let longest = if longest_secs <= 0 {
+            "0m".to_string()
+        } else {
+            domain::format_duration_short(longest_secs)
+        };
+        (total, avg, longest, total_secs)
     } else {
-        (String::new(), String::new(), 0i64)
+        (String::new(), String::new(), String::new(), 0i64)
     };
 
     // Week-over-week comparison (current 7 days vs previous 7 days).
@@ -320,6 +333,7 @@ pub(crate) async fn build_insights_view(
         tracking.sleep,
         &week_sleep_total,
         &week_sleep_avg,
+        &week_sleep_longest,
         &sleep_goal_line,
         &week_comparison,
     );
@@ -469,15 +483,17 @@ mod tests {
             true,
             "14h",
             "2h",
+            "3h 20m",
             "Day sleep 2h of 3h goal · Night sleep 7h of 10h goal",
             &[],
         );
         assert!(text.contains("😴 Sleep week: 14h total · 2h avg/day"));
+        assert!(text.contains("🛌 Longest stretch: 3h 20m"));
         assert!(text.contains(
             "🌙 Sleep goal (7-day avg): Day sleep 2h of 3h goal · Night sleep 7h of 10h goal"
         ));
 
-        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "", &[]);
+        let no_goal = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "0m", "", &[]);
         assert!(!no_goal.contains("Sleep goal"));
     }
 
@@ -489,6 +505,7 @@ mod tests {
             "3 months",
             &cards,
             false,
+            "",
             "",
             "",
             "Day sleep 2h of 3h goal",
@@ -505,7 +522,7 @@ mod tests {
             WeekComparisonItem { label: "Sleep avg/day".to_string(), value: "+30m".to_string(), direction: "up".to_string() },
             WeekComparisonItem { label: "Feeds".to_string(), value: "-2".to_string(), direction: "down".to_string() },
         ];
-        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "", &comparison);
+        let text = build_insights_summary_text("Berry", "3 months", &cards, true, "14h", "2h", "3h", "", &comparison);
         assert!(text.contains("Sleep avg/day +30m"));
         assert!(text.contains("Feeds -2"));
         assert!(text.contains("Vs previous 7 days"));
