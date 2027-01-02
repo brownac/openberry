@@ -2248,6 +2248,9 @@ msgstr "Taller bars mean more logged sleep. A few missing logs can make a day lo
 msgid "insights.total_total_avg_avg_day"
 msgstr "{total} total · {avg} avg/day"
 
+msgid "insights.bottle_types_last_7_days"
+msgstr "Bottle types (last 7 days)"
+
 msgid "insights.vs_previous_7_days"
 msgstr "Vs previous 7 days"
 
